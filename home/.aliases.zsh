@@ -44,5 +44,24 @@ alias gconf='() {
 # gcloud auth
 alias gal='() { if [[ $1 = lgwf ]]; then gal-lgwf; elif [[ $1 = lg ]]; then gal-lg; elif [[ $1 = su ]]; then gal-su; else gal-lb; fi }'
 alias gadl='() { if [[ $1 = lgwf ]]; then gadl-lgwf; elif [[ $1 = lg ]]; then gadl-lg; elif [[ $1 = su ]]; then gadl-su; else gadl-lb; fi }'
-alias glogin='() { if [[ $1 = lgwf ]]; then glogin-lgwf; elif [[ $1 = lg ]]; then glogin-lg; elif [[ $1 = su ]]; then glogin-su; else glogin-lb; fi }'
+alias glogin='() {
+  local config=${1:-lb}
+  case "$config" in
+    lb|lg|lgwf|su) ;;
+    *)
+      print -ru2 -- "glogin: unsupported configuration: $config (expected lb, lg, lgwf, or su)"
+      return 2
+      ;;
+  esac
+
+  gcloud config configurations activate "$config" || return
+  # An environment override or another shell can supersede the on-disk activation.
+  local -x CLOUDSDK_ACTIVE_CONFIG_NAME="$config"
+  case "$config" in
+    lb) glogin-lb ;;
+    lg) glogin-lg ;;
+    lgwf) glogin-lgwf ;;
+    su) glogin-su ;;
+  esac
+}'
 
