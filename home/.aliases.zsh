@@ -54,7 +54,8 @@ alias glogin='() {
       ;;
   esac
 
-  gcloud config configurations activate "$config" || return
+  # The optional project lookup can ask for credentials before the login helper runs.
+  gcloud config configurations activate "$config" --quiet || return
   # An environment override or another shell can supersede the on-disk activation.
   local -x CLOUDSDK_ACTIVE_CONFIG_NAME="$config"
   case "$config" in
