@@ -7,9 +7,8 @@ make_symlinks_fixture() {
   mkdir -p \
     "$repo/home/.config/git" \
     "$repo/home/.config/nvim" \
-    "$repo/home/.codex/skills" \
+    "$repo/home/.codex" \
     "$repo/home/.claude" \
-    "$repo/home/.copilot" \
     "$repo/home/.zfuns" \
     "$repo/home/Library/Application Support/example"
 
@@ -37,11 +36,9 @@ EOF
   printf 'repo library\n' >"$repo/home/Library/Application Support/example/config"
 
   ln -s plain-func "$repo/home/.zfuns/symlink-func"
-  mkdir -p "$repo/home/.agent-generics/skills/test-skill"
-  printf 'skill body\n' >"$repo/home/.agent-generics/skills/test-skill/SKILL.md"
-  ln -s ../../.agent-generics/skills/test-skill "$repo/home/.codex/skills/test-skill"
-  ln -s ../.agent-generics/skills "$repo/home/.claude/skills"
-  ln -s ../.agent-generics/skills "$repo/home/.copilot/skills"
+  ln -s nvim "$repo/home/.config/editor"
+  cp "$REPO_ROOT/home/.codex/AGENTS.md" "$repo/home/.codex/"
+  cp "$REPO_ROOT/home/.claude/CLAUDE.md" "$repo/home/.claude/"
 
   printf '%s\n' "$repo"
 }
@@ -54,20 +51,6 @@ run_symlinks() {
   shift 2
 
   HOME="$home" OS="$os" LOG_THRESHOLD=4 LINK_CONFLICT_MODE="$conflict_mode" bash "$repo/symlinks" "$@"
-}
-
-test_repository_shared_skill_aliases() {
-  local provider target
-
-  for provider in claude copilot; do
-    target="$REPO_ROOT/home/.$provider/skills"
-    [[ -L "$target" ]] || fail "missing shared skill alias: $target"
-    assert_eq "../.agent-generics/skills" "$(readlink "$target")" \
-      "unexpected shared skill alias target: $target"
-  done
-  assert_eq ../../.agent-generics/skills/pr-review-followup-loop \
-    "$(readlink "$REPO_ROOT/home/.codex/skills/pr-review-followup-loop")" \
-    'unexpected Codex skill alias target'
 }
 
 test_default_links_tree_and_preserves_existing_files() {
@@ -87,22 +70,13 @@ test_default_links_tree_and_preserves_existing_files() {
   assert_symlink_to "$home/.config/nvim/init.lua" "$repo/home/.config/nvim/init.lua"
   assert_symlink_to "$home/.zfuns/plain-func" "$repo/home/.zfuns/plain-func"
   assert_symlink_to "$home/.zfuns/symlink-func" "$repo/home/.zfuns/symlink-func"
+  assert_symlink_to "$home/.codex/AGENTS.md" "$repo/home/.codex/AGENTS.md"
+  assert_symlink_to "$home/.claude/CLAUDE.md" "$repo/home/.claude/CLAUDE.md"
   assert_not_exists "$home/.DS_Store"
   assert_not_exists "$home/.codex/.DS_Store"
   assert_not_exists "$home/.zfuns/zcp"
   assert_not_exists "$home/.zfuns/zln"
   assert_file_contents "$home/.config/git/local-only" "local only"
-}
-
-test_shared_skill_source_stays_repository_only() {
-  local repo home
-
-  repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
-  home="$TEST_TMPDIR/home"
-
-  run_symlinks "$repo" "$home" --no-ignore .agent-generics
-
-  assert_not_exists "$home/.agent-generics"
 }
 
 test_explicit_file_links_only_that_file() {
@@ -210,25 +184,14 @@ test_symlinked_directory_tree_links_into_existing_destination() {
 
   repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
   home="$TEST_TMPDIR/home"
-  mkdir -p \
-    "$home/.codex/skills/.system" \
-    "$home/.claude/skills" \
-    "$home/.copilot/skills"
-  printf 'keep\n' >"$home/.codex/skills/.system/existing"
+  mkdir -p "$home/.config/editor"
+  printf 'keep\n' >"$home/.config/editor/local"
 
-  run_symlinks "$repo" "$home" .codex .claude .copilot
+  run_symlinks "$repo" "$home" .config/editor
 
-  assert_file_contents "$home/.codex/skills/.system/existing" "keep"
-  assert_symlink_to \
-    "$home/.codex/skills/test-skill" \
-    "$repo/home/.agent-generics/skills/test-skill"
-  assert_symlink_to \
-    "$home/.claude/skills/test-skill/SKILL.md" \
-    "$repo/home/.claude/skills/test-skill/SKILL.md"
-  assert_symlink_to \
-    "$home/.copilot/skills/test-skill/SKILL.md" \
-    "$repo/home/.copilot/skills/test-skill/SKILL.md"
-  [[ ! -L "$home/.codex/skills" ]] || fail "expected .codex/skills directory to remain real"
+  assert_file_contents "$home/.config/editor/local" "keep"
+  assert_symlink_to "$home/.config/editor/init.lua" "$repo/home/.config/editor/init.lua"
+  [[ ! -L "$home/.config/editor" ]] || fail "expected editor directory to remain real"
 }
 
 test_no_ignore_overrides_default_ignore_behavior() {
@@ -247,10 +210,6 @@ test_no_ignore_overrides_default_ignore_behavior() {
 
 test_case "symlinks: default run links tree and preserves existing files" \
   test_default_links_tree_and_preserves_existing_files
-test_case "symlinks: shared skill source stays in the repository" \
-  test_shared_skill_source_stays_repository_only
-test_case "symlinks: repository agent skill aliases stay shared" \
-  test_repository_shared_skill_aliases
 test_case "symlinks: explicit file links only that file" \
   test_explicit_file_links_only_that_file
 test_case "symlinks: explicit directory links that subtree" \
@@ -322,17 +281,17 @@ test_backup_does_not_overwrite_previous_backup() {
   assert_file_contents "$home/.zshrc.bak.fixed.1" current
 }
 
-test_unusual_filenames_and_mount_ignores() {
+test_unusual_filenames_and_alias_ignores() {
   local repo home name
   repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
   home="$TEST_TMPDIR/home"
   name=$'a # [file]\twith\nnewlines'
   printf unusual >"$repo/home/$name"
-  printf 'home/.agent-generics/skills/test-skill/ignored\n' >>"$repo/.gitignore"
-  printf hidden >"$repo/home/.agent-generics/skills/test-skill/ignored"
+  printf 'home/.config/nvim/ignored\n' >>"$repo/.gitignore"
+  printf hidden >"$repo/home/.config/nvim/ignored"
   run_symlinks "$repo" "$home"
   assert_symlink_to "$home/$name" "$repo/home/$name"
-  assert_file_contents "$home/.codex/skills/test-skill/ignored" hidden
+  assert_not_exists "$home/.config/editor/ignored"
 }
 
 test_loop_reports_failure_without_hiding_other_links() {
@@ -348,5 +307,5 @@ test_case 'symlinks: directory aliases cannot damage sources in force or backup 
 test_case 'symlinks: negation and built-in ignore rules work independently' test_git_negations_and_builtin_ignores
 test_case 'symlinks: errors preserve independent links and return failure' test_link_failure_continues_independent_paths
 test_case 'symlinks: backup collisions preserve both versions' test_backup_does_not_overwrite_previous_backup
-test_case 'symlinks: NUL records preserve unusual names and mounted ignore rules' test_unusual_filenames_and_mount_ignores
+test_case 'symlinks: NUL records preserve unusual names and directory alias ignore rules' test_unusual_filenames_and_alias_ignores
 test_case 'symlinks: loops fail while other links continue' test_loop_reports_failure_without_hiding_other_links
