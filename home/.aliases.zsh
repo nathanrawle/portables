@@ -44,7 +44,11 @@ alias gconf='() {
 # gcloud auth
 alias gal='() { if [[ $1 = lgwf ]]; then gal-lgwf; elif [[ $1 = lg ]]; then gal-lg; elif [[ $1 = su ]]; then gal-su; else gal-lb; fi }'
 alias gadl='() { if [[ $1 = lgwf ]]; then gadl-lgwf; elif [[ $1 = lg ]]; then gadl-lg; elif [[ $1 = su ]]; then gadl-su; else gadl-lb; fi }'
-alias glogin='() {
+# Clear the old alias so existing shells can reload this definition.
+if (( $+aliases[glogin] )); then
+  unalias glogin
+fi
+glogin() {
   local config=${1:-lb}
   case "$config" in
     lb|lg|lgwf|su) ;;
@@ -64,5 +68,5 @@ alias glogin='() {
     lgwf) glogin-lgwf ;;
     su) glogin-su ;;
   esac
-}'
+}
 
