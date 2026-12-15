@@ -245,6 +245,18 @@ test_maintenance_git_writes_owned_defaults() {
   assert_eq 1 "$(git config --file "$HOME/.gitconfig" --get-all include.path | wc -l | tr -d ' ')"
 }
 
+test_maintenance_terraform_shares_plugin_cache() {
+  maintenance_fixture
+  cp "$REPO_ROOT/machine-tools/terraform.sh" "$FIXTURE/machine-tools/"
+  cp "$REPO_ROOT/home/.terraformrc" "$FIXTURE/home/"
+  bash "$FIXTURE/symlinks" .terraformrc
+  OS=Linux ID=ubuntu bash "$FIXTURE/configure" terraform
+  [[ -d "$HOME/.terraform.d/plugin-cache" ]] || fail 'plugin cache directory missing'
+  [[ "$(readlink "$HOME/.terraformrc")" = "$FIXTURE/home/.terraformrc" ]] || fail '.terraformrc not linked'
+  grep -qx 'plugin_cache_dir = "$HOME/.terraform.d/plugin-cache"' "$HOME/.terraformrc" ||
+    fail 'plugin_cache_dir setting missing'
+}
+
 test_maintenance_git_requires_supported_version() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/git.sh" "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
@@ -572,6 +584,7 @@ test_case 'maintenance: failed package batches retry only missing packages' test
 test_case 'maintenance: bootstrap packages share one transaction' test_maintenance_batches_bootstrap_packages
 test_case 'maintenance: gh declares its system package when missing' test_maintenance_gh_declares_system_package
 test_case 'maintenance: Git writes owned OS defaults' test_maintenance_git_writes_owned_defaults
+test_case 'maintenance: Terraform shares one provider plugin cache' test_maintenance_terraform_shares_plugin_cache
 test_case 'maintenance: Git requires version 2.30 or newer' test_maintenance_git_requires_supported_version
 test_case 'maintenance: Git writes generated settings through XDG fragments' test_maintenance_git_uses_xdg_fragments
 test_case 'maintenance: Git requires the default managed include' test_maintenance_git_requires_default_managed_include

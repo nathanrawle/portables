@@ -4,7 +4,11 @@
 tool_init "$@"
 
 [[ -n "${OS-}" ]] || OS="$(uname -s)"
-[[ "$OS" = Linux ]] && exit 0
 case "$1" in
-  install) command -v terraform >/dev/null 2>&1 || echo "syspkgmgr:terraform" ;;
+  install)
+    [[ "$OS" = Linux ]] && exit 0
+    command -v terraform >/dev/null 2>&1 || echo "syspkgmgr:terraform"
+    ;;
+  # Terraform ignores plugin_cache_dir from home/.terraformrc unless the directory exists.
+  config) mkdir -p "$HOME/.terraform.d/plugin-cache" ;;
 esac
