@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -eu
+
+cd "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty"
+case "${1:-}" in
+  up) step=5 ;;
+  down) step=-5 ;;
+  *) exit 2 ;;
+esac
+
+source_file=config
+if [[ -f opacity.conf ]]; then
+  source_file=opacity.conf
+fi
+value=$(LC_ALL=C awk -v step="$step" '
+  $1 == "background-opacity" && $2 == "=" && $3 ~ /^(0[.][0-9]+|1([.]0+)?)$/ {
+    percent = int($3 * 100 + 0.5) + step
+    if (percent < 10) percent = 10
+    if (percent > 100) percent = 100
+    printf "%.2f", percent / 100
+    found = 1
+    exit
+  }
+  END { if (!found) exit 1 }
+' "$source_file")
+
+temp=$(mktemp opacity.conf.XXXXXX)
+printf 'background-opacity = %s\n' "$value" > "$temp"
+mv "$temp" opacity.conf
+
+if ! osascript -e 'tell application "Ghostty" to perform action "reload_config" on (focused terminal of selected tab of front window)' | grep -qx true; then
+  echo "Opacity saved. Reload Ghostty with Cmd+Shift+,"
+fi
