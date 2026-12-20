@@ -19,3 +19,15 @@ _Avoid_: Blocked, unread
 **Ready for review**:
 The category for an **attention item** where an agent has finished a turn and its response awaits review. The underlying task may still be unfinished.
 _Avoid_: Done, succeeded
+
+**Acknowledged request**:
+A **Needs input** request the user has seen but has yet to answer.
+_Avoid_: Resolved request, answered request
+
+**Deferral**:
+A decision to revisit an **attention item** after the other outstanding agents. The item still counts toward the queue total.
+_Avoid_: Snooze, dismissal
+
+**Dismissal**:
+A decision to remove the current **attention item** without answering it or silencing future requests from the agent.
+_Avoid_: Resolution, mute

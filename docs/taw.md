@@ -427,6 +427,24 @@ An agent still working and a freshly launched agent contribute nothing.
 Detaching and reattaching preserves outstanding items. Closing an agent removes
 its item. A fresh server starts with an empty queue.
 
+### When an item clears
+
+| Event | Needs input | Ready for review |
+| --- | --- | --- |
+| The user deliberately visits the agent | Keep it counted and distinguish it from unseen requests | Clear the item |
+| The event occurs while the user is actively watching | Count it as acknowledged | Skip the item |
+| The agent resumes work or exits | Clear the item | Clear the item |
+
+Keep the existing acknowledged marker. Seeing a request gives no evidence that
+the user answered it. Where the hooks identify a failed turn, show it for review
+with a failure indicator. Deliberate interruptions and tool failures that allow
+the agent to keep working create no review item.
+
+Deferring an item moves it behind the other outstanding agents without changing
+the count. It becomes eligible again after those agents have been visited.
+Dismissal removes only the current item. The agent can still be waiting, and a
+new request from that same agent must appear even if it repeats the same question.
+
 ## Agent Link Session
 
 The same lifecycle hooks maintain a tmux session named `agents`. Every window
