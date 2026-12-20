@@ -81,7 +81,7 @@ the agent's state:
 
 | State | Nerd Font | Unicode | Meaning |
 | --- | :---: | :---: | --- |
-| Idle | `󰚩` | `○` | The agent is open and its turn has finished |
+| Idle | `󰚩` | `○` | The agent is open and can be idle after startup, interruption or a finished turn |
 | Thinking | `󰔟` | `◐` | The agent is processing a turn |
 | Waiting | `󰹇` | `◉` | The agent needs a question, permission, or elicitation answered |
 | Acknowledged | `…` | `…` | The waiting pane has been focused |
@@ -404,6 +404,28 @@ same waiting, acknowledged, thinking, then idle order as the session picker.
 The window icon replaces `#F` while an agent state is present; normal tmux
 window flags return when no pane in the window has an agent state. Unlike the
 session picker, these status-bar glyphs do not change with `TAW_ICONS`.
+
+## Agent attention queue (proposed)
+
+The user decides when to switch context. The queue will show passive counts in
+the tmux status bar. It must never steal focus, switch projects automatically,
+play sounds or send desktop notifications.
+
+One queue will cover the current tmux server, including agents launched by hand,
+through taw or through Workmux that publish compatible status events. Each live
+agent gets at most one [attention item](../GLOSSARY.md), even if its pane appears
+in several linked windows or views. A new instruction supersedes the previous result.
+
+- **Needs input** covers permission requests and questions awaiting an answer.
+- **Ready for review** covers finished turns, including short answers and
+  implementation reports. Idle status alone cannot establish that a turn finished.
+
+For example, if one agent requests permission, another asks a question and a
+third finishes a turn, the counts are two needing input and one ready for review.
+An agent still working and a freshly launched agent contribute nothing.
+
+Detaching and reattaching preserves outstanding items. Closing an agent removes
+its item. A fresh server starts with an empty queue.
 
 ## Agent Link Session
 
