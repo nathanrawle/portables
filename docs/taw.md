@@ -471,6 +471,33 @@ A dedicated return shortcut takes the user back to the session, window and pane
 where the first jump began, even after several jumps across projects. Keep that
 destination separate from tmux's last-window and last-session history.
 
+### Controls and presentation
+
+| Action | In tmux | Inside the attention picker |
+| --- | --- | --- |
+| Jump to the next item | Ctrl+Option+F | Enter jumps to the selected item |
+| Return to the original pane | Ctrl+Option+B | |
+| Open the attention picker | Prefix Q | Esc closes the picker |
+| Defer | Prefix Z | Z on the highlighted item, without the prefix |
+| Dismiss | Prefix K | K on the highlighted item, without the prefix |
+
+Dismiss immediately without confirmation. Show a brief message offering undo.
+Restore a dismissed item only if it is still relevant.
+
+Keep the attention picker separate from taw's session and branch modes. Use
+the same fzf popup conventions. Search by project, branch, agent and request
+type. Display the elapsed time since the item became outstanding.
+
+Show a toggleable, read-only preview of the highlighted agent's current terminal
+contents by default when the popup is wide enough. Neither highlighting a row
+nor previewing it counts as a visit.
+
+On the left of the top status bar, show orange `● 2` for two unseen requests,
+yellow `… 1` for one acknowledged request and green `✓ 3` for three turns ready
+for review. Hide zero counts and reclaim the space when the queue is empty.
+Centre the window tabs on the top row and the pane tabs on the second row.
+Keep both rows steady without flashing or animation.
+
 ## Agent Link Session
 
 The same lifecycle hooks maintain a tmux session named `agents`. Every window
