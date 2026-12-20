@@ -1,6 +1,8 @@
 # Workflow follow-ups
 
-## 2. Agent attention queue — awaiting design sign-off
+## 2. Agent attention queue — ready for implementation
+
+[Issue #79](https://github.com/nathanrawle/portables/issues/79) tracks the approved specification and test plan.
 
 The [design](taw.md#agent-attention-queue-proposed) covers queue behaviour,
 controls and presentation. See the [glossary](../GLOSSARY.md) and
