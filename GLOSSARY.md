@@ -28,6 +28,10 @@ _Avoid_: Resolved request, answered request
 An intentional choice to view a particular agent. Simply having the agent visible does not count.
 _Avoid_: Focus change, visibility
 
+**Navigation cycle**:
+A pass through outstanding **attention items** before revisiting any of them. Each view of the shared queue tracks its own progress.
+_Avoid_: Queue lifetime
+
 **Deferral**:
 A decision to revisit an **attention item** after the other outstanding agents. The item still counts toward the queue total.
 _Avoid_: Snooze, dismissal

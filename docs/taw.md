@@ -471,6 +471,18 @@ A dedicated return shortcut takes the user back to the session, window and pane
 where the first jump began, even after several jumps across projects. Keep that
 destination separate from tmux's last-window and last-session history.
 
+Clients on the same server share acknowledgements, reviews, deferrals and
+dismissals. Each client tracks its own navigation cycle and return destination.
+Prefer the agent's original project session, window and pane over an agents
+session or dashboard view. Use another accessible view only if the original
+is unavailable.
+
+If the original return pane closes, try another pane in the same window, then
+another window in the same session. If the session is gone, stay in place and
+explain briefly. Never recreate a closed workspace. Deliberately navigating
+elsewhere ends the excursion. The next queue jump saves a fresh destination.
+Mouse hover and background dashboard activity leave the destination intact.
+
 ### Controls and presentation
 
 | Action | In tmux | Inside the attention picker |
@@ -478,15 +490,26 @@ destination separate from tmux's last-window and last-session history.
 | Jump to the next item | Ctrl+Option+F | Enter jumps to the selected item |
 | Return to the original pane | Ctrl+Option+B | |
 | Open the attention picker | Prefix Q | Esc closes the picker |
-| Defer | Prefix Z | Z on the highlighted item, without the prefix |
-| Dismiss | Prefix K | K on the highlighted item, without the prefix |
+| Defer | Prefix Z | Ctrl+Z on the highlighted item |
+| Dismiss | Prefix K | Ctrl+K on the highlighted item |
+| Undo dismissal | | Ctrl+U |
+| Toggle preview | | Tab |
 
 Dismiss immediately without confirmation. Show a brief message offering undo.
-Restore a dismissed item only if it is still relevant.
+Inside the picker, Ctrl+U undoes successive dismissals in reverse order, even
+after reopening the picker. Skip items that are no longer relevant. Undo targets
+the dismissal history independently of the highlighted row.
 
 Keep the attention picker separate from taw's session and branch modes. Use
 the same fzf popup conventions. Search by project, branch, agent and request
-type. Display the elapsed time since the item became outstanding.
+type. Display the elapsed time since the item became outstanding. Use the arrow
+keys to move through results. Override the three Ctrl shortcuts only inside this
+popup so uppercase letters remain available for search.
+
+Refresh the open picker as the queue changes. Preserve the search, highlighted
+agent and preview where possible. If the selected item vanishes or a new request
+replaces it, cancel any pending action on the old item. Never apply that action
+to the replacement, even if it occupies the same row or belongs to the same agent.
 
 Show a toggleable, read-only preview of the highlighted agent's current terminal
 contents by default when the popup is wide enough. Neither highlighting a row
