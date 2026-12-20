@@ -24,6 +24,10 @@ _Avoid_: Done, succeeded
 A **Needs input** request the user has seen but has yet to answer.
 _Avoid_: Resolved request, answered request
 
+**Deliberate visit**:
+An intentional choice to view a particular agent. Simply having the agent visible does not count.
+_Avoid_: Focus change, visibility
+
 **Deferral**:
 A decision to revisit an **attention item** after the other outstanding agents. The item still counts toward the queue total.
 _Avoid_: Snooze, dismissal

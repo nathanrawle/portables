@@ -445,6 +445,32 @@ the count. It becomes eligible again after those agents have been visited.
 Dismissal removes only the current item. The agent can still be waiting, and a
 new request from that same agent must appear even if it repeats the same question.
 
+### Navigating the queue
+
+The primary shortcut jumps straight to the next agent. A separate searchable
+picker lets the user choose a specific item. When the queue is empty, show
+`No agents need attention` briefly in tmux and leave the user in place.
+
+A successful queue jump, explicit keyboard selection or click on the agent
+counts as a deliberate visit. Mouse hover, opening or refreshing the dashboard
+and reattaching a client do not. The existing focus hooks alone cannot establish
+intent. Verify these distinctions before relying on them to clear items.
+
+Visit unseen requests first, then acknowledged requests, then turns ready for
+review. Within each group, visit the oldest item first. Permissions and questions
+have equal priority, as do failed and normally completed turns. Deferral overrides
+this order. Each press advances past agents already visited in this cycle.
+After a full pass, cycle through the remaining items again.
+
+For example, with two unseen requests and a finished turn, jump to the older
+request first. Leave it unanswered and press again to reach the second request.
+Press again to review the finished turn. The next cycle includes both unanswered
+requests and excludes the reviewed turn.
+
+A dedicated return shortcut takes the user back to the session, window and pane
+where the first jump began, even after several jumps across projects. Keep that
+destination separate from tmux's last-window and last-session history.
+
 ## Agent Link Session
 
 The same lifecycle hooks maintain a tmux session named `agents`. Every window
