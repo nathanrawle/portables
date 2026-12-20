@@ -1,23 +1,10 @@
 # Workflow follow-ups
 
-## 2. Agent attention queue — grill with docs
+## 2. Agent attention queue — awaiting design sign-off
 
-Start the design session with [agent status hooks](taw.md#agent-status-hooks),
-[the Ghostty dashboard](taw.md#ghostty-agent-dashboard) and the
-[existing Workmux shortcuts](../home/.config/tmux/tmux.conf#L72).
-
-The goal is one shortcut to reach the agent most in need of attention and an
-easy way back to the previous pane. Resolve these questions before implementation.
-
-- What counts as outstanding when focus acknowledges a prompt but the agent
-  may still be waiting for an answer?
-- How should permission requests, questions and completed work be ordered?
-  What clears each item, and which events can Codex and Claude reliably report?
-- Can the existing dashboard or Workmux handle navigation? How should linked
-  views of the same pane be deduplicated?
-
-Record the agreed behaviour in the taw docs, including an example with two
-waiting agents and one completed task.
+The [design](taw.md#agent-attention-queue-proposed) covers queue behaviour,
+controls and presentation. See the [glossary](../GLOSSARY.md) and
+[signal decision](adr/0001-agent-attention-signals.md). Implementation is pending.
 
 ## 4. Safe worktree retirement — follow-up session
 

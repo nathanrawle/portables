@@ -427,6 +427,28 @@ An agent still working and a freshly launched agent contribute nothing.
 Detaching and reattaching preserves outstanding items. Closing an agent removes
 its item. A fresh server starts with an empty queue.
 
+### Evidence for attention items
+
+Use [structured lifecycle events](adr/0001-agent-attention-signals.md) from
+the [Codex](../machine-tools/agent-status/codex.json) and
+[Claude](../machine-tools/agent-status/claude.json) hooks. Keep the existing
+pane, window and session indicators, dashboard and Workmux shortcuts. Use
+the existing shell tools and tmux metadata for event-driven updates and
+lightweight reconciliation. Add no daemon, database server or dependency.
+
+| Evidence | Queue behaviour |
+| --- | --- |
+| Either agent requests permission | Needs input |
+| Codex requests user input, or Claude asks a structured question or requests elicitation | Needs input |
+| A turn ends with `Stop`, even if the response contains a plain-text question | Ready for review |
+| Claude reports `StopFailure` | Ready for review with a failure marker |
+| Startup, interruption or a recovered idle marker alone | No new review |
+
+These rules still respect deliberate visits and active viewing below. Existing
+indicators describe agent activity. A dismissed request can still show a waiting
+icon on the pane, and a focused pane can show an acknowledgement even when the
+queue lacks evidence of a deliberate visit.
+
 ### When an item clears
 
 | Event | Needs input | Ready for review |
@@ -448,24 +470,30 @@ new request from that same agent must appear even if it repeats the same questio
 ### Navigating the queue
 
 The primary shortcut jumps straight to the next agent. A separate searchable
-picker lets the user choose a specific item. When the queue is empty, show
-`No agents need attention` briefly in tmux and leave the user in place.
+picker lets the user choose a specific item. When the queue is empty, the
+next-agent shortcut briefly shows `No agents need attention` and leaves the user in place.
 
 A successful queue jump, explicit keyboard selection or click on the agent
 counts as a deliberate visit. Mouse hover, opening or refreshing the dashboard
 and reattaching a client do not. The existing focus hooks alone cannot establish
-intent. Verify these distinctions before relying on them to clear items.
+intent. If intent is uncertain, keep the item outstanding and leave unseen
+requests unseen. Apply the same rule when deciding whether a user is already
+watching an agent.
 
-Visit unseen requests first, then acknowledged requests, then turns ready for
-review. Within each group, visit the oldest item first. Permissions and questions
-have equal priority, as do failed and normally completed turns. Deferral overrides
-this order. Each press advances past agents already visited in this cycle.
-After a full pass, cycle through the remaining items again.
+At the start of a cycle, order unseen requests first, then acknowledged
+requests, then turns ready for review. Visit the oldest item in each group first.
+Permissions and questions have equal priority, as do failed and normally
+completed turns. Deferral overrides this order.
+Each press advances past items already visited in this cycle.
+Show new items immediately in the counts and picker, but append them in arrival
+order behind the remaining items in each active cycle. Skip resolved items.
+Reapply priorities at the start of the next cycle.
 
 For example, with two unseen requests and a finished turn, jump to the older
 request first. Leave it unanswered and press again to reach the second request.
-Press again to review the finished turn. The next cycle includes both unanswered
-requests and excludes the reviewed turn.
+If another permission request arrives now, the next press still goes to the
+finished turn, then the following press reaches the new request. The next cycle
+includes any unanswered requests and excludes the reviewed turn.
 
 A dedicated return shortcut takes the user back to the session, window and pane
 where the first jump began, even after several jumps across projects. Keep that
@@ -497,7 +525,8 @@ Mouse hover and background dashboard activity leave the destination intact.
 
 Dismiss immediately without confirmation. Show a brief message offering undo.
 Inside the picker, Ctrl+U undoes successive dismissals in reverse order, even
-after reopening the picker. Skip items that are no longer relevant. Undo targets
+after reopening the picker. Keep undo accessible through Prefix Q even when
+the last item was dismissed. Skip items that are no longer relevant. Undo targets
 the dismissal history independently of the highlighted row.
 
 Keep the attention picker separate from taw's session and branch modes. Use
@@ -515,9 +544,18 @@ Show a toggleable, read-only preview of the highlighted agent's current terminal
 contents by default when the popup is wide enough. Neither highlighting a row
 nor previewing it counts as a visit.
 
-On the left of the top status bar, show orange `● 2` for two unseen requests,
-yellow `… 1` for one acknowledged request and green `✓ 3` for three turns ready
-for review. Hide zero counts and reclaim the space when the queue is empty.
+Reuse the existing tmux glyphs on the left of the top status bar. The picker
+respects the existing taw icon preference.
+
+| Category | Example count | Unicode picker glyph | Colour |
+| --- | --- | --- | --- |
+| Unseen request | `󰹇 2` | `◉` | Orange |
+| Acknowledged request | `… 1` | `…` | Yellow |
+| Ready for review | `󰚩 3` | `○` | Green |
+
+The review count borrows the idle glyph but counts only confirmed turns awaiting
+review. Include failed turns in that count and distinguish them with `✘` in
+the picker. Hide zero counts and reclaim the space when the queue is empty.
 Centre the window tabs on the top row and the pane tabs on the second row.
 Keep both rows steady without flashing or animation.
 
