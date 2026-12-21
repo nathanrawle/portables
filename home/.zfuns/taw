@@ -21,7 +21,7 @@ local _taw_default_branch_result _taw_default_base_ref
 local _taw_branch_target_name _taw_branch_target_ref
 local _taw_picker_kind _taw_picker_branch _taw_picker_ref _taw_picker_path
 local _taw_picker_cache_dir _taw_picker_notice
-local _taw_agent_icon_style _taw_status_helper="${${(%):-%x}:A:h}/taw-agent-status"
+local _taw_agent_icon_style
 
 _taw_shell_cmds=()
 _taw_positionals=()
@@ -127,6 +127,34 @@ _taw_require_picker_safe() {
 _taw_emit_picker_row() {
   (( ${+_taw_picker_row_count} )) && (( ++_taw_picker_row_count ))
   print -r -- "$1"
+}
+
+_taw_font_has_glyph() {
+  [[ -n "$(fc-list ":charset=$1" 2>/dev/null)" ]]
+}
+
+_taw_resolve_agent_icon_style() {
+  local _taw_requested_style="${TAW_ICONS:-auto}"
+
+  case "$_taw_requested_style" in
+    auto)
+      if command -v fc-list >/dev/null 2>&1 \
+        && _taw_font_has_glyph f06a9 \
+        && _taw_font_has_glyph f051f \
+        && _taw_font_has_glyph f0e47; then
+        _taw_agent_icon_style=nerd
+      else
+        _taw_agent_icon_style=unicode
+      fi
+      ;;
+    nerd|unicode)
+      _taw_agent_icon_style="$_taw_requested_style"
+      ;;
+    *)
+      _taw_die "TAW_ICONS must be auto, nerd, or unicode"
+      return 1
+      ;;
+  esac
 }
 
 _taw_agent_icon() {
@@ -630,7 +658,7 @@ _taw_tmux_sessionizer_picker_rows() {
     source "./$CONFIG_FILE_NAME"
   fi
 
-  _taw_agent_icon_style="$(TAW_ICONS="${TAW_ICONS:-auto}" "$_taw_status_helper" icon-style)" || return 1
+  _taw_resolve_agent_icon_style || return 1
 
   [[ ${#TS_SEARCH_PATHS[@]} -gt 0 ]] || TS_SEARCH_PATHS=(~ ~/personal ~/personal/dev/env/.config)
   if (( ${#TS_EXTRA_SEARCH_PATHS[@]} > 0 )); then
@@ -2212,40 +2240,14 @@ _taw_peer_tmux_window_for_dir() {
   print -r -- "$_taw_best_session_id	$_taw_best_window"
 }
 
-_taw_navigate_tmux() {
-  local _taw_client="${TAW_PICKER_CLIENT:-}"
-  local _taw_clients _taw_name _taw_owner _taw_pane _taw_view _taw_item
-  # A shell can be visible in more than one client. Preserve their origins if intent is unclear.
-  if [[ -z "$_taw_client" && -n "${TMUX_PANE:-}" ]]; then
-    _taw_client="$(tmux list-clients -f "#{==:#{pane_id},$TMUX_PANE}" -F '#{client_name}' 2>/dev/null)"
-  fi
-  if [[ -z "$_taw_client" || "$_taw_client" == *$'\n'* ]]; then
-    tmux "$@"
-    return
-  fi
-
-  [[ "$1" != switch-client ]] || set -- switch-client -c "$_taw_client" "${@:2}"
-  # The popup's tmux process can default to a different client from the one that chose the row.
-  _taw_clients="$(tmux "$@" \; set-option -guq "@taw_return_$_taw_client" \; \
-    list-clients -F '#{client_name} #{client_pid}/#{client_created} #{pane_id} #{E:@taw_view} #{@taw_attention}')" \
-    || return 1
-  while read -r _taw_name _taw_owner _taw_pane _taw_view _taw_item; do
-    [[ "$_taw_name" == "$_taw_client" && -n "$_taw_view" ]] || continue
-    tmux set-option -g "@taw_watching_$_taw_client" "$_taw_view"
-    if [[ -n "$_taw_item" && -x "$_taw_status_helper" ]]; then
-      "$_taw_status_helper" visit "$_taw_pane" "$_taw_item" "$_taw_client" "$_taw_owner"
-    fi
-    break
-  done <<<"$_taw_clients"
-}
-
 _taw_switch_to_tmux_window() {
   local _taw_window_id="$1"
 
   if [[ "$_taw_peer" == true ]]; then
-    _taw_navigate_tmux select-window -t "$_taw_window_id" || return 1
+    tmux select-window -t "$_taw_window_id" || return 1
   elif [[ -n "${TMUX:-}" ]]; then
-    _taw_navigate_tmux switch-client -t "$_taw_session_target" \; select-window -t "$_taw_window_id" || return 1
+    tmux switch-client -t "$_taw_session_target" || return 1
+    tmux select-window -t "$_taw_window_id" || return 1
   else
     tmux select-window -t "$_taw_window_id" || return 1
     tmux attach-session -t "$_taw_session_target" || return 1
@@ -2291,9 +2293,9 @@ _taw_switch_to_selected_tmux_session() {
       tmux link-window -d -s "$_taw_selected_window_id" \
         -t "$_taw_current_session_id:" || return 1
     fi
-    _taw_navigate_tmux select-window -t "$_taw_selected_window_id"
+    tmux select-window -t "$_taw_selected_window_id"
   elif [[ -n "${TMUX:-}" ]]; then
-    _taw_navigate_tmux switch-client -t "$_taw_selected_tmux_session_target"
+    tmux switch-client -t "$_taw_selected_tmux_session_target"
   else
     tmux attach-session -t "$_taw_selected_tmux_session_target"
   fi

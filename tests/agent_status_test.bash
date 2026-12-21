@@ -189,7 +189,6 @@ test_claude_hook_filters_foreground_children_and_interrupts() {
 
   bin="$(make_status_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
-  : >"$log"
   payload='{"hook_event_name":"PostToolUse","agent_id":"child"}'
   TMUX=/tmp/tmux TMUX_PANE=%3 PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     "$AGENT_STATUS" hook claude thinking <<<"$payload"
