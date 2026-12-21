@@ -38,3 +38,13 @@ test_centred_window_tabs() {
 }
 
 test_case 'tmux status: window tabs centre across the full terminal' test_centred_window_tabs
+
+test_centred_pane_tabs() {
+  local window_row pane_row
+  command -v tmux >/dev/null || return 0
+  prepare_status_tabs 181
+  wait_for_status_rows 'desk:1.1' 'project on  work'
+  assert_eq ' > edit   k test ' "${pane_row:82:17}" "pane tabs shifted in [$pane_row]"
+}
+
+test_case 'tmux status: pane tabs centre with an asymmetric path and branch' test_centred_pane_tabs
