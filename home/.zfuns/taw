@@ -129,34 +129,6 @@ _taw_emit_picker_row() {
   print -r -- "$1"
 }
 
-_taw_font_has_glyph() {
-  [[ -n "$(fc-list ":charset=$1" 2>/dev/null)" ]]
-}
-
-_taw_resolve_agent_icon_style() {
-  local _taw_requested_style="${TAW_ICONS:-auto}"
-
-  case "$_taw_requested_style" in
-    auto)
-      if command -v fc-list >/dev/null 2>&1 \
-        && _taw_font_has_glyph f06a9 \
-        && _taw_font_has_glyph f051f \
-        && _taw_font_has_glyph f0e47; then
-        _taw_agent_icon_style=nerd
-      else
-        _taw_agent_icon_style=unicode
-      fi
-      ;;
-    nerd|unicode)
-      _taw_agent_icon_style="$_taw_requested_style"
-      ;;
-    *)
-      _taw_die "TAW_ICONS must be auto, nerd, or unicode"
-      return 1
-      ;;
-  esac
-}
-
 _taw_agent_icon() {
   local _taw_state="$1"
 
@@ -658,7 +630,7 @@ _taw_tmux_sessionizer_picker_rows() {
     source "./$CONFIG_FILE_NAME"
   fi
 
-  _taw_resolve_agent_icon_style || return 1
+  _taw_agent_icon_style="$(TAW_ICONS="${TAW_ICONS:-auto}" "$_taw_status_helper" icon-style)" || return 1
 
   [[ ${#TS_SEARCH_PATHS[@]} -gt 0 ]] || TS_SEARCH_PATHS=(~ ~/personal ~/personal/dev/env/.config)
   if (( ${#TS_EXTRA_SEARCH_PATHS[@]} > 0 )); then
