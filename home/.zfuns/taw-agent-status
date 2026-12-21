@@ -945,6 +945,18 @@ attention_picker_rows() {
   ' <<<"$items")
 }
 
+preview_attention_item() {
+  local pane="$1" expected="$2" current contents
+  [[ "$pane" =~ ^%[0-9]+$ && -n "$expected" ]] || return 0
+  current="$(tmux display-message -p -t "$pane" \
+    '#{?#{&&:#{!:#{pane_dead}},#{==:#{pane_pid},#{@taw_agent_pane_pid}}},#{@taw_attention},}' \
+    2>/dev/null)" || return 0
+  [[ "$current" == "$expected" ]] || return 0
+  # Omit trailing empty lines so following a tall pane keeps its latest output visible.
+  contents="$(tmux capture-pane -p -t "$pane" 2>/dev/null)" || return 0
+  printf '%s\n' "$contents"
+}
+
 refresh_attention_picker() {
   local dir="${TAW_PICKER_DIR:-}"
   [[ -n "$dir" && -f "$dir/rows" ]] || return 1
@@ -952,8 +964,9 @@ refresh_attention_picker() {
   attention_picker_rows >"$dir/next" || return 1
   if ! cmp -s "$dir/rows" "$dir/next"; then
     mv "$dir/next" "$dir/rows" || return 1
-    printf 'reload-sync(cat "$TAW_PICKER_DIR/rows")'
+    printf 'reload-sync(cat "$TAW_PICKER_DIR/rows")+'
   fi
+  printf 'refresh-preview'
 }
 
 attention_picker() (
@@ -975,6 +988,8 @@ attention_picker() (
   attention_picker_rows >"$TAW_PICKER_DIR/rows" || return 1
   choice="$(FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= fzf --prompt='attention> ' --layout=reverse \
     --no-sort --delimiter=$'\t' --with-nth=3.. --accept-nth=1,2 --track --id-nth=1 \
+    --preview='"$HOME/.zfuns/taw-agent-status" picker-preview {1} {2}' \
+    --preview-window='right,45%,wrap,follow,<45(hidden)' --bind='tab:toggle-preview' \
     --bind='every(1):bg-transform("$HOME/.zfuns/taw-agent-status" picker-refresh)' \
     --bind='ctrl-k:transform("$HOME/.zfuns/taw-agent-status" dismiss {1} {2})' \
     --bind='ctrl-u:transform("$HOME/.zfuns/taw-agent-status" undo)' \
@@ -1219,6 +1234,10 @@ case "${1:-}" in
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
     with_status_lock jump_attention "$2" "$3" "$4"
+    ;;
+  picker-preview)
+    [[ $# == 3 && -n "${TMUX:-}" ]] || exit 2
+    preview_attention_item "$2" "$3"
     ;;
   picker)
     [[ $# == 4 ]] || { usage; exit 2; }
