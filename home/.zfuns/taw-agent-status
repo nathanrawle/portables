@@ -926,7 +926,7 @@ case "${1:-}" in
       CLAUDE_START=true
     else
       CODEX_START=true
-      read_codex_hook
+      [[ $# == 3 ]] || read_codex_hook
     fi
     lifecycle_update set_status "$2" idle "$pane" || exit 1
     sync_agent_session 0 || true
