@@ -48,3 +48,24 @@ test_claude_reviews() {
 }
 
 test_case 'agent reviews: Claude prose questions and failed turns share one count' test_claude_reviews
+
+test_late_reviews() {
+  local pane
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  pane="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$pane" codex first SessionStart
+  attention_hook "$pane" codex first UserPromptSubmit '{"turn_id":"a"}'
+  attention_hook "$pane" codex first Interrupt '{"turn_id":"a"}'
+  attention_hook "$pane" codex first Stop '{"turn_id":"a"}'
+  assert_eq '' "$(attention_counts)" 'a delayed stop cannot turn an interruption into a review'
+  attention_hook "$pane" codex first UserPromptSubmit '{"turn_id":"b"}'
+  attention_hook "$pane" codex first Stop '{"turn_id":"a"}'
+  assert_eq '' "$(attention_counts)" 'a delayed stop must leave the current turn alone'
+  attention_hook "$pane" codex first Stop '{"turn_id":"b"}'
+  [[ "$(attention_counts)" == *'󰚩 1 '* ]] || fail 'the current turn can still finish'
+  attention_hook "$pane" codex first PostToolUse '{"turn_id":"b","tool_use_id":"tool"}'
+  assert_eq '' "$(attention_counts)" 'resuming work supersedes the review'
+}
+
+test_case 'agent reviews: delayed stops cannot revive interrupted turns' test_late_reviews

@@ -96,7 +96,8 @@ read_hook_payload() {
     | {
         event: .hook_event_name, session: $session, turn: .turn_id,
         ref: (.tool_use_id // .elicitation_id // .request_id // .event_id),
-        interrupted: (.hook_event_name == "PostToolUseFailure" and .is_interrupt == true),
+        interrupted: (.hook_event_name == "Interrupt" or
+          (.hook_event_name == "PostToolUseFailure" and .is_interrupt == true)),
         kind: (if .hook_event_name == "Stop"
           or (.hook_event_name == "StopFailure" and $agent == "claude") then "review"
           elif .hook_event_name == "PermissionRequest" then "permission"
@@ -810,8 +811,10 @@ publish_attention() {
         .turn = $event.turn | del(.kind, .ref, .seen)
       else
         select(.turn == null or $event.turn == null or .turn == $event.turn)
+        | select(.interrupted != true or .turn == null or $event.turn == null)
         | .turn //= $event.turn
       end
+    | .interrupted = $event.interrupted
     | if $event.kind != null then
       if $event.ref == null then select(.kind != $event.kind or .ref != null)
       else
