@@ -7,7 +7,8 @@ persistent-workspaces = [
 
 start-at-login = true
 enable-normalization-flatten-containers = true
-enable-normalization-opposite-orientation-for-nested-containers = true
+# Keep orientation changes local to the focused container.
+enable-normalization-opposite-orientation-for-nested-containers = false
 accordion-padding = 30
 default-root-container-layout = 'accordion'
 default-root-container-orientation = 'auto'
@@ -56,8 +57,15 @@ if result="$("$HOME/.zfuns/taw-agent-dashboard" toggle --print-result)" &&
 fi
 '''
 
-alt-comma = 'layout accordion tiles'
-alt-period = 'layout horizontal vertical'
+# Without a focused window, layout would target the workspace root.
+alt-comma = '''exec-and-forget
+id=$(aerospace list-windows --focused --format '%{window-id}') &&
+    [ -n "$id" ] && aerospace layout --window-id "$id" accordion tiles
+'''
+alt-period = '''exec-and-forget
+id=$(aerospace list-windows --focused --format '%{window-id}') &&
+    [ -n "$id" ] && aerospace layout --window-id "$id" horizontal vertical
+'''
 cmd-shift-f = ['layout floating tiling', 'mode main']
 
 cmd-shift-h = 'move left'
