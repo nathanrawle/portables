@@ -321,6 +321,18 @@ it from every session to which it is linked.
 
 ## Agent Status Hooks
 
+Each tmux server has separate locks for status updates, periodic refresh and
+the linked agent session. The kernel releases locks when their owners exit.
+Leave the files in `/tmp/taw-agent-locks-$UID` in place so concurrent hooks use
+the same inode. Linux uses `flock`. macOS uses `lockf` with a Perl fallback on
+older releases.
+
+Lifecycle updates and explicit unlinks report failure if they cannot acquire
+their lock within one second. The hook timeout remains three seconds. Focus
+acknowledgement and refresh skip busy locks. Standalone session reconciliation
+waits up to one second. Reconciliation after a lifecycle update or refresh
+tries immediately and leaves any missed work to a later sync.
+
 Install the Codex and Claude Code lifecycle hooks with:
 
 ```bash

@@ -36,18 +36,60 @@ CLAUDE_HOOK_FOREGROUND=false
 CLAUDE_START=false
 STATUS_LOCK=taw-agent-status
 
-with_tmux_lock() (
-  local lock="$1"
+LOCK_SERVER=
+REFRESH_CLEARED=false
+
+acquire_lock() {
+  local wait="$1" result
+  case "$OSTYPE" in
+    darwin*)
+      "${TAW_AGENT_STATUS_LOCKF:-/usr/bin/lockf}" -s -t "$wait" 9 2>/dev/null
+      result=$?
+      (( result == 64 )) || return "$result"
+      # Older macOS lockf only supports running a command under the lock.
+      /usr/bin/perl -MFcntl=:flock -e '
+        open(my $lock, ">&=9") or exit 1;
+        $SIG{ALRM} = sub { exit 75 };
+        alarm $ARGV[0];
+        flock($lock, LOCK_EX | ($ARGV[0] ? 0 : LOCK_NB)) or exit 1;
+      ' "$wait"
+      ;;
+    *) flock -x -w "$wait" 9 ;;
+  esac
+}
+
+run_locked() {
+  local wait="$1"
   shift
+  acquire_lock "$wait" || return 75
+  # Bash saves the descriptor close-on-exec, including across nested lock calls.
+  "$@" 9>&-
+}
 
-  "${STATUS_TMUX[@]}" wait-for -L "$lock" >/dev/null 2>&1 || return 0
-  trap '"${STATUS_TMUX[@]}" wait-for -U "$lock" >/dev/null 2>&1 || true' EXIT
-  trap 'exit 0' HUP INT TERM
-  "$@"
-)
+with_tmux_lock() {
+  local scope="$1" wait="$2" dir="/tmp/taw-agent-locks-$UID" file
+  shift 2
+  if [[ -z "$LOCK_SERVER" ]]; then
+    LOCK_SERVER="$("${STATUS_TMUX[@]}" display-message -p '#{pid}' 2>/dev/null)" || return 75
+  fi
+  [[ "$LOCK_SERVER" =~ ^[1-9][0-9]*$ ]] || return 75
+  if [[ ! -d "$dir" ]]; then
+    mkdir -m 700 "$dir" 2>/dev/null || [[ -d "$dir" ]] || return 75
+  fi
+  [[ ! -L "$dir" && -O "$dir" ]] || return 75
+  case "$OSTYPE" in
+    darwin*) [[ "$(stat -f %Lp "$dir")" == 700 ]] || return 75 ;;
+    *) [[ "$(stat -c %a "$dir")" == 700 ]] || return 75 ;;
+  esac
+  file="$dir/$LOCK_SERVER.$scope"
+  [[ ! -L "$file" && ( ! -e "$file" || ( -f "$file" && -O "$file" ) ) ]] || return 75
+  run_locked "$wait" "$@" 9>>"$file"
+}
 
-with_status_lock() {
-  with_tmux_lock "$STATUS_LOCK" "$@"
+lifecycle_update() {
+  with_tmux_lock "$STATUS_LOCK" 1 "$@" && return 0
+  printf 'taw-agent-status: failed to update agent status\n' >&2
+  return 1
 }
 
 capture_claude_event_time() {
@@ -138,8 +180,7 @@ claude_route_valid() {
 }
 
 publish_claude_hook() {
-  local state="$1" pane session owner address started payload
-  local config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  local state="$1" payload
 
   [[ ! -t 0 ]] || return 0
   payload="$(cat)" || return 0
@@ -149,10 +190,20 @@ publish_claude_hook() {
     <<<"$payload" 2>/dev/null)" == true ]]; then
     state=idle
   fi
+  if [[ -z "${TMUX:-}" ]]; then
+    [[ -n "$CLAUDE_HOOK_SESSION" ]] || return 0
+    LOCK_SERVER="$("${STATUS_TMUX[@]}" display-message -p '#{pid}' 2>/dev/null)" || return 0
+  fi
+  lifecycle_update route_claude_hook "$state"
+}
+
+route_claude_hook() {
+  local state="$1" pane session owner address started
+  local config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   if pane="$(pane_target)"; then
     CLAUDE_HOOK_FOREGROUND=true
     set_status claude "$state" "$pane"
-    return 0
+    return $?
   fi
   session="$CLAUDE_HOOK_SESSION"
   [[ -n "$session" ]] || return 0
@@ -208,17 +259,17 @@ remember_claude_status() {
     if .session_id != null and .session_id != $session then {} else . end
     | .root = $root | .config_dir = $config | .session_id = $session
     | .event_at = $event_at
-  ' <<<"$meta")" || return 0
+  ' <<<"$meta")" || return 1
   if [[ "$(jq -r '.route // empty' <<<"$meta")" == "" ]] \
     && find_claude_record "$pane" "$session" "$config_dir"; then
-    meta="$(jq -c --arg route "$CLAUDE_ROUTE" '.route = $route' <<<"$meta")" || return 0
+    meta="$(jq -c --arg route "$CLAUDE_ROUTE" '.route = $route' <<<"$meta")" || return 1
     if [[ -z "$session" ]]; then
-      session="$(jq -r '.sessionId' "$CLAUDE_RECORD")" || return 0
-      meta="$(jq -c --arg session "$session" '.session_id = $session' <<<"$meta")" || return 0
+      session="$(jq -r '.sessionId' "$CLAUDE_RECORD")" || return 1
+      meta="$(jq -c --arg session "$session" '.session_id = $session' <<<"$meta")" || return 1
     fi
   fi
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_claude_status "$meta" \
-    >/dev/null 2>&1 || true
+    >/dev/null 2>&1
 }
 
 refresh_claude_pane() {
@@ -296,7 +347,7 @@ refresh_claude_pane() {
 }
 
 refresh_claude_status() {
-  local now last panes pane seen=$'\n' cleared=false
+  local now last panes pane seen=$'\n'
 
   command -v jq >/dev/null 2>&1 || return 0
   now="$(date +%s)" || return 0
@@ -310,11 +361,10 @@ refresh_claude_status() {
   while IFS= read -r pane; do
     [[ "$pane" =~ ^%[0-9]+$ && "$seen" != *$'\n'"$pane"$'\n'* ]] || continue
     seen+="$pane"$'\n'
-    if ! with_status_lock refresh_claude_pane "$pane"; then
-      cleared=true
-    fi
+    with_tmux_lock "$STATUS_LOCK" 0 refresh_claude_pane "$pane" || {
+      (( $? != 10 )) || REFRESH_CLEARED=true
+    }
   done <<<"$panes"
-  [[ "$cleared" != true ]] || sync_agent_session >/dev/null 2>&1 || true
 }
 
 dashboard_state_file() {
@@ -434,6 +484,18 @@ locate_agent_session() {
   AGENT_SESSION_ID="$managed_id"
 }
 
+repair_owner() {
+  local pane="$1" saved="$2" root="$3" live
+  # The pane may have been republished since list-panes took its snapshot.
+  live="$(tmux display-message -p -t "$pane" '#{pane_pid}:#{@taw_agent_pane_pid}:#{@taw_agent}')" || return
+  [[ "$live" == "$root:$saved:"* ]] && supported_agent "${live##*:}" || return 0
+  if [[ -n "$saved" ]]; then
+    clear_status "$pane"
+  else
+    tmux set-option -p -t "$pane" "$AGENT_PANE_PID_OPTION" "$root"
+  fi
+}
+
 collect_source_windows() {
   local panes line session_id window_id pane_id agent agent_pane_pid pane_pid
   local suppression dashboard_session_marker rest tab=$'\t'
@@ -501,12 +563,11 @@ collect_source_windows() {
     esac
     supported_agent "$agent" || continue
     if [[ -n "$agent_pane_pid" && "$agent_pane_pid" != "$pane_pid" ]]; then
-      clear_status "$pane_id"
+      with_tmux_lock "$STATUS_LOCK" 0 repair_owner "$pane_id" "$agent_pane_pid" "$pane_pid" || true
       continue
     fi
     if [[ -z "$agent_pane_pid" ]]; then
-      tmux set-option -p -t "$pane_id" "$AGENT_PANE_PID_OPTION" "$pane_pid" \
-        >/dev/null 2>&1 || true
+      with_tmux_lock "$STATUS_LOCK" 0 repair_owner "$pane_id" "" "$pane_pid" || true
     fi
     member="$pane_id=$agent"
     case $'\n'"${SOURCE_WINDOW_MEMBERS[$SOURCE_WINDOW_INDEX]}" in
@@ -667,23 +728,19 @@ reconcile_agent_session() {
   renumber_agent_session
 }
 
-sync_agent_session() (
-  local status
-
-  tmux wait-for -L "$AGENT_LINK_LOCK" >/dev/null 2>&1 || return 1
-  trap 'tmux wait-for -U "$AGENT_LINK_LOCK" >/dev/null 2>&1 || true' EXIT
-  reconcile_agent_session
-  status=$?
-  (( status == 0 )) || return "$status"
+sync_agent_session() {
+  local result
+  with_tmux_lock "$AGENT_LINK_LOCK" "$1" reconcile_agent_session
+  result=$?
+  (( result != 75 )) || return 0
+  (( result == 0 )) || return "$result"
   sync_dashboard
-)
+}
 
-unlink_agent_window() (
+unlink_agent_window() {
   local window="$1" fingerprint= linked_windows linked
   local -a linked_ids
 
-  tmux wait-for -L "$AGENT_LINK_LOCK" >/dev/null 2>&1 || return 1
-  trap 'tmux wait-for -U "$AGENT_LINK_LOCK" >/dev/null 2>&1 || true' EXIT
   locate_agent_session || return $?
   [[ -n "$AGENT_SESSION_ID" ]] || return 0
   collect_source_windows || return 1
@@ -706,9 +763,8 @@ unlink_agent_window() (
       >/dev/null 2>&1 || true
     return 1
   fi
-  renumber_agent_session || return 1
-  sync_dashboard
-)
+  renumber_agent_session
+}
 
 set_status() {
   local agent="$1"
@@ -717,22 +773,22 @@ set_status() {
   local pane_pid
 
   pane_pid="$("${STATUS_TMUX[@]}" display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null)" \
-    || return 0
-  [[ -n "$pane_pid" ]] || return 0
+    || return 1
+  [[ -n "$pane_pid" ]] || return 1
   [[ -z "${4:-}" || "$pane_pid" == "$4" ]] || return 0
   if [[ "$agent" == claude ]]; then
     "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_revision \
-      "$(date +%s).$$.$RANDOM" >/dev/null 2>&1 || return 0
+      "$(date +%s).$$.$RANDOM" >/dev/null 2>&1 || return 1
   fi
-  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent "$agent" >/dev/null 2>&1 || return 0
-  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_state "$state" >/dev/null 2>&1 || true
+  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent "$agent" >/dev/null 2>&1 || return 1
+  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_state "$state" >/dev/null 2>&1 || return 1
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" "$AGENT_PANE_PID_OPTION" "$pane_pid" \
-    >/dev/null 2>&1 || true
+    >/dev/null 2>&1 || return 1
   if [[ "$agent" == claude ]]; then
     remember_claude_status "$pane" "$pane_pid"
   else
-    "${STATUS_TMUX[@]}" set-option -pu -t "$pane" @taw_claude_status >/dev/null 2>&1 || true
-    "${STATUS_TMUX[@]}" set-option -pu -t "$pane" @taw_agent_revision >/dev/null 2>&1 || true
+    "${STATUS_TMUX[@]}" set-option -pu -t "$pane" @taw_claude_status >/dev/null 2>&1 || return 1
+    "${STATUS_TMUX[@]}" set-option -pu -t "$pane" @taw_agent_revision >/dev/null 2>&1 || return 1
   fi
 }
 
@@ -751,11 +807,11 @@ acknowledge_status() {
 clear_status() {
   local pane="$1"
 
-  tmux set-option -pu -t "$pane" @taw_agent_state >/dev/null 2>&1 || true
-  tmux set-option -pu -t "$pane" @taw_agent >/dev/null 2>&1 || true
-  tmux set-option -pu -t "$pane" "$AGENT_PANE_PID_OPTION" >/dev/null 2>&1 || true
-  tmux set-option -pu -t "$pane" @taw_claude_status >/dev/null 2>&1 || true
-  tmux set-option -pu -t "$pane" @taw_agent_revision >/dev/null 2>&1 || true
+  tmux set-option -pu -t "$pane" @taw_agent_state >/dev/null 2>&1 || return 1
+  tmux set-option -pu -t "$pane" @taw_agent >/dev/null 2>&1 || return 1
+  tmux set-option -pu -t "$pane" "$AGENT_PANE_PID_OPTION" >/dev/null 2>&1 || return 1
+  tmux set-option -pu -t "$pane" @taw_claude_status >/dev/null 2>&1 || return 1
+  tmux set-option -pu -t "$pane" @taw_agent_revision >/dev/null 2>&1 || return 1
 }
 
 case "${1:-}" in
@@ -765,7 +821,7 @@ case "${1:-}" in
     tmux_available || exit 0
     capture_claude_event_time || exit 0
     [[ -n "${TMUX:-}" ]] || STATUS_TMUX=(tmux -L default)
-    with_status_lock publish_claude_hook "$3"
+    publish_claude_hook "$3"
     ;;
   start)
     [[ $# -ge 2 && $# -le 3 ]] || { usage; exit 2; }
@@ -779,8 +835,8 @@ case "${1:-}" in
       fi
       CLAUDE_START=true
     fi
-    with_status_lock set_status "$2" idle "$pane"
-    sync_agent_session || true
+    lifecycle_update set_status "$2" idle "$pane" || exit 1
+    sync_agent_session 0 || true
     ;;
   set)
     [[ $# -ge 3 && $# -le 4 ]] || { usage; exit 2; }
@@ -791,38 +847,43 @@ case "${1:-}" in
     if [[ "$2" == claude ]]; then
       capture_claude_event_time || exit 0
     fi
-    with_status_lock set_status "$2" "$3" "$pane"
+    lifecycle_update set_status "$2" "$3" "$pane"
     ;;
   acknowledge)
     [[ $# -le 2 ]] || { usage; exit 2; }
     pane="$(pane_target "${2:-}")" || exit 0
     tmux_available || exit 0
-    with_status_lock acknowledge_status "$pane"
+    with_tmux_lock "$STATUS_LOCK" 0 acknowledge_status "$pane" || true
     ;;
   clear)
     [[ $# -le 2 ]] || { usage; exit 2; }
     pane="$(pane_target "${2:-}")" || exit 0
     tmux_available || exit 0
-    with_status_lock clear_status "$pane"
-    sync_agent_session || true
+    lifecycle_update clear_status "$pane" || exit 1
+    sync_agent_session 0 || true
     ;;
   sync)
     [[ $# -eq 1 ]] || { usage; exit 2; }
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
-    sync_agent_session
+    sync_agent_session 1
     ;;
   refresh)
     [[ $# -eq 1 ]] || { usage; exit 2; }
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
-    with_tmux_lock taw-agent-refresh refresh_claude_status </dev/null
+    with_tmux_lock taw-agent-refresh 0 refresh_claude_status </dev/null || true
+    [[ "$REFRESH_CLEARED" != true ]] || sync_agent_session 0 || true
     ;;
   unlink)
     [[ $# -eq 2 ]] || { usage; exit 2; }
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
-    unlink_agent_window "$2"
+    with_tmux_lock "$AGENT_LINK_LOCK" 1 unlink_agent_window "$2" || {
+      printf 'taw-agent-status: failed to unlink %s\n' "$2" >&2
+      exit 1
+    }
+    sync_dashboard
     ;;
   *)
     usage

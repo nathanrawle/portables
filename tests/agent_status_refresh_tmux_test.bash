@@ -25,6 +25,13 @@ reset_real_refresh_timer() {
   refresh_tmux set-option -gu @taw_agent_refresh_at
 }
 
+hold_status_lock() {
+  local server
+  server="$(refresh_tmux display-message -p '#{pid}')"
+  exec 8>>"/tmp/taw-agent-locks-$UID/$server.taw-agent-status"
+  perl -MFcntl=:flock -e 'open(my $fh, ">&=8") or die $!; flock($fh, LOCK_EX) or die $!'
+}
+
 test_real_refresh_lifecycle_and_guard() {
   local pane root owner window started state meta snapshot guard address i native_at event_at
 
@@ -38,7 +45,7 @@ test_real_refresh_lifecycle_and_guard() {
   trap cleanup_refresh_tmux EXIT
   cat >"$REFRESH_REAL_BIN/tmux" <<'MOCK'
 #!/usr/bin/env bash
-if [[ "$1" == wait-for && "$2" == -L && "$3" == taw-agent-status \
+if [[ "$1" == display-message && "${3:-}" == '#{pid}' \
   && -n "${REFRESH_QUEUE_MARKER:-}" ]]; then
   : >"$REFRESH_QUEUE_MARKER"
 fi
@@ -111,9 +118,9 @@ MOCK
   assert_eq thinking "$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_state)" \
     'expected delayed acknowledgement to preserve newer thinking state'
 
-  refresh_tmux wait-for -L taw-agent-status
+  hold_status_lock
   REFRESH_QUEUE_MARKER="$TEST_TMPDIR/queued-hook" \
-    run_real_refresh_status hook claude thinking <<< '{}' >"$TEST_TMPDIR/queued-output" 2>&1 &
+    run_real_refresh_status hook claude thinking 8>&- <<< '{}' >"$TEST_TMPDIR/queued-output" 2>&1 &
   REFRESH_QUEUED_HOOK=$!
   for ((i = 0; i < 100; i++)); do
     [[ ! -e "$TEST_TMPDIR/queued-hook" ]] || break
@@ -124,7 +131,7 @@ MOCK
     "$REFRESH_REAL_CONFIG/sessions/$owner.json" >"$TEST_TMPDIR/record"
   mv "$TEST_TMPDIR/record" "$REFRESH_REAL_CONFIG/sessions/$owner.json"
   native_at="$(jq '.statusUpdatedAt' "$REFRESH_REAL_CONFIG/sessions/$owner.json")"
-  refresh_tmux wait-for -U taw-agent-status
+  exec 8>&-
   wait "$REFRESH_QUEUED_HOOK" || fail "$(cat "$TEST_TMPDIR/queued-output")"
   REFRESH_QUEUED_HOOK=
   event_at="$(refresh_tmux show-option -pqv -t "$pane" @taw_claude_status | jq '.event_at')"
@@ -171,3 +178,119 @@ MOCK
 
 test_case 'agent refresh tmux: recovers turns and exits, and guards newer publications' \
   test_real_refresh_lifecycle_and_guard
+
+test_status_lock_recovery() {
+  local i script="$REPO_ROOT/home/.zfuns/taw-agent-status"
+  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_SOCKET="status-recovery-$$-$RANDOM"
+  export REFRESH_REAL_TMUX REFRESH_REAL_SOCKET
+  trap cleanup_refresh_tmux EXIT
+  export TMUX_PANE TMUX
+  TMUX_PANE="$(refresh_tmux -f /dev/null new-session -dP -F '#{pane_id}' 'sleep 60')"
+  TMUX="$(refresh_tmux display-message -p '#{socket_path},#{pid},0')"
+  mkdir -p "$TEST_TMPDIR/bin"
+  cat >"$TEST_TMPDIR/bin/tmux" <<'MOCK'
+#!/usr/bin/env bash
+if [[ "$1" == set-option && -n "${CRASH:-}" ]]; then
+  kill -KILL "$PPID"
+  exit 1
+fi
+exec "$REFRESH_REAL_TMUX" -L "$REFRESH_REAL_SOCKET" "$@"
+MOCK
+  chmod +x "$TEST_TMPDIR/bin/tmux"
+  export PATH="$TEST_TMPDIR/bin:$PATH"
+  CRASH=yes "$script" set codex thinking 2>/dev/null || true
+  "$script" set codex waiting &
+  REFRESH_QUEUED_HOOK=$!
+  for ((i=0; i<60; i++)); do
+    kill -0 "$REFRESH_QUEUED_HOOK" 2>/dev/null || break
+    sleep 0.03
+  done
+  if kill -0 "$REFRESH_QUEUED_HOOK" 2>/dev/null; then
+    fail 'status lock survived its owner'
+  fi
+  wait "$REFRESH_QUEUED_HOOK"
+  REFRESH_QUEUED_HOOK=
+  assert_eq waiting "$(refresh_tmux show-option -pqv -t "$TMUX_PANE" @taw_agent_state)"
+}
+
+test_case 'status lock recovers after forced termination' test_status_lock_recovery
+
+test_status_contention() {
+  local script="$REPO_ROOT/home/.zfuns/taw-agent-status" output start server
+  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_SOCKET="status-contention-$$-$RANDOM"
+  STATUS_OTHER_SOCKET="$REFRESH_REAL_SOCKET-other"
+  trap 'cleanup_refresh_tmux; "$REFRESH_REAL_TMUX" -L "$STATUS_OTHER_SOCKET" kill-server 2>/dev/null || true' EXIT
+  export TMUX_PANE TMUX
+  TMUX_PANE="$(refresh_tmux -f /dev/null new-session -dP -F '#{pane_id}' 'sleep 60')"
+  TMUX="$(refresh_tmux display-message -p '#{socket_path},#{pid},0')"
+  "$script" set codex waiting
+  hold_status_lock
+  output="$("$script" acknowledge 8>&- 2>&1)"
+  assert_eq "" "$output"
+  assert_eq waiting "$(refresh_tmux show-option -pqv -t "$TMUX_PANE" @taw_agent_state)"
+
+  "$script" set codex idle 8>&- &
+  REFRESH_QUEUED_HOOK=$!
+  sleep 0.15
+  kill -TERM "$REFRESH_QUEUED_HOOK"
+  wait "$REFRESH_QUEUED_HOOK" 2>/dev/null || true
+  REFRESH_QUEUED_HOOK=
+
+  "$REFRESH_REAL_TMUX" -L "$STATUS_OTHER_SOCKET" -f /dev/null new-session -d 'sleep 60' 8>&-
+  server="$("$REFRESH_REAL_TMUX" -L "$STATUS_OTHER_SOCKET" display-message -p '#{socket_path},#{pid},0')"
+  TMUX="$server" "$script" set codex thinking %0 8>&-
+
+  start=$SECONDS
+  if output="$("$script" start codex 8>&- 2>&1)"; then
+    fail 'contended lifecycle update succeeded'
+  fi
+  (( SECONDS - start <= 2 )) || fail 'lifecycle wait exceeded budget'
+  [[ "$output" == *'failed to update'* ]] || fail "$output"
+  exec 8>&-
+  "$script" acknowledge
+  assert_eq acknowledged "$(refresh_tmux show-option -pqv -t "$TMUX_PANE" @taw_agent_state)"
+
+  if [[ "$OSTYPE" == darwin* ]]; then
+    if TAW_AGENT_STATUS_LOCKF=/usr/bin/false "$script" set codex idle 2>/dev/null; then
+      fail 'failed lock allowed publication'
+    fi
+    assert_eq acknowledged "$(refresh_tmux show-option -pqv -t "$TMUX_PANE" @taw_agent_state)"
+    printf '#!/bin/sh\nexit 64\n' >"$TEST_TMPDIR/legacy"
+    chmod +x "$TEST_TMPDIR/legacy"
+    TAW_AGENT_STATUS_LOCKF="$TEST_TMPDIR/legacy" "$script" set codex idle
+    assert_eq idle "$(refresh_tmux show-option -pqv -t "$TMUX_PANE" @taw_agent_state)"
+  fi
+}
+
+test_case 'status contention isolates servers and cancels waiters' test_status_contention
+
+test_dashboard_lock_release() {
+  local i
+  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_SOCKET="status-dashboard-$$-$RANDOM"
+  trap cleanup_refresh_tmux EXIT
+  export HOME="$TEST_TMPDIR/home" TAW_AGENT_DASHBOARD_STATE_FILE="$TEST_TMPDIR/state"
+  mkdir -p "$HOME/.zfuns"
+  touch "$TAW_AGENT_DASHBOARD_STATE_FILE"
+  refresh_tmux -f /dev/null new-session -d 'sleep 60'
+  export TMUX
+  TMUX="$(refresh_tmux display-message -p '#{socket_path},#{pid},0')"
+  cat >"$HOME/.zfuns/taw-agent-dashboard" <<'MOCK'
+#!/usr/bin/env bash
+server="$(tmux display-message -p '#{pid}')"
+exec 8>>"/tmp/taw-agent-locks-$UID/$server.taw-agent-link-session"
+perl -MFcntl=:flock -e 'open(my $fh, ">&=8") or die $!; flock($fh, LOCK_EX | LOCK_NB) or die $!' &&
+  touch "$HOME/released"
+MOCK
+  chmod +x "$HOME/.zfuns/taw-agent-dashboard"
+  "$REPO_ROOT/home/.zfuns/taw-agent-status" sync
+  for ((i=0; i<100; i++)); do
+    [[ ! -f "$HOME/released" ]] || return 0
+    sleep 0.02
+  done
+  fail 'dashboard could not acquire the session lock'
+}
+
+test_case 'dashboard sync can reacquire the session lock' test_dashboard_lock_release
