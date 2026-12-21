@@ -918,7 +918,10 @@ case "${1:-}" in
       capture_claude_event_time || exit 0
     fi
     AGENT_START=true
-    read_hook_payload "$2" || exit 0
+    # Explicit pane starts can inherit a caller's stream of remaining pane IDs.
+    if [[ $# == 2 ]]; then
+      read_hook_payload "$2" || exit 0
+    fi
     with_status_lock set_status "$2" idle "$pane"
     sync_agent_session || true
     ;;
