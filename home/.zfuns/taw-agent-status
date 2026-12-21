@@ -8,6 +8,7 @@ usage() {
   printf '       taw-agent-status hook claude <idle|thinking|waiting>\n' >&2
   printf '       taw-agent-status acknowledge [pane]\n' >&2
   printf '       taw-agent-status visit <pane> <item> [<client> <pid/created>]\n' >&2
+  printf '       taw-agent-status return <client> <pid> <created>\n' >&2
   printf '       taw-agent-status jump <client> <pid> <created>\n' >&2
   printf '       taw-agent-status clear [pane]\n' >&2
   printf '       taw-agent-status sync\n' >&2
@@ -829,8 +830,24 @@ attention_destination() {
   ' <<<"$items"
 }
 
+attention_origin() {
+  local client="$1" owner="$2" saved
+  saved="$(tmux show-option -gqv "@taw_return_$client")" || return 1
+  [[ "$saved" == "$owner/"* ]] || return 1
+  printf '%s\n' "${saved#"$owner/"}"
+}
+
+return_attention() {
+  local client="$1" pid="$2" created="$3" origin
+  attention_client "$client" "$pid" "$created" || return 0
+  origin="$(attention_origin "$client" "$pid/$created")" || return 0
+  tmux set-option -guq "@taw_return_$client"
+  tmux switch-client -c "$client" -t "$origin"
+}
+
 jump_attention() {
   local client="$1" pid="$2" created="$3" items destination item target cycle
+  local origin
   attention_client "$client" "$pid" "$created" || return 0
   items="$(attention_items)" || return 0
   if [[ "$items" == '[]' ]]; then
@@ -841,6 +858,7 @@ jump_attention() {
   destination="$(attention_destination "$client" "$pid/$created" "$items")" || return 0
   item="$(jq -c '.item' <<<"$destination")"
   cycle="$(jq -c '.cycle' <<<"$destination")"
+  origin="$(attention_origin "$client" "$pid/$created")" || origin="$ATTENTION_LOCATION"
   while IFS= read -r target; do
     # A link can disappear after the queue snapshot. Retry only for the same client.
     if ! attention_client "$client" "$pid" "$created" switch-client -c "$client" -t "$target" ';'; then
@@ -848,7 +866,8 @@ jump_attention() {
       continue
     fi
     [[ "$ATTENTION_LOCATION" == "$target" && "$ATTENTION_ITEM" == "$item" ]] || return 0
-    tmux set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
+    tmux set-option -g "@taw_return_$client" "$pid/$created/$origin" \; \
+      set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
     visit_attention "${target##*.}" "$item" "$client" "$pid/$created" "$cycle"
     return
   done < <(jq -r '.targets[]' <<<"$destination")
@@ -1046,6 +1065,12 @@ case "${1:-}" in
       read_hook_payload codex || exit 0
     fi
     with_status_lock set_status "$2" "$3" "$pane"
+    ;;
+  return)
+    [[ $# == 4 ]] || { usage; exit 2; }
+    [[ -n "${TMUX:-}" ]] || exit 0
+    tmux_available || exit 0
+    with_status_lock return_attention "$2" "$3" "$4"
     ;;
   visit)
     [[ $# == 3 || $# == 5 ]] || { usage; exit 2; }

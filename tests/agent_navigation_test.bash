@@ -3,15 +3,24 @@
 . "$TESTS_DIR/lib/agent_attention.bash"
 . "$TESTS_DIR/lib/tmux_screen.bash"
 
-jump_to_agent() {
+expect_client_pane() {
   local client="$1" session="$2" pane="$3" actual i
-  attention_tmux send-keys -K -c "$client" C-M-f
   for ((i = 0; i < 100; i++)); do
     actual="$(attention_tmux list-clients -f "#{==:#{client_name},$client}" -F '#{session_name}:#{pane_id}')"
     [[ "$actual" == "$session:$pane" ]] && return
     sleep 0.02
   done
-  fail "expected $client to jump to $session:$pane, got [$actual]"
+  fail "expected $client on $session:$pane, got [$actual]"
+}
+
+jump_to_agent() {
+  attention_tmux send-keys -K -c "$1" C-M-f
+  expect_client_pane "$@"
+}
+
+return_to_origin() {
+  attention_tmux send-keys -K -c "$1" C-M-b
+  expect_client_pane "$@"
 }
 
 expect_attention_counts() {
@@ -113,12 +122,14 @@ test_case 'agent navigation: a new request follows the pending review before the
   test_navigation_cycle
 
 test_independent_navigation() {
-  local first second third review failure left right i
+  local desk first second third shell review failure left right i
   command -v tmux >/dev/null || return 0
   prepare_attention
+  desk="$(attention_tmux display-message -p -t desk '#{pane_id}')"
   first="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
   second="$(attention_tmux new-window -dP -t project -F '#{pane_id}' 'sleep 120')"
   third="$(attention_tmux new-window -dP -t project -F '#{pane_id}' 'sleep 120')"
+  shell="$(attention_tmux split-window -dhP -t "$second" -F '#{pane_id}' 'sleep 120')"
   review="$(attention_tmux new-session -dP -s review -F '#{pane_id}' 'sleep 120')"
   failure="$(attention_tmux new-session -dP -s failure -F '#{pane_id}' 'sleep 120')"
   attention_hook "$failure" claude 46275780-9c0b-4ccc-9607-a291a3d43e52 StopFailure
@@ -142,13 +153,40 @@ test_independent_navigation() {
   attention_tmux send-keys -K -c "$left" C-M-l
   expect_attention_counts '#[fg=yellow]… 3 #[default]#[fg=green]󰚩 2 #[default]'
   jump_to_agent "$left" project "$second"
+  attention_tmux send-keys -K -c "$left" C-k
+  expect_client_pane "$left" project "$shell"
   jump_to_agent "$left" failure "$failure"
   jump_to_agent "$right" project "$third"
   jump_to_agent "$right" project "$first"
   jump_to_agent "$right" review "$review"
   expect_attention_counts '#[fg=yellow]… 3 #[default]'
   jump_to_agent "$left" project "$first"
+  return_to_origin "$left" project "$shell"
+  return_to_origin "$right" desk "$desk"
 }
 
-test_case 'agent navigation: clients share visits while keeping independent cycles' \
+test_case 'agent navigation: clients share visits with independent cycles and manual departures' \
   test_independent_navigation
+
+test_return_after_multiple_jumps() {
+  local origin other first second client
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  origin="$(attention_tmux display-message -p -t desk '#{pane_id}')"
+  other="$(attention_tmux split-window -dhP -t desk -F '#{pane_id}' 'sleep 120')"
+  first="$(attention_tmux new-session -dP -s first -F '#{pane_id}' 'sleep 120')"
+  second="$(attention_tmux new-session -dP -s second -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$first" codex first PermissionRequest
+  attention_hook "$second" codex second Stop
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  client="$TEST_TMUX_CLIENT_NAME"
+
+  jump_to_agent "$client" first "$first"
+  attention_tmux select-pane -t "$other"
+  attention_tmux new-window -t desk 'sleep 120'
+  jump_to_agent "$client" second "$second"
+  return_to_origin "$client" desk "$origin"
+}
+
+test_case 'agent navigation: return restores the first pane after multiple jumps' \
+  test_return_after_multiple_jumps
