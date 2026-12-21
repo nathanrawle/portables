@@ -21,6 +21,29 @@ test_defer_current_request() {
 
 test_case 'agent deferral: Prefix Z postpones an unseen request until after a review' test_defer_current_request
 
+test_defer_after_visit() {
+  local first second review client
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  first="$(attention_tmux new-session -dP -s first -F '#{pane_id}' 'sleep 120')"
+  second="$(attention_tmux new-session -dP -s second -F '#{pane_id}' 'sleep 120')"
+  review="$(attention_tmux new-session -dP -s review -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$first" codex first PermissionRequest
+  attention_hook "$second" codex second PermissionRequest
+  attention_hook "$review" codex review Stop
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  client="$TEST_TMUX_CLIENT_NAME"
+
+  jump_to_agent "$client" first "$first"
+  jump_to_agent "$client" second "$second"
+  attention_tmux send-keys -K -c "$client" 'C-\' Z
+  jump_to_agent "$client" review "$review"
+  jump_to_agent "$client" first "$first"
+  jump_to_agent "$client" second "$second"
+}
+
+test_case 'agent deferral: a visit before deferral cannot release the deferred item' test_defer_after_visit
+
 test_defer_after_exit() {
   local request shell review arrival client
   command -v tmux >/dev/null || return 0

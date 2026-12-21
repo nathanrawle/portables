@@ -850,8 +850,8 @@ attention_items() {
     targets: (sort_by(.managed, ((.target | split(":")[0]) != .item.project)) | map(.target))
   })
   | (map(.item | [.id, .visited, .deferred] | max) | min) as $earliest
-  | sort_by((if .item.deferred > $earliest and .item.deferred > .item.visited
-             then .item.deferred else 0 end),
+  | map(.blocked = (.item.deferred > $earliest and .item.deferred > .item.visited))
+  | sort_by((if .blocked then .item.deferred else 0 end),
             .item.kind == "review", .item.acknowledged, .item.id)' <<<"$views"
 }
 
@@ -875,16 +875,18 @@ attention_destination() {
   jq -ce --arg owner "$owner" --argjson cycle "${cycle:-null}" \
     --argjson expected "${expected:-null}" --argjson manual "$manual" '
     . as $items | (map(.item) | sort_by(.deferred // .id)) as $live
+    | (map(select(.blocked) | .item.id)) as $blocked
     | if $cycle.owner == $owner and ($cycle.remaining | length) > 0 then
         ($live | map(select((.deferred // .id) <= $cycle.through) | .id)) as $prior
         | ($cycle.remaining | map(select(. as $id | $prior | index($id))))
           + ($live | map(select((.deferred // .id) > $cycle.through) | .id))
       elif $manual then empty else [] end
-    | if length == 0 then
+    | if (. - $blocked | length) == 0 then
         $items | map(.item.id)
       else . end
     | . as $order
-    | $items[] | select(if $expected then .item == $expected else .item.id == $order[0] end)
+    | ($order - $blocked | first) as $next
+    | $items[] | select(if $expected then .item == $expected else .item.id == $next end)
     | .cycle = {owner: $owner, remaining: ($order - [.item.id]),
                 through: ($live | map(.deferred // .id) | max)}
   ' <<<"$items"
