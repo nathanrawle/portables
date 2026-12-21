@@ -801,9 +801,9 @@ attention_client() {
   shift 3
   # A tty may be reused after a detach. Only act on the client that sent the key.
   clients="$(tmux "$@" list-clients -F \
-    '#{client_name} #{client_pid} #{client_created} #{session_id}:#{window_id}.#{pane_id} #{E:@taw_view}' \
+    '#{client_name} #{client_pid} #{client_created} #{session_id}:#{window_id}.#{pane_id} #{E:@taw_view} #{@taw_attention}' \
     2>/dev/null)" || return 1
-  while read -r name process started ATTENTION_LOCATION ATTENTION_VIEW; do
+  while read -r name process started ATTENTION_LOCATION ATTENTION_VIEW ATTENTION_ITEM; do
     [[ "$name" == "$client" && "$process" == "$pid" && "$started" == "$created" ]] && return 0
   done <<<"$clients"
   return 1
@@ -840,12 +840,18 @@ jump_attention() {
   fi
   destination="$(attention_destination "$client" "$pid/$created" "$items")" || return 0
   item="$(jq -c '.item' <<<"$destination")"
-  target="$(jq -r '.targets[0]' <<<"$destination")"
   cycle="$(jq -c '.cycle' <<<"$destination")"
-  attention_client "$client" "$pid" "$created" switch-client -c "$client" -t "$target" \; || return 0
-  [[ "$ATTENTION_LOCATION" == "$target" ]] || return 0
-  tmux set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
-  visit_attention "${target##*.}" "$item" "$client" "$pid/$created" "$cycle"
+  while IFS= read -r target; do
+    # A link can disappear after the queue snapshot. Retry only for the same client.
+    if ! attention_client "$client" "$pid" "$created" switch-client -c "$client" -t "$target" ';'; then
+      attention_client "$client" "$pid" "$created" || return 0
+      continue
+    fi
+    [[ "$ATTENTION_LOCATION" == "$target" && "$ATTENTION_ITEM" == "$item" ]] || return 0
+    tmux set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
+    visit_attention "${target##*.}" "$item" "$client" "$pid/$created" "$cycle"
+    return
+  done < <(jq -r '.targets[]' <<<"$destination")
 }
 
 watching_agent() {
