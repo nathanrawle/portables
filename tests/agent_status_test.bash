@@ -16,6 +16,7 @@ make_status_tmux() {
 set -euo pipefail
 
 printf '%s\n' "$*" >>"$TAW_STATUS_TMUX_LOG"
+if [[ "${3:-}" == '#{pid}' ]]; then echo "$PPID"; exit; fi
 if [[ "${1:-}" = show-option ]]; then
   printf '%s\n' "${TAW_STATUS_EXISTING_STATE:-}"
 elif [[ "${1:-}" = display-message ]]; then
@@ -43,7 +44,7 @@ test_agent_status_sets_pane_options() {
 
   bin="$(make_status_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
-  TMUX=/tmp/tmux TMUX_PANE=%3 PATH="$bin" TAW_STATUS_TMUX_LOG="$log" \
+  TMUX=/tmp/tmux TMUX_PANE=%3 PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     "$AGENT_STATUS" set codex thinking
 
   assert_file_contains "$log" 'set-option -p -t %3 @taw_agent codex'
@@ -56,12 +57,12 @@ test_agent_status_acknowledges_only_waiting() {
 
   bin="$(make_status_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
-  TMUX=/tmp/tmux PATH="$bin" TAW_STATUS_TMUX_LOG="$log" \
+  TMUX=/tmp/tmux PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     TAW_STATUS_EXISTING_STATE=waiting "$AGENT_STATUS" acknowledge %7
   assert_file_contains "$log" 'set-option -p -t %7 @taw_agent_state acknowledged'
 
   : >"$log"
-  TMUX=/tmp/tmux PATH="$bin" TAW_STATUS_TMUX_LOG="$log" \
+  TMUX=/tmp/tmux PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     TAW_STATUS_EXISTING_STATE=thinking "$AGENT_STATUS" acknowledge %7
   assert_file_not_contains "$log" '@taw_agent_state acknowledged'
 }
@@ -71,7 +72,7 @@ test_agent_status_clears_pane_options() {
 
   bin="$(make_status_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
-  TMUX=/tmp/tmux TMUX_PANE=%2 PATH="$bin" TAW_STATUS_TMUX_LOG="$log" \
+  TMUX=/tmp/tmux TMUX_PANE=%2 PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     "$AGENT_STATUS" clear
 
   assert_file_contains "$log" 'set-option -pu -t %2 @taw_agent_state'
@@ -119,6 +120,7 @@ if [[ "${1:-}" = -L ]]; then
 fi
 if [[ "$1" = display-message ]]; then
   [[ "${TAW_BACKGROUND_NO_SERVER:-}" != 1 ]] || exit 1
+  if [[ "$3" == '#{pid}' ]]; then echo "${STATUS_SERVER:-$PPID}"; exit; fi
   root=1234
   [[ "$4" != %8 ]] || root=2345
   root="${TAW_BACKGROUND_ROOT:-$root}"
@@ -192,7 +194,7 @@ test_claude_hook_filters_foreground_children_and_interrupts() {
   payload='{"hook_event_name":"PostToolUse","agent_id":"child"}'
   TMUX=/tmp/tmux TMUX_PANE=%3 PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     "$AGENT_STATUS" hook claude thinking <<<"$payload"
-  assert_file_not_contains "$log" 'set-option -p'
+  [[ ! -s "$log" ]] || fail 'child hook contacted tmux'
 
   payload='{"hook_event_name":"PostToolUseFailure","is_interrupt":true}'
   TMUX=/tmp/tmux TMUX_PANE=%3 PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
@@ -395,7 +397,7 @@ test_agent_status_config_quotes_home_with_spaces() {
 
   HOME="$home" bash "$AGENT_STATUS_CONFIG" config
   command="$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$codex")"
-  HOME="$home" TMUX=/tmp/tmux TMUX_PANE=%4 PATH="$bin" \
+  HOME="$home" TMUX=/tmp/tmux TMUX_PANE=%4 PATH="$bin:$PATH" \
     TAW_STATUS_TMUX_LOG="$log" bash -c "$command"
 
   assert_file_contains "$log" 'set-option -p -t %4 @taw_agent codex'
@@ -495,3 +497,23 @@ test_case "agent status config: refuses malformed JSON" test_agent_status_config
 test_case "agent status config: preserves symlinks" test_agent_status_config_preserves_symlink
 test_case "agent status config: prefers GNU stat syntax" \
   test_agent_status_config_prefers_gnu_stat_syntax
+
+test_detached_lock() {
+  local output
+  prepare_background_status
+  export STATUS_SERVER=$$
+  run_background_status idle
+  : >"$BACKGROUND_LOG"
+  exec 8>>"/tmp/taw-agent-locks-$UID/$STATUS_SERVER.taw-agent-status"
+  perl -MFcntl=:flock -e 'open(my $fh, ">&=8") or die $!; flock($fh, LOCK_EX) or die $!'
+  if output="$(HOME="$BACKGROUND_HOME" CLAUDE_CONFIG_DIR="$BACKGROUND_CONFIG" \
+    TMUX= TMUX_PANE= PATH="$BACKGROUND_BIN:$PATH" TAW_STATUS_TMUX_LOG="$BACKGROUND_LOG" \
+    "$AGENT_STATUS" hook claude thinking 8>&- <<<"{\"session_id\":\"$BACKGROUND_SESSION\"}" 2>&1)"; then
+    fail 'detached worker bypassed server lock'
+  fi
+  exec 8>&-
+  assert_string_contains "$output" 'failed to update'
+  assert_file_not_contains "$BACKGROUND_LOG" 'set-option'
+}
+
+test_case 'detached Claude workers respect the default server lock' test_detached_lock

@@ -184,7 +184,7 @@ test_agent_link_session_removes_temp_dir_when_creation_fails() {
 set -euo pipefail
 
 case "${1:-}" in
-  wait-for) ;;
+  display-message) echo "$PPID" ;;
   list-sessions) printf '$0\tsource\t\n' ;;
   list-panes) printf '$0\t@0\t%%1\tcodex\t\n' ;;
   new-session) exit 1 ;;

@@ -24,6 +24,7 @@ case "$1" in
     ;;
   list-panes) printf '%%7\n%%7\n' ;;
   display-message)
+    if [[ "$3" == '#{pid}' ]]; then echo "$PPID"; exit; fi
     case "$5" in
       '#{pane_pid}') printf '%s\n' "${REFRESH_ROOT:-1111}" ;;
       *'#{@taw_agent_state}'*)
