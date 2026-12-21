@@ -140,7 +140,7 @@ test_linked_viewing() {
 test_case 'agent visits: linked clients share requests and focus loss ends watching' test_linked_viewing
 
 test_review_visits() {
-  local pane i
+  local pane
   command -v tmux >/dev/null || return 0
   prepare_attention
   pane="$(attention_tmux split-window -dhP -t desk -F '#{pane_id}' 'sleep 120')"
@@ -155,11 +155,7 @@ test_review_visits() {
   [[ "$(attention_counts)" == *'󰚩 1 '* ]] || fail 'hover and attachment must preserve a review'
 
   tmux_screen send-keys C-k
-  for ((i = 0; i < 100; i++)); do
-    [[ -n "$(attention_counts)" ]] || break
-    sleep 0.02
-  done
-  assert_eq '' "$(attention_counts)" 'an explicit visit in a linked client clears the review for both'
+  expect_attention_counts ''
 
   attention_hook "$pane" codex first UserPromptSubmit '{"turn_id":"b"}'
   attention_hook "$pane" codex first Stop '{"turn_id":"b"}'

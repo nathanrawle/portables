@@ -6,8 +6,8 @@
 prepare_status_tabs() {
   mkdir -p "$TEST_TMPDIR/home/project"
   cd "$TEST_TMPDIR/home/project"
-  git init -q -b "${2:-work}"
   prepare_attention
+  git init -q -b "${2:-work}"
   attention_tmux rename-window -t desk code
   attention_tmux new-window -d -t desk -n docs 'sleep 120'
   attention_tmux select-pane -t desk:code -T edit

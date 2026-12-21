@@ -116,7 +116,7 @@ test_reopened_agent_session() {
 test_case 'agent attention: an ended session can reopen until superseded' test_reopened_agent_session
 
 test_request_disappears_on_pane_exit() {
-  local pane i
+  local pane
   command -v tmux >/dev/null || return 0
   prepare_attention
   pane="$(attention_tmux new-session -d -P -F '#{pane_id}' -s project 'sleep 120')"
@@ -124,11 +124,7 @@ test_request_disappears_on_pane_exit() {
   attention_hook "$pane" codex first PermissionRequest '{"turn_id":"one"}'
   [[ "$(attention_counts)" == *'󰹇 1'* ]] || fail 'expected an outstanding permission request'
   attention_tmux respawn-pane -k -t "$pane" 'sleep 120'
-  for ((i = 0; i < 100; i++)); do
-    [[ -n "$(attention_counts)" ]] || break
-    sleep 0.02
-  done
-  assert_eq '' "$(attention_counts)" 'a respawned pane should drop the old request'
+  expect_attention_counts ''
   attention_hook "$pane" codex first PermissionRequest '{"turn_id":"one"}'
   assert_eq '' "$(attention_counts)" 'stale hooks after respawn should be ignored'
 
@@ -136,11 +132,7 @@ test_request_disappears_on_pane_exit() {
   attention_hook "$pane" codex second PermissionRequest '{"turn_id":"two"}'
   [[ "$(attention_counts)" == *'󰹇 1'* ]] || fail 'the new agent should be counted'
   attention_tmux kill-pane -t "$pane"
-  for ((i = 0; i < 100; i++)); do
-    [[ -n "$(attention_counts)" ]] || break
-    sleep 0.02
-  done
-  assert_eq '' "$(attention_counts)" 'a closed pane should drop its request without SessionEnd'
+  expect_attention_counts ''
 }
 
 test_case 'agent attention: respawn and pane exit drop requests' test_request_disappears_on_pane_exit

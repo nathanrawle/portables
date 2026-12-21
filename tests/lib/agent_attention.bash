@@ -12,6 +12,7 @@ cleanup_attention() {
 prepare_attention() {
   unset TMUX TMUX_PANE CLAUDE_CONFIG_DIR
   export HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR"
+  export XDG_CONFIG_HOME="$HOME/.config" GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
   mkdir -p "$HOME/.config"
   ln -s "$REPO_ROOT/home/.zfuns" "$HOME/.zfuns"
   ln -s "$REPO_ROOT/home/.config/tmux" "$HOME/.config/tmux"
