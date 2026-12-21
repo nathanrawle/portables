@@ -80,3 +80,29 @@ test_narrow_pane_tabs() {
 }
 
 test_case 'tmux status: narrow pane tabs leave room for the path and branch' test_narrow_pane_tabs
+
+test_cramped_window_tabs() {
+  local window_row pane_row pane
+  command -v tmux >/dev/null || return 0
+  prepare_status_tabs 45
+  pane="$(attention_tmux new-session -d -P -F '#{pane_id}' -s other 'sleep 120')"
+  attention_hook "$pane" codex first PermissionRequest '{"turn_id":"one"}'
+  attention_tmux rename-session -t desk client-with-a-longer-name
+  wait_for_status_rows 'name' 'project on  work'
+  [[ "$window_row" == '󰹇 1 '*'^ code *'*'client-with-a-'* ]] ||
+    fail "lost the request, active tab or session in [$window_row]"
+}
+
+test_case 'tmux status: keep the active window accessible on cramped terminals' test_cramped_window_tabs
+
+test_cramped_pane_tabs() {
+  local window_row pane_row
+  command -v tmux >/dev/null || return 0
+  prepare_status_tabs 45 feature/detailed-status-check
+  attention_tmux select-pane -t desk:code.2
+  wait_for_status_rows 'desk:1.2' 'project on  feature'
+  [[ "$pane_row" == *' > test '*'pwd='*'project on  feature'* ]] ||
+    fail "lost the active pane, path or branch in [$pane_row]"
+}
+
+test_case 'tmux status: keep the selected pane accessible on cramped terminals' test_cramped_pane_tabs
