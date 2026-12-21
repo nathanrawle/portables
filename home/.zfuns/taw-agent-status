@@ -947,6 +947,12 @@ attention_picker_rows() {
 refresh_attention_picker() {
   local dir="${TAW_PICKER_DIR:-}"
   [[ -n "$dir" && -f "$dir/rows" ]] || return 1
+  # A slow timer must not publish stale rows over a more recent key action.
+  with_tmux_lock "${dir##*/}" update_attention_picker "$dir"
+}
+
+update_attention_picker() {
+  local dir="$1"
   # Rendering inside reload-sync can swallow keystrokes while Git and tmux are busy.
   attention_picker_rows >"$dir/next" || return 1
   if ! cmp -s "$dir/rows" "$dir/next"; then
@@ -975,6 +981,7 @@ attention_picker() (
   choice="$(FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= fzf --prompt='attention> ' --layout=reverse \
     --no-sort --delimiter=$'\t' --with-nth=3.. --accept-nth=1,2 --track --id-nth=1 \
     --bind='every(1):bg-transform("$HOME/.zfuns/taw-agent-status" picker-refresh)' \
+    --bind='ctrl-z:transform("$HOME/.zfuns/taw-agent-status" defer {1} {2})' \
     --bind='enter:transform:test -n "$FZF_CURRENT_ITEM" && echo accept' \
     <"$TAW_PICKER_DIR/rows")" || result=$?
   [[ "$result" != 130 ]] || return 0
@@ -1193,6 +1200,7 @@ case "${1:-}" in
   defer)
     [[ $# == 3 && -n "${TMUX:-}" ]] || exit 0
     with_status_lock defer_attention "$2" "$3"
+    [[ -z "${TAW_PICKER_DIR:-}" ]] || refresh_attention_picker
     ;;
   jump)
     [[ $# == 4 ]] || { usage; exit 2; }

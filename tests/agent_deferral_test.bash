@@ -89,3 +89,58 @@ test_defer_lone_request() {
 }
 
 test_case 'agent deferral: a lone request is still reachable' test_defer_lone_request
+
+test_defer_highlighted_request() {
+  local request review other
+  command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
+  prepare_attention
+  request="$(attention_tmux new-session -dP -s Zulu -F '#{pane_id}' 'sleep 120')"
+  review="$(attention_tmux new-session -dP -s Zebra -F '#{pane_id}' 'sleep 120')"
+  other="$(attention_tmux new-session -dP -s Atlas -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$other" codex other PermissionRequest
+  attention_hook "$request" codex request PermissionRequest
+  attention_hook "$review" codex review Stop
+  start_attention_client
+  open_attention_picker
+  tmux_screen send-keys Z
+  expect_picker '2/3'
+  expect_picker 'Zulu .*permission.*Zebra .*review'
+  tmux_screen send-keys C-z
+  expect_picker 'Zebra .*review.*Zulu .*permission'
+  expect_picker 'attention> Z'
+  expect_attention_counts '#[fg=orange]󰹇 2 #[default]#[fg=green]󰚩 1 #[default]'
+  assert_eq desk "$(attention_tmux list-clients -F '#{session_name}')" 'deferral must leave the client in place'
+  tmux_screen send-keys Enter
+  expect_picker_closed
+  assert_eq Zulu "$(attention_tmux list-clients -F '#{session_name}')" 'the same agent should remain highlighted'
+}
+
+test_case 'agent deferral: Ctrl+Z keeps uppercase search and the highlighted agent in the popup' \
+  test_defer_highlighted_request
+
+test_stale_picker_deferral() {
+  local request review
+  command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
+  delay_picker_key ctrl-z
+  prepare_attention
+  request="$(attention_tmux new-session -dP -s Zulu -F '#{pane_id}' 'sleep 120')"
+  review="$(attention_tmux new-session -dP -s Zebra -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$request" codex request PreToolUse '{"tool_name":"request_user_input"}'
+  attention_hook "$review" codex review Stop
+  start_attention_client
+  open_attention_picker
+  tmux_screen send-keys Z
+  expect_picker 'attention> Z'
+  expect_picker 'Zulu .*question.*Zebra .*review'
+  tmux_screen send-keys C-z
+  expect_pending_picker_key
+  attention_hook "$request" codex request PermissionRequest
+  attention_tmux wait-for -S deliver
+  expect_picker 'Zulu .*permission.*Zebra .*review'
+  expect_picker 'attention> Z'
+  tmux_screen send-keys Escape
+  expect_picker_closed
+  jump_to_agent "$(attention_tmux list-clients -F '#{client_name}')" Zulu "$request"
+}
+
+test_case 'agent deferral: pending Ctrl+Z skips a replacement while filtering' test_stale_picker_deferral
