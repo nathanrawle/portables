@@ -294,3 +294,52 @@ MOCK
 }
 
 test_case 'dashboard sync can reacquire the session lock' test_dashboard_lock_release
+
+test_codex_attention() {
+  local script="$REPO_ROOT/home/.zfuns/taw-agent-status" log="$TEST_TMPDIR/session log"
+  local permission counts index
+  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_SOCKET="codex-attention-$$-$RANDOM"
+  trap cleanup_refresh_tmux EXIT
+  export TMUX_PANE TMUX
+  TMUX_PANE="$(refresh_tmux -f /dev/null new-session -dP -F '#{pane_id}' 'sleep 60')"
+  TMUX="$(refresh_tmux display-message -p '#{socket_path},#{pid},0')"
+  permission="$(jq -nc --arg path "$log" '{transcript_path:$path,hook_event_name:"PermissionRequest"}')"
+  echo '{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"approvals_reviewer":"auto_review"}}}' >"$log"
+  "$script" set codex thinking </dev/null
+  "$script" set codex waiting <<<"$permission"
+  assert_eq thinking "$(refresh_tmux show-option -pqv @taw_agent_state)"
+
+  cat >>"$log" <<'EOF'
+{"type":"response_item","payload":{"type":"function_call","name":"request_user_input_async","call_id":"abc","arguments":"{\"questions\":[{},{}]}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"abc","output":"{\"accepted\":true}"}}
+EOF
+  "$script" refresh
+  "$script" set codex thinking </dev/null
+  counts="$("$script" counts)"
+  [[ "$counts" == *'󰹇 1'* ]] || fail "$counts"
+  [[ "$counts" == *'󰔟 1'* ]] || fail "$counts"
+  "$script" set codex idle </dev/null
+  counts="$("$script" counts)"
+  [[ "$counts" == *'󰹇 1'* ]] || fail "$counts"
+  [[ "$counts" == *'󰚩 1'* ]] || fail "$counts"
+
+  for index in 0 1; do
+    jq -nc --argjson index "$index" '
+      (["request_user_input_async","abc",$index] | tojson) as $id |
+      ([{questionItemId:$id}] | tojson) as $reply |
+      {type:"response_item",payload:{type:"message",role:"user",content:[
+        {text:"<send_user_message_question_reply>\n\($reply)\n</send_user_message_question_reply>"}
+      ]}}' >>"$log"
+    reset_real_refresh_timer
+    "$script" refresh
+    assert_eq "$((1-index))" "$(refresh_tmux show-option -pqv @taw_question)"
+  done
+  echo '{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"approvals_reviewer":"user"}}}' >>"$log"
+  "$script" set codex waiting <<<"$permission"
+  assert_eq waiting "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  "$script" clear
+  assert_eq '' "$(refresh_tmux show-option -pqv @taw_codex_snapshot)"
+}
+
+test_case 'Codex attention follows reviewer and outstanding replies' test_codex_attention
