@@ -1,12 +1,12 @@
 # Workflow follow-ups
 
-## 2. Agent attention queue — ready for implementation
+## 2. Agent attention queue
 
-[Issue #79](https://github.com/nathanrawle/portables/issues/79) tracks the approved specification and test plan.
-
-The [design](taw.md#agent-attention-queue-proposed) covers queue behaviour,
-controls and presentation. See the [glossary](../GLOSSARY.md) and
-[signal decision](adr/0001-agent-attention-signals.md). Implementation is pending.
+[PR #90](https://github.com/nathanrawle/portables/pull/90) implements
+[issue #79](https://github.com/nathanrawle/portables/issues/79). See the
+[queue guide](taw.md#agent-attention-queue) for setup, controls and limitations,
+the [glossary](../GLOSSARY.md) for terminology and the
+[signal decision](adr/0001-agent-attention-signals.md) for the event model.
 
 ## 4. Safe worktree retirement — follow-up session
 
