@@ -40,7 +40,7 @@ test_attention_picker_search() {
   client="$(attention_tmux list-clients -F '#{client_name}')"
   origin="$(attention_tmux list-clients -F '#{pane_id}')"
   open_attention_picker
-  expect_picker '◉ +Atlas +feat/KZU +Codex +question +[0-9]+s'
+  expect_picker '◉ +Atlas +feat/KZU +Codex +question +<1m'
   tmux_screen send-keys -l 'Atlas KZU Codex question'
   expect_picker '1/2'
   assert_eq desk "$(attention_tmux list-clients -F '#{session_name}')" 'search must stay in place'
@@ -181,3 +181,37 @@ FZF
 }
 
 test_case 'attention picker: show fzf startup guidance until Escape' test_attention_picker_fzf_error
+
+test_agent_overview() {
+  local pane other client
+  command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
+  prepare_attention
+  pane="$(attention_tmux display-message -p -t desk '#{pane_id}')"
+  other="$(attention_tmux new-session -dP -s Atlas -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$other" codex other UserPromptSubmit
+  start_attention_client
+  client="$(attention_tmux list-clients -F '#{client_name}')"
+  attention_hook "$pane" codex current Stop
+  open_attention_picker
+  expect_picker 'desk .*review'
+  tmux_screen send-keys Escape
+  expect_picker_closed
+  open_attention_picker
+  expect_picker 'desk .*review'
+  expect_picker 'Atlas .*working'
+  attention_hook "$pane" codex current UserPromptSubmit
+  expect_picker 'desk .*working'
+  attention_hook "$pane" codex current Interrupt
+  expect_picker 'desk .*idle'
+  [[ "$(attention_tmux display-message -p '#{E:status-left}')" == *'󰔟 1 '*'○ 1 '* ]] || fail 'missing working or idle count'
+  tmux_screen send-keys -l Atlas
+  expect_picker '1/2'
+  tmux_screen send-keys Enter
+  expect_picker_closed
+  expect_client_pane "$client" Atlas "$other"
+  return_to_origin "$client" desk "$pane"
+  tmux_screen send-keys C-M-f
+  expect_picker 'No agents need attention'
+}
+
+test_case 'attention picker: Escape preserves current review and all live agents stay visible' test_agent_overview

@@ -354,7 +354,11 @@ refresh_claude_status() {
       cleared=true
     fi
   done <<<"$panes"
-  [[ "$cleared" != true ]] || sync_agent_session >/dev/null 2>&1 || true
+  if [[ "$cleared" == true ]]; then
+    sync_agent_session >/dev/null 2>&1 || true
+  else
+    with_status_lock refresh_attention_counts
+  fi
 }
 
 dashboard_state_file() {
@@ -751,25 +755,34 @@ unlink_agent_window() (
   sync_dashboard
 )
 
-refresh_attention_counts() {
-  local items counts requests acknowledged reviews
+# Linked views share a pane. Only the picker needs the full list of jump targets.
+agent_snapshot() {
+  "${STATUS_TMUX[@]}" list-panes -a -f "$LIVE_AGENT_PANE" \
+    -F '{"pane":"#{pane_id}","pid":"#{pane_pid}","start":"#{@taw_agent_start}","state":"#{@taw_agent_state}","target":"#{session_id}:#{window_id}.#{pane_id}","managed":#{?#{||:#{@taw_agent_link_session},#{@taw_agent_dashboard_session}},true,false},"item":#{?@taw_attention,#{@taw_attention},null},"source":#{?@taw_attention_source,#{@taw_attention_source},null}}'
+}
 
+refresh_attention_counts() {
+  local items counts unseen acknowledged reviews working idle muted
   command -v jq >/dev/null 2>&1 || return 0
-  # A linked pane appears once per session, but has only one outstanding item.
-  items="$("${STATUS_TMUX[@]}" list-panes -a \
-    -f "$LIVE_AGENT_PANE" \
-    -F '#{@taw_attention}' 2>/dev/null)" || return 0
+  items="$(agent_snapshot 2>/dev/null)" || return 0
   counts="$(jq -sr '
-    unique_by(.id)
-    | map(select(.kind != "review")) as $requests
-    | [($requests | length), ($requests | map(select(.acknowledged)) | length),
-       (length - ($requests | length))]
-    | @tsv
+    unique_by(.pane) | map(
+      if .item.kind == "review" then "review"
+      elif .item.acknowledged then "seen"
+      elif .item then "unseen"
+      elif .state == "thinking" then "working"
+      elif .state == "idle" then "idle"
+      else "muted" end)
+    | [indices("unseen"), indices("seen"), indices("review"),
+       indices("working"), indices("idle"), indices("muted")] | map(length) | @tsv
   ' <<<"$items")" || return 0
-  read -r requests acknowledged reviews <<<"$counts"
-  "${STATUS_TMUX[@]}" set-option -g @taw_attention_waiting "$((requests - acknowledged))" \; \
+  read -r unseen acknowledged reviews working idle muted <<<"$counts"
+  "${STATUS_TMUX[@]}" set-option -g @taw_attention_waiting "$unseen" \; \
     set-option -g @taw_attention_acknowledged "$acknowledged" \; \
-    set-option -g @taw_attention_reviews "$reviews" >/dev/null 2>&1 || true
+    set-option -g @taw_attention_reviews "$reviews" \; \
+    set-option -g @taw_working "$working" \; \
+    set-option -g @taw_idle "$idle" \; \
+    set-option -g @taw_muted "$muted" >/dev/null 2>&1 || true
 }
 
 next_attention_serial() {
@@ -844,18 +857,25 @@ visit_attention() {
 
 attention_items() {
   local views
-  views="$(tmux list-panes -a \
-    -f "#{&&:#{@taw_attention},$LIVE_AGENT_PANE}" \
-    -F '{"target":"#{session_id}:#{window_id}.#{pane_id}","managed":#{?#{||:#{@taw_agent_link_session},#{@taw_agent_dashboard_session}},true,false},"item":#{@taw_attention}}')" || return 1
-  # A deferral expires when no live agent is still waiting from before it.
-  jq -sc 'group_by(.item.id) | map({
-    item: .[0].item,
-    targets: (sort_by(.managed, ((.target | split(":")[0]) != .item.project)) | map(.target))
-  })
-  | (map(.item | [.id, .visited, .deferred] | max) | min) as $earliest
-  | map(.blocked = (.item.deferred > $earliest and .item.deferred > .item.visited))
-  | sort_by((if .blocked then .item.deferred else 0 end),
-            .item.kind == "review", .item.acknowledged, .item.id)' <<<"$views"
+  views="$(agent_snapshot)" || return 1
+  # Keep passive rows out of priority, deferral and next-agent cycles.
+  jq -sc --arg mode "${1:-queue}" '
+    group_by(.pane) | map(
+      .[0] as $p | ($p.item.project // $p.source.project) as $project |
+      {item: ($p.item // {
+        passive: true, pane: $p.pane, pid: $p.pid, start: $p.start,
+        kind: (if $p.state == "thinking" then "working"
+               elif $p.state == "idle" then "idle" else "dismissed" end)
+      }), targets: (sort_by(.managed, ((.target | split(":")[0]) != $project)) | map(.target))}
+    )
+    | map(select(.item.passive)) as $others
+    | map(select(.item.id))
+    | (map(.item | [.id, .visited, .deferred] | max) | min) as $earliest
+    | map(.blocked = (.item.deferred > $earliest and .item.deferred > .item.visited))
+    | sort_by((if .blocked then .item.deferred else 0 end),
+              .item.kind == "review", .item.acknowledged, .item.id)
+    | if $mode == "overview" then . + ($others | sort_by(.item.kind != "working", .item.kind)) else . end
+  ' <<<"$views"
 }
 
 attention_client() {
@@ -919,14 +939,19 @@ jump_attention() {
   local client="$1" pid="$2" created="$3" expected="${4:-}" pane="${5:-}"
   local items destination item target cycle origin
   attention_client "$client" "$pid" "$created" || return 0
-  items="$(attention_items)" || return 0
-  if [[ "$items" == '[]' ]]; then
-    [[ -z "$expected" ]] || return 0
-    tmux set-option -guq "@taw_cycle_$client"
-    tmux display-message -c "$client" -d 1000 'No agents need attention'
-    return
+  if [[ -n "$expected" ]] && jq -e .passive <<<"$expected" >/dev/null; then
+    items="$(attention_items overview)" || return 0
+    destination="$(jq -ce --argjson expected "$expected" '.[] | select(.item == $expected)' <<<"$items")" || return 0
+  else
+    items="$(attention_items)" || return 0
+    if [[ "$items" == '[]' ]]; then
+      [[ -z "$expected" ]] || return 0
+      tmux set-option -guq "@taw_cycle_$client"
+      tmux display-message -c "$client" -d 1000 'No agents need attention'
+      return
+    fi
+    destination="$(attention_destination "$client" "$pid/$created" "$items" "$expected")" || return 0
   fi
-  destination="$(attention_destination "$client" "$pid/$created" "$items" "$expected")" || return 0
   item="$(jq -c '.item' <<<"$destination")"
   cycle="$(jq -c '.cycle' <<<"$destination")"
   origin="$(attention_origin "$client" "$pid/$created")" || origin="$ATTENTION_LOCATION"
@@ -937,9 +962,15 @@ jump_attention() {
       attention_client "$client" "$pid" "$created" || return 0
       continue
     fi
-    [[ "$ATTENTION_LOCATION" == "$target" && "$ATTENTION_ITEM" == "$item" ]] || return 0
+    [[ "$ATTENTION_LOCATION" == "$target" ]] || return 0
+    if [[ "$cycle" == null ]]; then
+      current_picker_row "$pane" "$expected" || return 0
+    else
+      [[ "$ATTENTION_ITEM" == "$item" ]] || return 0
+    fi
     tmux set-option -g "@taw_return_$client" "$pid/$created/$target/$origin" \; \
       set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
+    [[ "$cycle" != null ]] || return 0
     visit_attention "${target##*.}" "$item" "$client" "$pid/$created" "$cycle"
     return
   done < <(jq -r '.targets[]' <<<"$destination")
@@ -947,7 +978,7 @@ jump_attention() {
 
 attention_picker_rows() {
   local items target item icon kind age details project path agent branch
-  items="$(attention_items)" || return 1
+  items="$(attention_items overview)" || return 1
   while IFS=$'\t' read -r target item icon kind age; do
     details="$(tmux display-message -p -t "$target" \
       $'#{session_name}\t#{@taw_agent}\t#{pane_current_path}' 2>/dev/null)" || continue
@@ -962,25 +993,46 @@ attention_picker_rows() {
       "${target##*.}" "$item" "$icon" "$project" "$branch" "$agent" "$kind" "$age"
   done < <(jq -r --arg icons "$TAW_ICONS" '
     def icon:
-      if .acknowledged then "…"
+      if .kind == "working" then (if $icons == "nerd" then "󰔟" else "◐" end)
+      elif .kind == "idle" then "○"
+      elif .kind == "dismissed" then "–"
+      elif .acknowledged then "…"
       elif .kind == "review" then (if $icons == "nerd" then "󰚩" else "○" end)
       elif $icons == "nerd" then "󰹇" else "◉" end;
     def age:
-      ([0, (now - .at)] | max | floor)
-      | if . < 60 then "\(.)s"
-        elif . < 3600 then "\(. / 60 | floor)m"
-        else "\(. / 3600 | floor)h" end;
+      if .passive then ""
+      else (now - .at)
+        | if . < 60 then "<1m"
+          elif . < 3600 then "\(. / 60 | floor)m"
+          else "\(. / 3600 | floor)h" end
+      end;
     .[] | [.targets[0], (.item | tojson), (.item | icon),
            (if .item.failed then "review ✘" else .item.kind end), (.item | age)] | @tsv
   ' <<<"$items")
 }
 
+current_picker_row() {
+  local pane="$1" expected="$2" current
+  if ! jq -e .passive <<<"$expected" >/dev/null; then
+    current_attention_item "$pane" "$expected"
+    return
+  fi
+  [[ "$pane" =~ ^%[0-9]+$ ]] || return 1
+  current="$(tmux display-message -p -t "$pane" \
+    "#{?$LIVE_AGENT_PANE,#{pane_id}:#{pane_pid}:#{@taw_agent_start}:#{@taw_attention},}")" || return 1
+  [[ "$current" == "$(jq -r '[.pane,.pid,.start,""] | join(":")' <<<"$expected")" ]]
+}
+
 preview_attention_item() {
   local pane="$1" expected="$2" contents
-  current_attention_item "$pane" "$expected" || return 0
+  current_picker_row "$pane" "$expected" || return 0
   # Omit trailing empty lines so following a tall pane keeps its latest output visible.
   contents="$(tmux capture-pane -p -t "$pane" 2>/dev/null)" || return 0
-  current_attention_item "$pane" "$expected" || return 0
+  current_picker_row "$pane" "$expected" || return 0
+  # Keep only a fingerprint of the displayed output between picker ticks.
+  if [[ -n "${TAW_PICKER_DIR:-}" ]]; then
+    printf '%s %s\n' "$pane" "$(cksum <<<"$contents")" >"$TAW_PICKER_DIR/preview"
+  fi
   printf '%s\n' "$contents"
 }
 
@@ -992,14 +1044,18 @@ refresh_attention_picker() {
 }
 
 update_attention_picker() {
-  local dir="$1"
+  local dir="$1" pane previous current
   attention_picker_rows >"$dir/next" || return 1
   if ! cmp -s "$dir/rows" "$dir/next"; then
     mv "$dir/next" "$dir/rows" || return 1
     # --track blocks input during reload. A temporary selection keeps the same pane by ID.
-    printf 'change-multi(1)+clear-multi+select+reload-sync(cat "$TAW_PICKER_DIR/rows")+'
+    printf 'change-multi(1)+clear-multi+select+reload-sync(cat "$TAW_PICKER_DIR/rows")+refresh-preview'
+  elif [[ -s "$dir/preview" ]] && read -r pane previous <"$dir/preview"; then
+    current="$(tmux capture-pane -p -t "$pane" 2>/dev/null)" || return 0
+    if [[ "$(cksum <<<"$current")" != "$previous" ]]; then
+      printf 'refresh-preview'
+    fi
   fi
-  printf 'refresh-preview'
 }
 
 agent_icon_style() {
@@ -1179,7 +1235,7 @@ set_status() {
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_state "$state" >/dev/null 2>&1 || true
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" "$AGENT_PANE_PID_OPTION" "$pane_pid" \
     >/dev/null 2>&1 || true
-  [[ -z "$HOOK_DATA" ]] || refresh_attention_counts
+  [[ "$AGENT_START" == true ]] || refresh_attention_counts
   if [[ "$agent" == claude ]]; then
     remember_claude_status "$pane" "$pane_pid"
   else

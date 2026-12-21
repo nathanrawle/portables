@@ -22,7 +22,13 @@ case "$1" in
       @taw_agent_refresh_at) cat "$REFRESH_DIR/last" 2>/dev/null || true ;;
     esac
     ;;
-  list-panes) printf '%%7\n%%7\n' ;;
+  list-panes)
+    if [[ "$*" == *'#{@taw_attention}'* ]]; then
+      printf '%s\n' '{"pane":"%7","state":"idle","item":null}'
+    else
+      printf '%%7\n%%7\n'
+    fi
+    ;;
   display-message)
     case "$5" in
       '#{pane_pid}') printf '%s\n' "${REFRESH_ROOT:-1111}" ;;
@@ -40,7 +46,7 @@ case "$1" in
     esac
     ;;
   set-option)
-    if [[ "$2" == -g ]]; then
+    if [[ "$2" == -g && "$3" == @taw_agent_refresh_at ]]; then
       printf '%s\n' "$4" >"$REFRESH_DIR/last"
     else
       case "$5" in

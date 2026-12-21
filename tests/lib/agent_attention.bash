@@ -33,7 +33,7 @@ attention_hook() {
 }
 
 attention_counts() {
-  attention_tmux display-message -p -t desk '#{E:status-left}'
+  attention_tmux display-message -p -t desk '#{E:@taw_outstanding}'
 }
 
 expect_client_pane() {

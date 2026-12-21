@@ -17,16 +17,16 @@ test_dismiss_current_request() {
   tmux_screen send-keys 'C-\' K
   expect_picker 'Dismissed.*Ctrl\+U'
   assert_eq 'desk:' "$(attention_tmux list-clients -f "#{==:#{client_name},$TEST_TMUX_CLIENT_NAME}" \
-    -F '#{session_name}:#{E:status-left}')" 'the other client should also see an empty queue'
+    -F '#{session_name}:#{E:@taw_outstanding}')" 'the other client should also see an empty queue'
   attention_hook "$pane" codex agent PreToolUse "$question"
   assert_eq '' "$(attention_counts)" 'a duplicate question must stay dismissed'
   open_attention_picker
-  expect_picker '0/0'
+  expect_picker 'Atlas .*dismissed'
   tmux_screen send-keys C-u
   expect_picker '… Atlas .*question'
   assert_eq '#[fg=yellow]… 1 #[default]' "$(attention_counts)" 'undo preserves acknowledgement'
   tmux_screen send-keys C-k
-  expect_picker '0/0'
+  expect_picker 'Atlas .*dismissed'
   attention_hook "$pane" codex agent PreToolUse "${question/first/second}"
   expect_picker 'Atlas .*question'
 }
@@ -48,7 +48,7 @@ test_undo_dismissals() {
   expect_picker '2/2'
   tmux_screen send-keys Down C-k
   expect_picker 'Dismissed.*Ctrl\+U'
-  expect_picker ' 1/1 '
+  expect_picker 'KU-Beacon .*idle'
   expect_picker 'KU-Atlas .*permission'
   expect_picker 'attention> KU'
   assert_eq '#[fg=orange]󰹇 1 #[default]' "$(attention_counts)" 'dismiss only the highlighted review'
@@ -58,14 +58,14 @@ test_undo_dismissals() {
     sleep 0.05
   done
   [[ "$i" -lt 80 ]] || fail 'the undo hint should disappear'
-  tmux_screen send-keys C-k
-  expect_picker '0/0'
+  tmux_screen send-keys Up C-k
+  expect_picker 'KU-Atlas .*dismissed'
   tmux_screen send-keys Escape
   expect_picker_closed
   open_attention_picker
-  expect_picker '0/0'
+  expect_picker 'KU-Atlas .*dismissed'
   tmux_screen send-keys K U C-u
-  expect_picker ' 1/1 '
+  expect_picker 'KU-Beacon .*idle'
   expect_picker 'KU-Atlas .*permission'
   expect_picker 'attention> KU'
   tmux_screen send-keys C-u
@@ -75,7 +75,7 @@ test_undo_dismissals() {
   [[ "$(attention_counts)" == *'󰹇 1 '*'󰚩 1 '* ]] || fail 'restore both counts'
 }
 
-test_case 'agent dismissal: Ctrl+U reverses successive Ctrl+K actions after reopening empty' test_undo_dismissals
+test_case 'agent dismissal: Ctrl+U reverses successive Ctrl+K actions after reopening a cleared queue' test_undo_dismissals
 
 test_skip_obsolete_dismissals() {
   local name pane replaced resumed exited remaining
@@ -87,12 +87,13 @@ test_skip_obsolete_dismissals() {
   done
   start_attention_client
   open_attention_picker
+  tmux_screen send-keys -l permission
   expect_picker '4/4'
   for remaining in 3 2 1 0; do
     tmux_screen send-keys C-k
-    # fzf can show a separate (1/1) selection count while the previous rows are still visible.
-    expect_picker " $remaining/$remaining "
+    expect_picker " $remaining/4 "
   done
+  tmux_screen send-keys C-w
   replaced="$(attention_tmux display-message -p -t Replaced '#{pane_id}')"
   resumed="$(attention_tmux display-message -p -t Resumed '#{pane_id}')"
   exited="$(attention_tmux display-message -p -t Exited '#{pane_id}')"
@@ -102,7 +103,7 @@ test_skip_obsolete_dismissals() {
   expect_picker 'Replaced .*review'
   tmux_screen send-keys C-u
   expect_picker 'Kept .*permission'
-  expect_picker '2/2'
+  expect_picker '3/3'
   [[ "$(attention_counts)" == *'󰹇 1 '*'󰚩 1 '* ]] || fail 'restore only the outstanding request'
 }
 

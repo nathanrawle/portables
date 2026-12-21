@@ -57,7 +57,7 @@ test_attention_preview_toggle() {
 test_case 'attention picker: narrow preview toggles without losing search or selection' test_attention_preview_toggle
 
 test_live_attention_preview() {
-  local pane
+  local pane i
   command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
   prepare_attention
   pane="$(attention_tmux new-session -dP -s Atlas -y 50 -F '#{pane_id}' bash -c \
@@ -70,9 +70,45 @@ test_live_attention_preview() {
   expect_picker LatestOutput
   attention_tmux kill-pane -t "$pane"
   expect_picker '0/0'
-  [[ "$(tmux_screen capture-pane -p)" != *LatestOutput* ]] || fail 'a closed pane left a stale preview'
+  # fzf updates the match count and clears the old preview in separate frames.
+  for ((i = 0; i < 20; i++)); do
+    [[ "$(tmux_screen capture-pane -p)" == *LatestOutput* ]] || break
+    sleep 0.02
+  done
+  (( i < 20 )) || fail 'a closed pane left a stale preview'
   tmux_screen send-keys Escape
   expect_picker_closed
 }
 
 test_case 'attention picker: live preview follows new terminal output and clears on exit' test_live_attention_preview
+
+test_stable_attention_preview() {
+  local pane
+  command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
+  export REAL_FZF="$(command -v fzf)"
+  mkdir -p "$TEST_TMPDIR/bin"
+  # Identical screens can hide a redraw between terminal snapshots.
+  cat >"$TEST_TMPDIR/bin/fzf" <<'FZF'
+#!/usr/bin/env bash
+exec "$REAL_FZF" "$@" --with-shell "observe-preview -c"
+FZF
+  cat >"$TEST_TMPDIR/bin/observe-preview" <<'OBSERVE'
+#!/usr/bin/env bash
+case "$2" in
+  *picker-preview*) echo preview >>"$HOME/previews" ;;
+esac
+exec bash "$@"
+OBSERVE
+  chmod +x "$TEST_TMPDIR/bin/"*
+  export PATH="$TEST_TMPDIR/bin:$PATH"
+  prepare_attention
+  pane="$(attention_tmux new-session -dP -s Atlas -F '#{pane_id}' 'echo StableOutput; cat')"
+  attention_hook "$pane" codex first PermissionRequest
+  start_attention_client
+  open_attention_picker
+  expect_picker StableOutput
+  sleep 2.4
+  assert_eq preview "$(cat "$HOME/previews")" 'static output should render only once'
+}
+
+test_case 'attention picker: unchanged preview stays still across timer ticks' test_stable_attention_preview

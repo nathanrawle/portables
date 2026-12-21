@@ -393,8 +393,9 @@ to your starting pane, or **Prefix Q** to search. The prefix is
 **Ctrl+backslash** followed by the indicated key. Option is Alt on most
 non-Apple keyboards.
 
-The upper tmux status row counts outstanding [attention items](../GLOSSARY.md)
-across the current server. Requests and results appear without changing focus,
+The upper tmux status row and **Prefix Q** show every live agent on the server.
+**Ctrl+Option+F** visits only outstanding [attention items](../GLOSSARY.md).
+Requests and results appear without changing focus,
 playing sounds or sending desktop notifications. Each live agent pane contributes
 at most one item, even when it appears in linked sessions or the dashboard.
 Compatible hooks work with manual, taw and Workmux launches.
@@ -509,10 +510,14 @@ background dashboard activity leave it intact.
 | Undo dismissal | | Ctrl+U |
 
 **Prefix Q** opens a separate fzf popup. Search by project, branch, agent or
-request type. Each row shows how long the item has been outstanding. The Ctrl
+status. Outstanding items appear first, with ages in whole minutes or hours.
+Working, dismissed and idle agents remain selectable with Enter. Deferral and
+dismissal apply only to outstanding items. Escape closes the popup without a
+visit. If an agent resumes working, its review becomes a working row. The Ctrl
 bindings apply only in this picker, so uppercase letters remain searchable.
 On wider popups, a live read-only preview opens by default. Highlighting or
-previewing an item leaves the source pane and queue state alone.
+previewing an item leaves the source pane and queue state alone. The picker
+checks for changes once a second. Unchanged rows and previews stay in place.
 
 Live updates keep the query, highlighted agent and preview where possible.
 An action on an item that disappears or changes is cancelled, even when the
@@ -536,6 +541,9 @@ Counts appear at the left of the upper status row. The picker honours
 | Unseen request | `󰹇 2` | `◉` | Orange |
 | Acknowledged request | `… 1` | `…` | Yellow |
 | Ready for review | `󰚩 3` | `○` | Green |
+| Working | `󰔟 2` | `◐` | Cyan |
+| Idle, including reviewed results | `○ 1` | `○` | Grey |
+| Dismissed input request | `– 1` | `–` | Grey |
 
 The green count uses the idle glyph for confirmed turns awaiting review.
 Failed turns are included and marked with `✘` in the picker. Zero counts
