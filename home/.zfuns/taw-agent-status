@@ -8,6 +8,7 @@ usage() {
   printf '       taw-agent-status hook claude <idle|thinking|waiting>\n' >&2
   printf '       taw-agent-status acknowledge [pane]\n' >&2
   printf '       taw-agent-status visit <pane> <item>\n' >&2
+  printf '       taw-agent-status jump <client> <pid> <created>\n' >&2
   printf '       taw-agent-status clear [pane]\n' >&2
   printf '       taw-agent-status sync\n' >&2
   printf '       taw-agent-status refresh\n' >&2
@@ -778,6 +779,46 @@ visit_attention() {
   refresh_attention_counts
 }
 
+attention_items() {
+  local views
+  views="$(tmux list-panes -a \
+    -f '#{&&:#{@taw_attention},#{&&:#{!:#{pane_dead}},#{==:#{pane_pid},#{@taw_agent_pane_pid}}}}' \
+    -F '{"target":"#{session_id}:#{window_id}.#{pane_id}","managed":#{?#{||:#{@taw_agent_link_session},#{@taw_agent_dashboard_session}},true,false},"item":#{@taw_attention}}')" || return 1
+  jq -sc 'group_by(.item.id) | map({
+    item: .[0].item,
+    targets: (sort_by(.managed, ((.target | split(":")[0]) != .item.project)) | map(.target))
+  })' <<<"$views"
+}
+
+attention_client() {
+  local client="$1" pid="$2" created="$3" name process started clients
+  shift 3
+  # A tty may be reused after a detach. Only act on the client that sent the key.
+  clients="$(tmux "$@" list-clients -F \
+    '#{client_name} #{client_pid} #{client_created} #{session_id}:#{window_id}.#{pane_id} #{E:@taw_view}' \
+    2>/dev/null)" || return 1
+  while read -r name process started ATTENTION_LOCATION ATTENTION_VIEW; do
+    [[ "$name" == "$client" && "$process" == "$pid" && "$started" == "$created" ]] && return 0
+  done <<<"$clients"
+  return 1
+}
+
+jump_attention() {
+  local client="$1" pid="$2" created="$3" items item target
+  attention_client "$client" "$pid" "$created" || return 0
+  items="$(attention_items)" || return 0
+  if [[ "$items" == '[]' ]]; then
+    tmux display-message -c "$client" -d 1000 'No agents need attention'
+    return
+  fi
+  item="$(jq -c '.[0].item' <<<"$items")"
+  target="$(jq -r '.[0].targets[0]' <<<"$items")"
+  attention_client "$client" "$pid" "$created" switch-client -c "$client" -t "$target" \; || return 0
+  [[ "$ATTENTION_LOCATION" == "$target" ]] || return 0
+  tmux set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
+  visit_attention "${target##*.}" "$item"
+}
+
 watching_agent() {
   local pane="$1" clients active flags watched
 
@@ -794,11 +835,19 @@ watching_agent() {
 }
 
 publish_attention() {
-  local pane="$1" agent="$2" root="$3" id item source kind acknowledged=false
+  local pane="$1" agent="$2" root="$3" id item source kind acknowledged=false project=
 
   [[ -n "$HOOK_DATA" ]] || return 0
   source="$("${STATUS_TMUX[@]}" show-option -pqv -t "$pane" @taw_attention_source 2>/dev/null)"
-  source="$(jq -c --argjson event "$HOOK_DATA" --arg root "$root" --arg agent "$agent" '
+  # The launching session in TMUX disambiguates a pane linked into several projects.
+  if [[ "${TMUX_PANE:-}" == "$pane" && "${TMUX:-}" =~ ,[0-9]+,([0-9]+)$ ]]; then
+    project="$(tmux list-panes -s -t "\$${BASH_REMATCH[1]}" \
+      -f "#{==:#{pane_id},$pane}" \
+      -F '#{?#{||:#{@taw_agent_link_session},#{@taw_agent_dashboard_session}},,#{session_id}}' \
+      2>/dev/null)" || project=
+  fi
+  source="$(jq -c --argjson event "$HOOK_DATA" --arg root "$root" --arg agent "$agent" \
+    --arg project "$project" '
     if $event.event == "SessionStart" then {}
     else
       select(.ended != true and (.root == null or .root == $root))
@@ -806,6 +855,7 @@ publish_attention() {
       | select(.session == null or .session == "" or $event.session == "" or .session == $event.session)
     end
     | .root = $root | .agent = $agent | .event = $event.event
+    | if $project != "" then .project //= $project else . end
     | if $event.session != "" then .session = $event.session else . end
     | if $event.event == "UserPromptSubmit" then
         .turn = $event.turn | del(.kind, .ref, .seen)
@@ -847,6 +897,7 @@ publish_attention() {
   item="$(jq -cn --argjson id "$id" --arg kind "$kind" --argjson acknowledged "$acknowledged" \
     --argjson source "$source" '
     {id: $id, kind: $kind, at: (now | floor), acknowledged: $acknowledged}
+    | if $source.project then .project = $source.project else . end
     | if $kind == "review" then .failed = ($source.event == "StopFailure") else . end
   ')" || return 0
   "${STATUS_TMUX[@]}" set-option -g @taw_attention_serial "$id" \; \
@@ -966,6 +1017,12 @@ case "${1:-}" in
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
     with_status_lock visit_attention "$2" "$3"
+    ;;
+  jump)
+    [[ $# == 4 ]] || { usage; exit 2; }
+    [[ -n "${TMUX:-}" ]] || exit 0
+    tmux_available || exit 0
+    with_status_lock jump_attention "$2" "$3" "$4"
     ;;
   acknowledge)
     [[ $# -le 2 ]] || { usage; exit 2; }
