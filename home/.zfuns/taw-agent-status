@@ -985,11 +985,11 @@ refresh_attention_picker() {
 
 update_attention_picker() {
   local dir="$1"
-  # Rendering inside reload-sync can swallow keystrokes while Git and tmux are busy.
   attention_picker_rows >"$dir/next" || return 1
   if ! cmp -s "$dir/rows" "$dir/next"; then
     mv "$dir/next" "$dir/rows" || return 1
-    printf 'reload-sync(cat "$TAW_PICKER_DIR/rows")+'
+    # --track blocks input during reload. A temporary selection keeps the same pane by ID.
+    printf 'change-multi(1)+clear-multi+select+reload-sync(cat "$TAW_PICKER_DIR/rows")+'
   fi
   printf 'refresh-preview'
 }
@@ -1012,14 +1012,16 @@ attention_picker() (
   export TAW_PICKER_DIR TAW_ICONS
   attention_picker_rows >"$TAW_PICKER_DIR/rows" || return 1
   choice="$(FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= fzf --prompt='attention> ' --layout=reverse \
-    --no-sort --delimiter=$'\t' --with-nth=3.. --accept-nth=1,2 --track --id-nth=1 \
+    --no-sort --delimiter=$'\t' --with-nth=3.. --accept-nth=1,2 --id-nth=1 \
     --preview='"$HOME/.zfuns/taw-agent-status" picker-preview {1} {2}' \
     --preview-window='right,45%,wrap,follow,<45(hidden)' --bind='tab:toggle-preview' \
     --bind='every(1):bg-transform("$HOME/.zfuns/taw-agent-status" picker-refresh)' \
+    --bind='load:next-selected+prev-selected+clear-multi+change-multi(0)' \
+    --bind='up:up+clear-multi+select,down:down+clear-multi+select' \
     --bind='ctrl-z:transform("$HOME/.zfuns/taw-agent-status" defer {1} {2})' \
     --bind='ctrl-k:transform("$HOME/.zfuns/taw-agent-status" dismiss {1} {2})' \
     --bind='ctrl-u:transform("$HOME/.zfuns/taw-agent-status" undo)' \
-    --bind='enter:transform:test -n "$FZF_CURRENT_ITEM" && echo accept' \
+    --bind='enter:clear-multi+transform:test -n "$FZF_CURRENT_ITEM" && echo accept' \
     <"$TAW_PICKER_DIR/rows")" || result=$?
   [[ "$result" != 130 ]] || return 0
   if (( result != 0 )); then

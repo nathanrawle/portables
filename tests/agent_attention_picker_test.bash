@@ -77,34 +77,51 @@ test_attention_picker_review() {
 test_case 'attention picker: arrows select a failed review after requests' test_attention_picker_review
 
 test_live_attention_picker() {
-  local first second third update i query=KZUKZUKZUKZUKZUKZUKZU
+  local first second third fourth i query=KZUKZUKZUKZUKZUKZUKZU
   command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
+  mkdir -p "$TEST_TMPDIR/bin"
+  # Hold fzf's first snapshot read so typing always overlaps a real reload.
+  cat >"$TEST_TMPDIR/bin/cat" <<'CAT'
+#!/usr/bin/env bash
+if [[ -n "$FZF_ACTION" && -f "$1" ]] && mkdir "$HOME/reloading" 2>/dev/null; then
+  tmux wait-for deliver
+fi
+exec /bin/cat "$@"
+CAT
+  chmod +x "$TEST_TMPDIR/bin/cat"
+  export PATH="$TEST_TMPDIR/bin:$PATH"
   prepare_attention
-  first="$(attention_tmux new-session -dP -s "$query-first" -F '#{pane_id}' 'sleep 120')"
-  second="$(attention_tmux new-session -dP -s "$query-second" -F '#{pane_id}' 'sleep 120')"
-  third="$(attention_tmux new-session -dP -s "$query-third" -F '#{pane_id}' 'sleep 120')"
+  first="$(attention_tmux new-session -dP -s "$query-first" -c "$HOME" -F '#{pane_id}' 'sleep 120')"
+  second="$(attention_tmux new-session -dP -s "$query-second" -c "$HOME" -F '#{pane_id}' 'sleep 120')"
+  third="$(attention_tmux new-session -dP -s "$query-third" -c "$HOME" -F '#{pane_id}' 'echo ThirdReport; sleep 120')"
+  fourth="$(attention_tmux new-session -dP -s "$query-fourth" -c "$HOME" -F '#{pane_id}' 'sleep 120')"
   attention_hook "$first" codex first PermissionRequest
   attention_hook "$second" codex second PreToolUse '{"tool_name":"request_user_input"}'
+  attention_hook "$third" codex third Stop
   start_attention_client
   open_attention_picker
-  expect_picker '2/2'
-  tmux_screen send-keys Down
-  attention_hook "$third" codex third Stop &
-  update=$!
-  for ((i = 0; i < ${#query}; i++)); do
-    tmux_screen send-keys -l "${query:i:1}"
-    sleep 0.04
-  done
-  wait "$update"
   expect_picker '3/3'
+  tmux_screen send-keys Down
+  attention_hook "$fourth" codex fourth Stop
+  for ((i = 0; i < 150; i++)); do
+    [[ ! -d "$HOME/reloading" ]] || break
+    sleep 0.02
+  done
+  [[ -d "$HOME/reloading" ]] || fail 'fzf did not start a reload'
+  tmux_screen send-keys -l "$query"
+  expect_picker "attention> $query"
+  tmux_screen send-keys Down
+  expect_picker ThirdReport
+  attention_tmux wait-for -S deliver
+  expect_picker '4/4'
   attention_tmux kill-pane -t "$first"
-  expect_picker '2/2'
-  attention_hook "$second" codex second PermissionRequest
-  expect_picker 'second .*permission'
+  expect_picker '3/3'
+  attention_hook "$third" codex third PermissionRequest
+  expect_picker 'third .*permission'
   expect_picker "attention> $query"
   tmux_screen send-keys Enter
   expect_picker_closed
-  assert_eq "$second" "$(attention_tmux list-clients -F '#{pane_id}')" 'the highlighted agent moved to row one'
+  assert_eq "$third" "$(attention_tmux list-clients -F '#{pane_id}')" 'the highlighted agent moved to row two'
 }
 
 test_case 'attention picker: live changes preserve rapid input and highlighted agent' test_live_attention_picker
@@ -148,7 +165,7 @@ test_attention_picker_fzf_error() {
   command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
   export REAL_FZF="$(command -v fzf)"
   mkdir -p "$TEST_TMPDIR/bin"
-  # Simulate an older fzf rejecting a picker option.
+  # The installed fzf may support every option, so force the compatibility error.
   cat >"$TEST_TMPDIR/bin/fzf" <<'FZF'
 #!/usr/bin/env bash
 exec "$REAL_FZF" --unsupported-option "$@"

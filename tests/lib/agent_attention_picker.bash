@@ -41,7 +41,7 @@ delay_picker_key() {
   export HELD_PICKER_KEY="$1"
   export REAL_FZF="$(command -v fzf)"
   mkdir -p "$TEST_TMPDIR/bin"
-  # Hold the real key action after fzf captures the row and before the handler runs.
+  # Another hook can replace the highlighted item between a keypress and its handler.
   cat >"$TEST_TMPDIR/bin/fzf" <<'FZF'
 #!/usr/bin/env bash
 exec "$REAL_FZF" "$@" --with-shell "hold-key -c"
