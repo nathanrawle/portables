@@ -81,7 +81,7 @@ the agent's state:
 
 | State | Nerd Font | Unicode | Meaning |
 | --- | :---: | :---: | --- |
-| Idle | `󰚩` | `○` | The agent is open and its turn has finished |
+| Idle | `󰚩` | `○` | The agent is idle after startup, interruption or a finished turn |
 | Thinking | `󰔟` | `◐` | The agent is processing a turn |
 | Waiting | `󰹇` | `◉` | The agent needs a question, permission, or elicitation answered |
 | Acknowledged | `…` | `…` | The waiting pane has been focused |
@@ -404,6 +404,23 @@ same waiting, acknowledged, thinking, then idle order as the session picker.
 The window icon replaces `#F` while an agent state is present; normal tmux
 window flags return when no pane in the window has an agent state. Unlike the
 session picker, these status-bar glyphs do not change with `TAW_ICONS`.
+
+### Server-wide status counts
+
+The upper status row counts live Codex and Claude panes across all tmux sessions.
+The counts use the [same states as the session picker](#picker-modes). Orange
+means waiting, yellow means acknowledged, cyan means thinking and grey means
+idle. Linked views count once. Zero counts disappear. The normal five-second
+status refresh picks up changes. Idle alone does not establish task completion.
+
+Window and pane tabs centre within their respective rows. Narrow clients reserve
+space for the active tab and shorten side details as needed. Reload with Prefix r
+after updating the linked files. The existing hooks require no reconfiguration.
+
+Use the existing Workmux bindings for agent navigation and inspection.
+Prefix Ctrl+S opens its dashboard, Prefix Ctrl+D opens the diff view and
+Prefix Ctrl+T toggles the sidebar in this session. Workmux tracks agents
+independently, so its status can differ from the tmux indicators.
 
 ## Agent Link Session
 

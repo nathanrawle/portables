@@ -9,6 +9,7 @@ usage() {
   printf '       taw-agent-status acknowledge [pane]\n' >&2
   printf '       taw-agent-status clear [pane]\n' >&2
   printf '       taw-agent-status sync\n' >&2
+  printf '       taw-agent-status counts\n' >&2
   printf '       taw-agent-status refresh\n' >&2
   printf '       taw-agent-status unlink <window>\n' >&2
 }
@@ -758,7 +759,30 @@ clear_status() {
   tmux set-option -pu -t "$pane" @taw_agent_revision >/dev/null 2>&1 || true
 }
 
+agent_counts() {
+  # A pane can appear in the project, the agents session and several dashboard views.
+  tmux list-panes -a \
+    -f '#{&&:#{!:#{pane_dead}},#{==:#{pane_pid},#{@taw_agent_pane_pid}}}' \
+    -F '#{pane_id} #{@taw_agent} #{@taw_agent_state}' 2>/dev/null |
+    awk '
+      $2 ~ /^(codex|claude)$/ && !seen[$1]++ { count[$3]++ }
+      function badge(state, color, icon) {
+        if (count[state]) printf "#[fg=%s]%s %d #[default]", color, icon, count[state]
+      }
+      END {
+        badge("waiting", "orange", "󰹇")
+        badge("acknowledged", "yellow", "…")
+        badge("thinking", "cyan", "󰔟")
+        badge("idle", "colour245", "󰚩")
+        print ""
+      }'
+}
+
 case "${1:-}" in
+  counts)
+    [[ $# == 1 ]] || { usage; exit 2; }
+    agent_counts
+    ;;
   hook)
     [[ $# == 3 && "$2" == claude ]] || { usage; exit 2; }
     case "$3" in idle|thinking|waiting) ;; *) usage; exit 2 ;; esac
