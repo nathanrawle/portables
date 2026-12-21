@@ -2240,13 +2240,28 @@ _taw_peer_tmux_window_for_dir() {
   print -r -- "$_taw_best_session_id	$_taw_best_window"
 }
 
+_taw_navigate_tmux() {
+  local _taw_client="${TAW_PICKER_CLIENT:-}"
+  # A shell can be visible in more than one client. Preserve their origins if intent is unclear.
+  if [[ -z "$_taw_client" && -n "${TMUX_PANE:-}" ]]; then
+    _taw_client="$(tmux list-clients -f "#{==:#{pane_id},$TMUX_PANE}" -F '#{client_name}' 2>/dev/null)"
+  fi
+  if [[ -z "$_taw_client" || "$_taw_client" == *$'\n'* ]]; then
+    tmux "$@"
+    return
+  fi
+
+  [[ "$1" != switch-client ]] || set -- "$@" -c "$_taw_client"
+  tmux "$@" \; set-option -guq "@taw_return_$_taw_client"
+}
+
 _taw_switch_to_tmux_window() {
   local _taw_window_id="$1"
 
   if [[ "$_taw_peer" == true ]]; then
-    tmux select-window -t "$_taw_window_id" || return 1
+    _taw_navigate_tmux select-window -t "$_taw_window_id" || return 1
   elif [[ -n "${TMUX:-}" ]]; then
-    tmux switch-client -t "$_taw_session_target" || return 1
+    _taw_navigate_tmux switch-client -t "$_taw_session_target" || return 1
     tmux select-window -t "$_taw_window_id" || return 1
   else
     tmux select-window -t "$_taw_window_id" || return 1
@@ -2293,9 +2308,9 @@ _taw_switch_to_selected_tmux_session() {
       tmux link-window -d -s "$_taw_selected_window_id" \
         -t "$_taw_current_session_id:" || return 1
     fi
-    tmux select-window -t "$_taw_selected_window_id"
+    _taw_navigate_tmux select-window -t "$_taw_selected_window_id"
   elif [[ -n "${TMUX:-}" ]]; then
-    tmux switch-client -t "$_taw_selected_tmux_session_target"
+    _taw_navigate_tmux switch-client -t "$_taw_selected_tmux_session_target"
   else
     tmux attach-session -t "$_taw_selected_tmux_session_target"
   fi

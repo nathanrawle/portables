@@ -249,3 +249,44 @@ test_return_after_session_closes() {
 
 test_case 'agent navigation: return explains a closed session and ignores a replacement by name' \
   test_return_after_session_closes
+
+test_return_after_taw_selection() {
+  local desk agent manual client peer i
+  command -v tmux >/dev/null && command -v fzf >/dev/null && command -v zsh >/dev/null || return 0
+  prepare_attention
+  desk="$(attention_tmux display-message -p -t desk '#{pane_id}')"
+  agent="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
+  manual="$(attention_tmux new-session -dP -s manual -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$agent" codex project PermissionRequest
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  peer="$TEST_TMUX_CLIENT_NAME"
+  start_tmux_screen "$ATTENTION_SOCKET" desk 150 36
+  trap 'stop_tmux_screen; cleanup_attention' EXIT
+  tmux_screen send-keys C-M-f
+  expect_attention_counts '#[fg=yellow]… 1 #[default]'
+  client="$(attention_tmux list-clients -t project -F '#{client_name}')"
+
+  tmux_screen send-keys C-f
+  expect_navigation_message 'manual'
+  tmux_screen send-keys Escape
+  for ((i = 0; i < 100; i++)); do
+    [[ "$(tmux_screen capture-pane -p)" == *' taw '* ]] || break
+    sleep 0.02
+  done
+  return_to_origin "$client" desk "$desk"
+
+  jump_to_agent "$client" project "$agent"
+  tmux_screen send-keys C-f
+  expect_navigation_message 'manual'
+  jump_to_agent "$peer" project "$agent"
+  tmux_screen send-keys manual
+  expect_navigation_message 'session> manual'
+  tmux_screen send-keys Enter
+  expect_client_pane "$client" manual "$manual"
+  return_to_origin "$peer" desk "$desk"
+  jump_to_agent "$client" project "$agent"
+  return_to_origin "$client" manual "$manual"
+}
+
+test_case 'agent navigation: a taw session selection establishes a fresh return destination' \
+  test_return_after_taw_selection
