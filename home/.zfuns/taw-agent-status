@@ -774,7 +774,7 @@ set_status() {
 
   pane_pid="$("${STATUS_TMUX[@]}" display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null)" \
     || return 1
-  [[ -n "$pane_pid" ]] || return 1
+  [[ -n "$pane_pid" ]] || return 0
   [[ -z "${4:-}" || "$pane_pid" == "$4" ]] || return 0
   if [[ "$agent" == claude ]]; then
     "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_revision \
