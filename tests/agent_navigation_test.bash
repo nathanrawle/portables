@@ -3,23 +3,8 @@
 . "$TESTS_DIR/lib/agent_attention.bash"
 . "$TESTS_DIR/lib/tmux_screen.bash"
 
-expect_client_pane() {
-  local client="$1" session="$2" pane="$3" actual i
-  for ((i = 0; i < 100; i++)); do
-    actual="$(attention_tmux list-clients -f "#{==:#{client_name},$client}" -F '#{session_name}:#{pane_id}')"
-    [[ "$actual" == "$session:$pane" ]] && return
-    sleep 0.02
-  done
-  fail "expected $client on $session:$pane, got [$actual]"
-}
-
 jump_to_agent() {
   attention_tmux send-keys -K -c "$1" C-M-f
-  expect_client_pane "$@"
-}
-
-return_to_origin() {
-  attention_tmux send-keys -K -c "$1" C-M-b
   expect_client_pane "$@"
 }
 

@@ -535,6 +535,11 @@ type. Display the elapsed time since the item became outstanding. Use the arrow
 keys to move through results. Override the three Ctrl shortcuts only inside this
 popup so uppercase letters remain available for search.
 
+Prefix Q requires fzf 0.73 or newer for timed updates and selection tracking.
+If the popup reports an unsupported option or binding, press Esc to close it,
+check `fzf --version` in tmux and update fzf. The session and branch pickers
+retain their existing support for older fzf versions.
+
 Refresh the open picker as the queue changes. Preserve the search, highlighted
 agent and preview where possible. If the selected item vanishes or a new request
 replaces it, cancel any pending action on the old item. Never apply that action

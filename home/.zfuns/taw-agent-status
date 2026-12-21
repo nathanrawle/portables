@@ -10,6 +10,7 @@ usage() {
   printf '       taw-agent-status visit <pane> <item> [<client> <pid/created>]\n' >&2
   printf '       taw-agent-status return <client> <pid> <created>\n' >&2
   printf '       taw-agent-status jump <client> <pid> <created>\n' >&2
+  printf '       taw-agent-status picker <client> <pid> <created>\n' >&2
   printf '       taw-agent-status clear [pane]\n' >&2
   printf '       taw-agent-status sync\n' >&2
   printf '       taw-agent-status refresh\n' >&2
@@ -794,7 +795,7 @@ attention_items() {
   jq -sc 'group_by(.item.id) | map({
     item: .[0].item,
     targets: (sort_by(.managed, ((.target | split(":")[0]) != .item.project)) | map(.target))
-  })' <<<"$views"
+  }) | sort_by(.item.kind == "review", .item.acknowledged, .item.id)' <<<"$views"
 }
 
 attention_client() {
@@ -816,13 +817,13 @@ attention_destination() {
   # Serial IDs preserve arrival order even when several items share a timestamp.
   jq -ce --arg owner "$owner" --argjson cycle "${cycle:-null}" \
     --argjson expected "${expected:-null}" --argjson manual "$manual" '
-    . as $items | map(.item.id) as $live
+    . as $items | (map(.item.id) | sort) as $live
     | if $cycle.owner == $owner and ($cycle.remaining | length) > 0 then
         ($cycle.remaining | map(select(. as $id | $live | index($id))))
         + ($live | map(select(. > $cycle.through)))
       elif $manual then empty else [] end
     | if length == 0 then
-        $items | sort_by(.item.kind == "review", .item.acknowledged, .item.id) | map(.item.id)
+        $items | map(.item.id)
       else . end
     | . as $order
     | $items[] | select(if $expected then .item == $expected else .item.id == $order[0] end)
@@ -851,20 +852,22 @@ return_attention() {
 }
 
 jump_attention() {
-  local client="$1" pid="$2" created="$3" items destination item target cycle
-  local origin
+  local client="$1" pid="$2" created="$3" expected="${4:-}" pane="${5:-}"
+  local items destination item target cycle origin
   attention_client "$client" "$pid" "$created" || return 0
   items="$(attention_items)" || return 0
   if [[ "$items" == '[]' ]]; then
+    [[ -z "$expected" ]] || return 0
     tmux set-option -guq "@taw_cycle_$client"
     tmux display-message -c "$client" -d 1000 'No agents need attention'
     return
   fi
-  destination="$(attention_destination "$client" "$pid/$created" "$items")" || return 0
+  destination="$(attention_destination "$client" "$pid/$created" "$items" "$expected")" || return 0
   item="$(jq -c '.item' <<<"$destination")"
   cycle="$(jq -c '.cycle' <<<"$destination")"
   origin="$(attention_origin "$client" "$pid/$created")" || origin="$ATTENTION_LOCATION"
   while IFS= read -r target; do
+    [[ -z "$expected" || "${target##*.}" == "$pane" ]] || return 0
     # A link can disappear after the queue snapshot. Retry only for the same client.
     if ! attention_client "$client" "$pid" "$created" switch-client -c "$client" -t "$target" ';'; then
       attention_client "$client" "$pid" "$created" || return 0
@@ -877,6 +880,79 @@ jump_attention() {
     return
   done < <(jq -r '.targets[]' <<<"$destination")
 }
+
+attention_picker_rows() {
+  local items target item icon kind age details project path agent branch
+  items="$(attention_items)" || return 1
+  while IFS=$'\t' read -r target item icon kind age; do
+    details="$(tmux display-message -p -t "$target" \
+      $'#{session_name}\t#{@taw_agent}\t#{pane_current_path}' 2>/dev/null)" || continue
+    IFS=$'\t' read -r project agent path <<<"$details"
+    case "$agent" in
+      codex) agent=Codex ;;
+      claude) agent=Claude ;;
+      *) continue ;;
+    esac
+    branch="$(git -C "$path" symbolic-ref -q --short HEAD 2>/dev/null)" || branch=-
+    printf '%s\t%s\t%s %s  %s  %s  %s  %s\n' \
+      "${target##*.}" "$item" "$icon" "$project" "$branch" "$agent" "$kind" "$age"
+  done < <(jq -r --arg icons "$TAW_ICONS" '
+    def icon:
+      if .acknowledged then "…"
+      elif .kind == "review" then (if $icons == "nerd" then "󰚩" else "○" end)
+      elif $icons == "nerd" then "󰹇" else "◉" end;
+    def age:
+      ([0, (now - .at)] | max | floor)
+      | if . < 60 then "\(.)s"
+        elif . < 3600 then "\(. / 60 | floor)m"
+        else "\(. / 3600 | floor)h" end;
+    .[] | [.targets[0], (.item | tojson), (.item | icon),
+           (if .item.failed then "review ✘" else .item.kind end), (.item | age)] | @tsv
+  ' <<<"$items")
+}
+
+refresh_attention_picker() {
+  local dir="${TAW_PICKER_DIR:-}"
+  [[ -n "$dir" && -f "$dir/rows" ]] || return 1
+  # Rendering inside reload-sync can swallow keystrokes while Git and tmux are busy.
+  attention_picker_rows >"$dir/next" || return 1
+  if ! cmp -s "$dir/rows" "$dir/next"; then
+    mv "$dir/next" "$dir/rows" || return 1
+    printf 'reload-sync(cat "$TAW_PICKER_DIR/rows")'
+  fi
+}
+
+attention_picker() (
+  local choice pane expected result=0
+  case "${TAW_ICONS:-auto}" in
+    auto)
+      TAW_ICONS=unicode
+      if command -v fc-list >/dev/null 2>&1 && [[ -n "$(fc-list ':charset=f06a9' 2>/dev/null)" \
+        && -n "$(fc-list ':charset=f051f' 2>/dev/null)" && -n "$(fc-list ':charset=f0e47' 2>/dev/null)" ]]; then
+        TAW_ICONS=nerd
+      fi
+      ;;
+    nerd|unicode) ;;
+    *) printf 'TAW_ICONS must be auto, nerd, or unicode\n' >&2; return 1 ;;
+  esac
+  TAW_PICKER_DIR="$(mktemp -d "${TMPDIR:-/tmp}/taw-attention.XXXXXX")" || return 1
+  trap 'rm -rf -- "$TAW_PICKER_DIR"' EXIT
+  export TAW_PICKER_DIR TAW_ICONS
+  attention_picker_rows >"$TAW_PICKER_DIR/rows" || return 1
+  choice="$(FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= fzf --prompt='attention> ' --layout=reverse \
+    --no-sort --delimiter=$'\t' --with-nth=3.. --accept-nth=1,2 --track --id-nth=1 \
+    --bind='every(1):bg-transform("$HOME/.zfuns/taw-agent-status" picker-refresh)' \
+    --bind='enter:transform:test -n "$FZF_CURRENT_ITEM" && echo accept' \
+    <"$TAW_PICKER_DIR/rows")" || result=$?
+  [[ "$result" != 130 ]] || return 0
+  if (( result != 0 )); then
+    printf 'The attention picker requires fzf 0.73 or newer. Press Esc to close.\n' >&2
+    return "$result"
+  fi
+  IFS=$'\t' read -r pane expected <<<"$choice"
+  [[ "$pane" =~ ^%[0-9]+$ && "$expected" == '{'* ]] || return 1
+  with_status_lock jump_attention "$@" "$expected" "$pane"
+)
 
 watching_agent() {
   local pane="$1" clients active flags watched
@@ -1088,6 +1164,15 @@ case "${1:-}" in
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
     with_status_lock jump_attention "$2" "$3" "$4"
+    ;;
+  picker)
+    [[ $# == 4 ]] || { usage; exit 2; }
+    [[ -n "${TMUX:-}" ]] || exit 0
+    attention_picker "$2" "$3" "$4"
+    ;;
+  picker-refresh)
+    [[ $# == 1 && -n "${TMUX:-}" ]] || exit 2
+    refresh_attention_picker
     ;;
   acknowledge)
     [[ $# -le 2 ]] || { usage; exit 2; }
