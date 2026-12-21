@@ -945,14 +945,11 @@ attention_picker_rows() {
 }
 
 preview_attention_item() {
-  local pane="$1" expected="$2" current contents
-  [[ "$pane" =~ ^%[0-9]+$ && -n "$expected" ]] || return 0
-  current="$(tmux display-message -p -t "$pane" \
-    '#{?#{&&:#{!:#{pane_dead}},#{==:#{pane_pid},#{@taw_agent_pane_pid}}},#{@taw_attention},}' \
-    2>/dev/null)" || return 0
-  [[ "$current" == "$expected" ]] || return 0
+  local pane="$1" expected="$2" contents
+  current_attention_item "$pane" "$expected" || return 0
   # Omit trailing empty lines so following a tall pane keeps its latest output visible.
   contents="$(tmux capture-pane -p -t "$pane" 2>/dev/null)" || return 0
+  current_attention_item "$pane" "$expected" || return 0
   printf '%s\n' "$contents"
 }
 
