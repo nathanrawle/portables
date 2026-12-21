@@ -204,7 +204,7 @@ case "${1:-}" in
               printf '%s\t%s__taw_picker_end__\n' "$session_id" "$line"
             fi
             ;;
-          $'#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};}}__taw_picker_end__')
+          $'#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__')
             if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
               if [[ "$fourth" = 1 && -z "${fifth:-}" ]]; then
                 printf '%s\t%s\t%s\t%s\t__taw_picker_end__\n' \
@@ -221,7 +221,7 @@ case "${1:-}" in
                 "$session_id" "$first" "$second"
             fi
             ;;
-          $'#{session_id}\t#{session_name}\t#{session_path}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};}}__taw_picker_end__')
+          $'#{session_id}\t#{session_name}\t#{session_path}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__')
             if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
               if [[ "$fourth" = *codex=* || "$fourth" = *claude=* ]]; then
                 printf '%s\t%s\t%s\t%s__taw_picker_end__\n' \

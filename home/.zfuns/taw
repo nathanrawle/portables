@@ -670,7 +670,7 @@ _taw_tmux_sessionizer_picker_rows() {
       || _taw_picker_current_session_id=
   fi
 
-  _taw_session_format=$'#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};}}'"$_taw_marker"
+  _taw_session_format=$'#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}'"$_taw_marker"
   _taw_tmux_list_args=(list-sessions -F "$_taw_session_format")
   if [[ -n "$_taw_picker_current_session_id" ]]; then
     _taw_tmux_list_args+=(

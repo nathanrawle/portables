@@ -294,3 +294,63 @@ MOCK
 }
 
 test_case 'dashboard sync can reacquire the session lock' test_dashboard_lock_release
+
+test_codex_attention() {
+  local script="$REPO_ROOT/home/.zfuns/taw-agent-status"
+  local permission='{"hook_event_name":"PermissionRequest"}' counts config
+  local question='{"hook_event_name":"PreToolUse","tool_name":"request_user_input_async"}'
+  export CODEX_HOME="$TEST_TMPDIR/codex home"
+  mkdir -p "$CODEX_HOME"
+  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_SOCKET="codex-attention-$$-$RANDOM"
+  trap cleanup_refresh_tmux EXIT
+  export TMUX_PANE TMUX
+  TMUX_PANE="$(refresh_tmux -f /dev/null new-session -dP -F '#{pane_id}' 'sleep 60')"
+  TMUX="$(refresh_tmux display-message -p '#{socket_path},#{pid},0')"
+  "$script" set codex waiting <<<"$permission"
+  assert_eq waiting "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  for config in 'invalid =' 'approvals_reviewer = "user"' '[profile]'; do
+    echo "$config" >"$CODEX_HOME/config.toml"
+    "$script" set codex thinking </dev/null
+    "$script" set codex waiting <<<"$permission"
+    assert_eq waiting "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  done
+  echo 'approvals_reviewer = "auto_review"' >"$CODEX_HOME/config.toml"
+  "$script" set codex thinking </dev/null
+  "$script" set codex waiting <<<"$permission"
+  assert_eq thinking "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  "$script" set codex waiting <<< '{"hook_event_name":"PermissionRequest","approvals_reviewer":"user"}'
+  assert_eq waiting "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  "$script" set codex thinking <<< '{"hook_event_name":"UserPromptSubmit"}'
+  "$script" set codex waiting <<<"$question"
+  assert_eq thinking "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  "$script" set codex thinking <<< '{"hook_event_name":"PostToolUse","tool_name":"request_user_input_async"}'
+  "$script" refresh
+  "$script" set codex thinking </dev/null
+  counts="$("$script" counts)"
+  [[ "$counts" == *'󰹇 1'* ]] || fail "$counts"
+  [[ "$counts" == *'󰔟 1'* ]] || fail "$counts"
+  "$script" set codex idle </dev/null
+  counts="$("$script" counts)"
+  [[ "$counts" == *'󰹇 1'* ]] || fail "$counts"
+  [[ "$counts" == *'󰚩 1'* ]] || fail "$counts"
+
+  "$script" acknowledge
+  assert_eq acknowledged "$(refresh_tmux show-option -pqv @taw_question)"
+  "$script" set codex waiting <<<"$question"
+  assert_eq waiting "$(refresh_tmux show-option -pqv @taw_question)"
+  "$script" dismiss
+  assert_eq '' "$(refresh_tmux show-option -pqv @taw_question)"
+  assert_eq idle "$(refresh_tmux show-option -pqv @taw_agent_state)"
+  "$script" set codex waiting <<<"$question"
+  "$script" set codex thinking <<< '{"hook_event_name":"UserPromptSubmit"}'
+  assert_eq '' "$(refresh_tmux show-option -pqv @taw_question)"
+  "$script" set codex waiting <<<"$question"
+  "$script" set codex idle <<< '{"hook_event_name":"Interrupt"}'
+  assert_eq '' "$(refresh_tmux show-option -pqv @taw_question)"
+  "$script" set codex waiting <<<"$question"
+  "$script" clear
+  assert_eq '' "$(refresh_tmux show-option -pqv @taw_question)"
+}
+
+test_case 'Codex attention follows reviewer and user submissions' test_codex_attention
