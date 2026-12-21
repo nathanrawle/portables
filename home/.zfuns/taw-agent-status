@@ -35,6 +35,7 @@ CLAUDE_EVENT_AT=
 CLAUDE_HOOK_FOREGROUND=false
 CLAUDE_START=false
 STATUS_LOCK=taw-agent-status
+HOOK_DATA=
 
 with_tmux_lock() (
   local lock="$1"
@@ -74,17 +75,39 @@ process_start() {
   printf '%s\n' "$started"
 }
 
-read_claude_payload() {
-  local payload="$1"
+read_hook_payload() {
+  local agent="$1" server
 
-  command -v jq >/dev/null 2>&1 || return 1
-  [[ -n "$payload" ]] || payload='{}'
-  CLAUDE_HOOK_SESSION="$(jq -ser '
-    select(length == 1) | .[0] | select(type == "object")
+  [[ ! -t 0 ]] && command -v jq >/dev/null 2>&1 || return 0
+  # A replacement server can reuse both the socket path and the original pane ID.
+  if [[ "${TMUX:-}" =~ ,([0-9]+),[0-9]+$ ]]; then
+    server="${BASH_REMATCH[1]}"
+    [[ "$(tmux display-message -p '#{pid}' 2>/dev/null)" == "$server" ]] || return 1
+  fi
+  # Keep identifiers only. Hook inputs and outputs can contain private prompts or commands.
+  HOOK_DATA="$(jq -sce --arg agent "$agent" '
+    select(length <= 1) | (.[0] // {}) | select(type == "object")
     | select(.agent_id == null or .agent_id == "")
-    | (.session_id // "") | select(type == "string")
-    | select(. == "" or test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))
-  ' <<<"$payload" 2>/dev/null)"
+    | (.session_id // "") as $session
+    | select($session | type == "string")
+    | select($agent != "claude" or $session == ""
+      or ($session | test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")))
+    | {
+        event: .hook_event_name, session: $session, turn: .turn_id,
+        ref: (.tool_use_id // .elicitation_id // .request_id // .event_id),
+        interrupted: (.hook_event_name == "PostToolUseFailure" and .is_interrupt == true),
+        kind: (if .hook_event_name == "PermissionRequest" then "permission"
+          elif .hook_event_name == "Elicitation" and $agent == "claude" then "elicitation"
+          elif .hook_event_name == "PreToolUse" and (
+            ($agent == "codex" and .tool_name == "request_user_input") or
+            ($agent == "claude" and .tool_name == "AskUserQuestion")
+          ) then "question" else null end)
+      }
+  ' 2>/dev/null)" || return 1
+  if [[ "$agent" == claude ]]; then
+    CLAUDE_HOOK_SESSION="$(jq -r '.session' <<<"$HOOK_DATA")"
+  fi
+  [[ "$(jq -r '.event // empty' <<<"$HOOK_DATA")" ]] || HOOK_DATA=
 }
 
 claude_route_record() {
@@ -138,15 +161,10 @@ claude_route_valid() {
 }
 
 publish_claude_hook() {
-  local state="$1" pane session owner address started payload
+  local state="$1" pane session owner address started
   local config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 
-  [[ ! -t 0 ]] || return 0
-  payload="$(cat)" || return 0
-  read_claude_payload "$payload" || return 0
-  [[ -n "$payload" ]] || payload='{}'
-  if [[ "$(jq -r '.hook_event_name == "PostToolUseFailure" and .is_interrupt == true' \
-    <<<"$payload" 2>/dev/null)" == true ]]; then
+  if [[ -n "$HOOK_DATA" ]] && jq -e '.interrupted' <<<"$HOOK_DATA" >/dev/null; then
     state=idle
   fi
   if pane="$(pane_target)"; then
@@ -160,6 +178,11 @@ publish_claude_hook() {
   find_claude_record "" "$session" "$config_dir" || return 0
   IFS=$'\t' read -r owner address started <<<"$CLAUDE_ROUTE"
   pane="${address##*.}"
+  if [[ -n "$HOOK_DATA" ]]; then
+    # A parked job publishes under its own session ID for the same interactive owner.
+    HOOK_DATA="$(jq -c --arg session "$(jq -r '.sessionId' "$CLAUDE_RECORD")" \
+      '.session = $session' <<<"$HOOK_DATA")" || return 0
+  fi
   set_status claude "$state" "$pane" "$CLAUDE_ROUTE_ROOT"
 }
 
@@ -259,9 +282,10 @@ refresh_claude_pane() {
     if [[ "$current" != "$started" ]]; then
       commands=
       for option in @taw_agent_state @taw_agent "$AGENT_PANE_PID_OPTION" \
-        @taw_claude_status @taw_agent_revision; do
+        @taw_claude_status @taw_agent_revision @taw_attention; do
         commands+="set-option -pu -t $pane $option ; "
       done
+      commands+="set-option -p -t $pane @taw_attention_source '{\"ended\":true}'"
       tmux if-shell -F -t "$pane" "$guard" "$commands" >/dev/null 2>&1 || true
       return 10
     fi
@@ -670,6 +694,7 @@ reconcile_agent_session() {
 sync_agent_session() (
   local status
 
+  with_status_lock refresh_attention_counts
   tmux wait-for -L "$AGENT_LINK_LOCK" >/dev/null 2>&1 || return 1
   trap 'tmux wait-for -U "$AGENT_LINK_LOCK" >/dev/null 2>&1 || true' EXIT
   reconcile_agent_session
@@ -710,6 +735,66 @@ unlink_agent_window() (
   sync_dashboard
 )
 
+refresh_attention_counts() {
+  local panes count
+
+  command -v jq >/dev/null 2>&1 || return 0
+  # A linked pane appears once per session, but has only one outstanding item.
+  panes="$("${STATUS_TMUX[@]}" list-panes -a \
+    -f '#{&&:#{!:#{pane_dead}},#{==:#{pane_pid},#{@taw_agent_pane_pid}}}' \
+    -F '#{?@taw_attention,#{pane_id},}' 2>/dev/null)" || return 0
+  count="$(jq -Rn '[inputs | select(length > 0)] | unique | length' <<<"$panes")" || return 0
+  "${STATUS_TMUX[@]}" set-option -g @taw_attention_waiting "$count" >/dev/null 2>&1 || true
+}
+
+publish_attention() {
+  local pane="$1" agent="$2" root="$3" id item source kind
+
+  [[ -n "$HOOK_DATA" ]] || return 0
+  source="$("${STATUS_TMUX[@]}" show-option -pqv -t "$pane" @taw_attention_source 2>/dev/null)"
+  source="$(jq -c --argjson event "$HOOK_DATA" --arg root "$root" --arg agent "$agent" '
+    if $event.event == "SessionStart" then {}
+    else
+      select(.ended != true and (.root == null or .root == $root))
+      | select(.agent == null or .agent == $agent)
+      | select(.session == null or .session == "" or $event.session == "" or .session == $event.session)
+    end
+    | .root = $root | .agent = $agent
+    | if $event.session != "" then .session = $event.session else . end
+    | if $event.event == "UserPromptSubmit" then
+        .turn = $event.turn | del(.kind, .ref, .seen)
+      else
+        select(.turn == null or $event.turn == null or .turn == $event.turn)
+        | .turn //= $event.turn
+      end
+    | if $event.kind != null then
+      if $event.ref == null then select(.kind != $event.kind or .ref != null)
+      else
+        select((.seen // [] | index($event.ref)) == null)
+        | .seen += [$event.ref]
+      end
+      | .kind = $event.kind | .ref = $event.ref
+    elif ($event.event | IN("PostToolUse", "PostToolUseFailure", "ElicitationResult")) then
+      select(.ref == null or $event.ref == null or .ref == $event.ref)
+      | del(.kind, .ref)
+    else del(.kind, .ref) end
+  ' <<<"${source:-null}" 2>/dev/null)" || return 1
+  [[ -n "$source" ]] || return 1
+  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_attention_source "$source" >/dev/null 2>&1 || return 1
+  kind="$(jq -r '.kind // empty' <<<"$source")"
+  if [[ -z "$kind" ]]; then
+    "${STATUS_TMUX[@]}" set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || true
+    return 0
+  fi
+  id="$("${STATUS_TMUX[@]}" show-option -gqv @taw_attention_serial 2>/dev/null)"
+  [[ "$id" =~ ^[0-9]+$ ]] || id=0
+  ((id += 1))
+  item="$(jq -cn --argjson id "$id" --arg kind "$kind" \
+    '{id: $id, kind: $kind, at: (now | floor)}')" || return 0
+  "${STATUS_TMUX[@]}" set-option -g @taw_attention_serial "$id" \; \
+    set-option -p -t "$pane" @taw_attention "$item" >/dev/null 2>&1 || return 0
+}
+
 set_status() {
   local agent="$1"
   local state="$2"
@@ -720,6 +805,7 @@ set_status() {
     || return 0
   [[ -n "$pane_pid" ]] || return 0
   [[ -z "${4:-}" || "$pane_pid" == "$4" ]] || return 0
+  publish_attention "$pane" "$agent" "$pane_pid" || return 0
   if [[ "$agent" == claude ]]; then
     "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_revision \
       "$(date +%s).$$.$RANDOM" >/dev/null 2>&1 || return 0
@@ -728,6 +814,7 @@ set_status() {
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_agent_state "$state" >/dev/null 2>&1 || true
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" "$AGENT_PANE_PID_OPTION" "$pane_pid" \
     >/dev/null 2>&1 || true
+  [[ -z "$HOOK_DATA" ]] || refresh_attention_counts
   if [[ "$agent" == claude ]]; then
     remember_claude_status "$pane" "$pane_pid"
   else
@@ -751,11 +838,26 @@ acknowledge_status() {
 clear_status() {
   local pane="$1"
 
+  tmux set-option -p -t "$pane" @taw_attention_source '{"ended":true}' >/dev/null 2>&1 || true
+  tmux set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_agent_state >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_agent >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" "$AGENT_PANE_PID_OPTION" >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_claude_status >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_agent_revision >/dev/null 2>&1 || true
+}
+
+end_status() {
+  local pane="$1" source
+
+  if [[ -n "$HOOK_DATA" ]]; then
+    source="$(tmux show-option -pqv -t "$pane" @taw_attention_source 2>/dev/null)"
+    jq -e --argjson event "$HOOK_DATA" \
+      '.session == null or .session == "" or $event.session == "" or .session == $event.session' \
+      <<<"${source:-null}" >/dev/null 2>&1 || return 0
+  fi
+  clear_status "$pane"
+  refresh_attention_counts
 }
 
 case "${1:-}" in
@@ -764,6 +866,7 @@ case "${1:-}" in
     case "$3" in idle|thinking|waiting) ;; *) usage; exit 2 ;; esac
     tmux_available || exit 0
     capture_claude_event_time || exit 0
+    [[ ! -t 0 ]] && read_hook_payload claude || exit 0
     [[ -n "${TMUX:-}" ]] || STATUS_TMUX=(tmux -L default)
     with_status_lock publish_claude_hook "$3"
     ;;
@@ -774,11 +877,9 @@ case "${1:-}" in
     tmux_available || exit 0
     if [[ "$2" == claude ]]; then
       capture_claude_event_time || exit 0
-      if [[ ! -t 0 ]]; then
-        read_claude_payload "$(cat)" || exit 0
-      fi
       CLAUDE_START=true
     fi
+    read_hook_payload "$2" || exit 0
     with_status_lock set_status "$2" idle "$pane"
     sync_agent_session || true
     ;;
@@ -790,6 +891,8 @@ case "${1:-}" in
     tmux_available || exit 0
     if [[ "$2" == claude ]]; then
       capture_claude_event_time || exit 0
+    elif [[ $# == 3 ]]; then
+      read_hook_payload codex || exit 0
     fi
     with_status_lock set_status "$2" "$3" "$pane"
     ;;
@@ -803,7 +906,10 @@ case "${1:-}" in
     [[ $# -le 2 ]] || { usage; exit 2; }
     pane="$(pane_target "${2:-}")" || exit 0
     tmux_available || exit 0
-    with_status_lock clear_status "$pane"
+    if [[ $# == 1 ]]; then
+      read_hook_payload "" || exit 0
+    fi
+    with_status_lock end_status "$pane"
     sync_agent_session || true
     ;;
   sync)

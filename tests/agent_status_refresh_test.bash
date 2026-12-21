@@ -34,7 +34,7 @@ case "$1" in
         printf '%%7\t%s\t%s\t%s\t%s\n' "${REFRESH_WINDOW:-@4}" \
           "${REFRESH_ROOT:-1111}" "${REFRESH_AGENT:-claude}" "${REFRESH_SAVED_ROOT:-1111}"
         if [[ "${REFRESH_CHANGE_RECORD:-}" == 1 ]]; then
-          printf '{}\n' >"$REFRESH_CONFIG/sessions/1234.json"
+          printf '{}\n' >"$REFRESH_CONFIG/sessions/2147483647.json"
         fi
         ;;
     esac
@@ -86,17 +86,17 @@ MOCK
 
 write_refresh_record() {
   jq -n --arg state "$1" --argjson at "$2" --arg session "$REFRESH_SESSION" '{
-    pid: 1234, kind: "interactive", pidDomain: "darwin", sessionId: $session,
+    pid: 2147483647, kind: "interactive", pidDomain: "darwin", sessionId: $session,
     tmux: "project:@4.%7", procStart: "Thu Oct  1 19:26:43 2026",
     status: $state, statusUpdatedAt: $at
-  }' >"$REFRESH_CONFIG/sessions/1234.json"
+  }' >"$REFRESH_CONFIG/sessions/2147483647.json"
 }
 
 write_refresh_meta() {
   jq -n --arg config "$REFRESH_CONFIG" --arg session "$REFRESH_SESSION" \
     --argjson at "${1:-1000}" '{
       root: "1111", config_dir: $config, session_id: $session, event_at: $at,
-      route: "1234\tproject:@4.%7\tThu Oct  1 19:26:43 2026"
+      route: "2147483647\tproject:@4.%7\tThu Oct  1 19:26:43 2026"
     }' >"$TEST_TMPDIR/meta"
 }
 
@@ -159,7 +159,7 @@ test_refresh_tracks_owner_and_recovers_exit() {
   prepare_status_refresh
   run_status_refresh
   assert_eq idle "$(cat "$TEST_TMPDIR/state")" 'expected legacy pane recovery'
-  assert_eq 1234 "$(jq -r '.route | split("\t")[0]' "$TEST_TMPDIR/meta")" \
+  assert_eq 2147483647 "$(jq -r '.route | split("\t")[0]' "$TEST_TMPDIR/meta")" \
     'expected validated descendant identity to be remembered'
   reset_status_refresh
   REFRESH_DEAD=1 run_status_refresh
@@ -193,7 +193,7 @@ test_refresh_rejects_invalid_and_changed_records() {
   reset_status_refresh
   run_status_refresh
   assert_eq thinking "$(cat "$TEST_TMPDIR/state")" 'expected malformed record skipped'
-  rm "$REFRESH_CONFIG/sessions/1234.json"
+  rm "$REFRESH_CONFIG/sessions/2147483647.json"
   reset_status_refresh
   run_status_refresh
   assert_eq thinking "$(cat "$TEST_TMPDIR/state")" 'expected missing record skipped'
@@ -201,7 +201,7 @@ test_refresh_rejects_invalid_and_changed_records() {
 
 test_refresh_rejects_ambiguous_and_replacement_sessions() {
   prepare_status_refresh
-  jq '.pid = 2345' "$REFRESH_CONFIG/sessions/1234.json" >"$REFRESH_CONFIG/sessions/2345.json"
+  jq '.pid = 2345' "$REFRESH_CONFIG/sessions/2147483647.json" >"$REFRESH_CONFIG/sessions/2345.json"
   run_status_refresh
   assert_eq thinking "$(cat "$TEST_TMPDIR/state")" 'expected ambiguous owners skipped'
   rm "$REFRESH_CONFIG/sessions/2345.json"
