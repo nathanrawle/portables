@@ -33,20 +33,25 @@ expect_attention_counts() {
   fail "expected counts [$expected], got [$counts]"
 }
 
+expect_navigation_message() {
+  local message="$1" i screen
+  for ((i = 0; i < 100; i++)); do
+    screen="$(tmux_screen capture-pane -p)"
+    [[ "$screen" == *"$message"* ]] && return
+    sleep 0.02
+  done
+  fail "expected message [$message], got [$screen]"
+}
+
 test_empty_queue() {
-  local origin i screen
+  local origin
   command -v tmux >/dev/null || return 0
   prepare_attention
   origin="$(attention_tmux display-message -p -t desk '#{pane_id}')"
   start_tmux_screen "$ATTENTION_SOCKET" desk 100 32
   trap 'stop_tmux_screen; cleanup_attention' EXIT
   tmux_screen send-keys C-M-f
-  for ((i = 0; i < 100; i++)); do
-    screen="$(tmux_screen capture-pane -p)"
-    [[ "$screen" != *'No agents need attention'* ]] || break
-    sleep 0.02
-  done
-  [[ "$screen" == *'No agents need attention'* ]] || fail "expected empty queue message, got [$screen]"
+  expect_navigation_message 'No agents need attention'
   assert_eq "$origin" "$(attention_tmux list-clients -F '#{pane_id}')" 'empty queue stays in place'
 }
 
@@ -190,3 +195,57 @@ test_return_after_multiple_jumps() {
 
 test_case 'agent navigation: return restores the first pane after multiple jumps' \
   test_return_after_multiple_jumps
+
+test_return_after_pane_or_window_closes() {
+  local origin other window agent client
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  origin="$(attention_tmux display-message -p -t desk '#{pane_id}')"
+  other="$(attention_tmux split-window -dhP -t desk -F '#{pane_id}' 'sleep 120')"
+  agent="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$agent" codex project PermissionRequest
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  client="$TEST_TMUX_CLIENT_NAME"
+
+  jump_to_agent "$client" project "$agent"
+  attention_tmux kill-pane -t "$origin"
+  window="$(attention_tmux new-window -P -t desk -F '#{pane_id}' 'sleep 120')"
+  return_to_origin "$client" desk "$other"
+
+  jump_to_agent "$client" project "$agent"
+  attention_tmux link-window -d -s desk:1 -t project:
+  attention_tmux unlink-window -t desk:1
+  return_to_origin "$client" desk "$window"
+}
+
+test_case 'agent navigation: return prefers the original window then the session after closures' \
+  test_return_after_pane_or_window_closes
+
+test_return_after_session_closes() {
+  local agent other client
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  agent="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
+  other="$(attention_tmux split-window -dhP -t project -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$agent" codex project PermissionRequest
+  start_tmux_screen "$ATTENTION_SOCKET" desk 100 32
+  trap 'stop_tmux_screen; cleanup_attention' EXIT
+  tmux_screen send-keys C-M-f
+  expect_attention_counts '#[fg=yellow]… 1 #[default]'
+  client="$(attention_tmux list-clients -F '#{client_name}')"
+  attention_tmux new-session -d -s dashboard 'sleep 120'
+  attention_tmux set-option -t dashboard @taw_agent_dashboard_session 1
+  attention_tmux link-window -s project:1 -t dashboard:
+  tmux_screen send-keys -l $'\033[O\033[I\033[<35;80;8M'
+  expect_client_pane "$client" project "$other"
+
+  attention_tmux link-window -d -s desk:1 -t project:
+  attention_tmux kill-session -t desk
+  attention_tmux new-session -d -s desk 'sleep 120'
+  tmux_screen send-keys C-M-b
+  expect_navigation_message 'Original session closed'
+  assert_eq "$other" "$(attention_tmux list-clients -F '#{pane_id}')" 'return stays put'
+}
+
+test_case 'agent navigation: return explains a closed session and ignores a replacement by name' \
+  test_return_after_session_closes

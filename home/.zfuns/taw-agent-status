@@ -838,11 +838,16 @@ attention_origin() {
 }
 
 return_attention() {
-  local client="$1" pid="$2" created="$3" origin
+  local client="$1" pid="$2" created="$3" origin target
   attention_client "$client" "$pid" "$created" || return 0
   origin="$(attention_origin "$client" "$pid/$created")" || return 0
   tmux set-option -guq "@taw_return_$client"
-  tmux switch-client -c "$client" -t "$origin"
+  # A surviving link elsewhere is never a substitute for the user's starting session.
+  for target in "$origin" "${origin%.*}" "${origin%:*}"; do
+    tmux switch-client -c "$client" -t "$target" 2>/dev/null && return 0
+    attention_client "$client" "$pid" "$created" || return 0
+  done
+  tmux display-message -c "$client" -d 1000 'Original session closed'
 }
 
 jump_attention() {
