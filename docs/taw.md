@@ -321,18 +321,16 @@ it from every session to which it is linked.
 
 ## Agent Status Hooks
 
-Install the Codex and Claude Code lifecycle hooks with:
+The [attention queue](#agent-attention-queue) uses the same Codex and Claude
+Code hooks as the activity indicators. The [normal bootstrap](../README.md#bootstrap-sequence)
+links the helpers and installs these hooks. To install or refresh just the hooks
+from the repository root, run `bash ./configure agent-status`.
 
-```bash
-bash ./configure agent-status
-```
-
-The configurator merges its handlers into `~/.codex/hooks.json` and
-`~/.claude/settings.json`. It is safe to rerun: it replaces only its own handlers
-and preserves unrelated settings, file permissions, and symlink targets. It
-requires `jq`, which is already managed by this repository. Restart existing
-agent sessions after configuration. Codex requires reviewing the new handlers
-with `/hooks`; Claude Code requires the workspace to be trusted before hooks run.
+The configurator uses `jq` to merge the handlers into `~/.codex/hooks.json` and
+`~/.claude/settings.json`. It replaces only its own handlers and preserves unrelated
+settings, file permissions and symlink targets. After changing the hooks, restart
+existing agents. Review new handlers with `/hooks` in Codex. Claude Code requires
+a trusted workspace before hooks run.
 
 Codex's shared daemon inherits the environment of the terminal that started it,
 so hooks from other terminals can receive the wrong `TMUX_PANE`. Until Codex
@@ -345,20 +343,11 @@ Use `command codex` to bypass the shell alias intentionally.
 Existing daemon-backed terminals must exit and resume their conversations with
 `command codex --no-daemon resume <session-id>`. Record each conversation's ID from
 `/status` before exiting. The shared daemon can stay running for other clients.
-After updating Portables, reload the shell aliases and tmux configuration;
-start a new shell to reload taw as well.
+Start a new shell to pick up updated aliases and the autoloaded taw function.
 
-The status publisher is a no-op outside tmux. For an existing tmux server,
-reload `~/.config/tmux/tmux.conf` after updating Portables so pane-focus events
-can acknowledge waiting agents:
-
-```bash
-tmux source-file ~/.config/tmux/tmux.conf
-```
-
-Focusing a waiting agent pane changes its marker to `…`. Neither CLI exposes a
-universal event for a permission answer, so `…` means the prompt was seen, not
-that it was answered. The next tool completion or turn stop publishes a new state.
+Focusing a waiting agent pane can change its activity marker to `…`. Neither
+CLI exposes a universal event for a permission answer. The [queue](#when-an-item-clears)
+uses stricter evidence of a visit and keeps unanswered requests counted.
 
 Claude background workers lose their tmux environment. Their state hooks use
 `taw-agent-status hook claude <idle|thinking|waiting>`, which reads the hook's
@@ -393,164 +382,154 @@ cannot be inferred safely. Existing panes can acquire an identity from an
 unambiguous validated record. Detached tmux sessions recover after reattachment.
 Codex remains hook-driven.
 
-Install the hooks if not already configured, and reload tmux configuration after
-updating Portables. Normal events are not replayed, but refresh can recover an
-already-stale Claude marker.
+Pane tabs show each pane's activity. A window tab shows the highest-priority
+state among its panes in the same waiting, acknowledged, thinking, then idle
+order as the session picker. The tmux status rows always use Nerd Font glyphs.
 
-The tmux status bars show the same lifecycle state with the Nerd Font glyphs
-from the table above. Each pane tab shows that pane's state on its right-hand
-side. A window tab shows the highest-priority state among its panes using the
-same waiting, acknowledged, thinking, then idle order as the session picker.
-The window icon replaces `#F` while an agent state is present; normal tmux
-window flags return when no pane in the window has an agent state. Unlike the
-session picker, these status-bar glyphs do not change with `TAW_ICONS`.
+## Agent attention queue
 
-## Agent attention queue (proposed)
+Press **Ctrl+Option+F** to visit the next agent, **Ctrl+Option+B** to return
+to your starting pane, or **Prefix Q** to search. The prefix is
+**Ctrl+backslash** followed by the indicated key. Option is Alt on most
+non-Apple keyboards.
 
-The user decides when to switch context. The queue will show passive counts in
-the tmux status bar. It must never steal focus, switch projects automatically,
-play sounds or send desktop notifications.
+The upper tmux status row counts outstanding [attention items](../GLOSSARY.md)
+across the current server. Requests and results appear without changing focus,
+playing sounds or sending desktop notifications. Each live agent pane contributes
+at most one item, even when it appears in linked sessions or the dashboard.
+Compatible hooks work with manual, taw and Workmux launches.
 
-One queue will cover the current tmux server, including agents launched by hand,
-through taw or through Workmux that publish compatible status events. Each live
-agent gets at most one [attention item](../GLOSSARY.md), even if its pane appears
-in several linked windows or views. A new instruction supersedes the previous result.
+### Enable the queue
 
-- **Needs input** covers permission requests and questions awaiting an answer.
-- **Ready for review** covers finished turns, including short answers and
-  implementation reports. Idle status alone cannot establish that a turn finished.
+Use [stable tmux 3.8 or newer](tmux-features.md#apply-and-verify), Bash and
+`jq`. Check the running server with `tmux display-message -p '#{version}'`.
+The picker uses Git for branch names and needs fzf 0.73 or newer for timed
+updates and selection tracking. Check `fzf --version` inside tmux. The bootstrap
+installs missing tools but leaves existing fzf versions alone.
 
-For example, if one agent requests permission, another asks a question and a
-third finishes a turn, the counts are two needing input and one ready for review.
-An agent still working and a freshly launched agent contribute nothing.
+**Already linked and configured.** The hook commands are unchanged. Reload
+the updated configuration in each running tmux server with **Prefix r** or
+`tmux source-file ~/.config/tmux/tmux.conf`. Open a new shell if your current
+shell already loaded taw. New events populate the queue. Earlier turns are
+never replayed.
 
-Detaching and reattaching preserves outstanding items. Closing an agent removes
-its item. A fresh server starts with an empty queue.
+**Missing links or hooks.** From the checkout you intend to keep linked, run
+these commands to set up the relevant files without replacing local overrides.
+
+```bash
+bash ./configure tmux
+bash ./symlinks --no-clobber .config/tmux .zfuns/taw .zfuns/taw-agent-status \
+  .zfuns/taw-agent-dashboard .zfuns/nvim-tmux
+bash ./configure agent-status
+```
+
+Check any skipped paths before reloading tmux. Follow the
+[agent hook instructions](#agent-status-hooks) to restart agents and review
+their hooks. Include `--no-daemon` in custom Codex commands so events reach
+the right pane.
+
+To check the setup, open **Prefix Q** and press **Esc**. An empty queue still
+opens the picker. With no outstanding items, **Ctrl+Option+F** briefly shows
+`No agents need attention` and leaves you in place. If the picker reports an
+unsupported option or binding, press **Esc** and update fzf. The session and
+branch pickers retain their existing support for older fzf versions.
 
 ### Evidence for attention items
 
-Use [structured lifecycle events](adr/0001-agent-attention-signals.md) from
-the [Codex](../machine-tools/agent-status/codex.json) and
-[Claude](../machine-tools/agent-status/claude.json) hooks. Keep the existing
-pane, window and session indicators, dashboard and Workmux shortcuts. Use
-the existing shell tools and tmux metadata for event-driven updates and
-lightweight reconciliation. Add no daemon, database server or dependency.
+The queue uses [structured lifecycle events](adr/0001-agent-attention-signals.md)
+from the [Codex](../machine-tools/agent-status/codex.json) and
+[Claude](../machine-tools/agent-status/claude.json) hooks. Terminal text has
+no effect on queue state.
 
 | Evidence | Queue behaviour |
 | --- | --- |
 | Either agent requests permission | Needs input |
-| Codex requests user input, or Claude asks a structured question or requests elicitation | Needs input |
-| A turn ends with `Stop`, even if the response contains a plain-text question | Ready for review |
+| Codex requests structured user input, or Claude asks a structured question or requests elicitation | Needs input |
+| A turn ends with `Stop`, including short answers and questions written in prose | Ready for review |
 | Claude reports `StopFailure` | Ready for review with a failure marker |
-| Startup, interruption or a recovered idle marker alone | No new review |
+| Startup, interruption, a recoverable tool failure or an idle marker alone | No new review |
 
-These rules still respect deliberate visits and active viewing below. Existing
-indicators describe agent activity. A dismissed request can still show a waiting
-icon on the pane, and a focused pane can show an acknowledgement even when the
-queue lacks evidence of a deliberate visit.
+A review means a turn ended. The task may still be unfinished. A missing hook
+can leave a count stale, especially if a Codex process exits without reporting
+it and its shell stays open. The [Claude refresh](#agent-status-hooks) can
+recover some missed activity changes, but idle alone never creates a review.
 
 ### When an item clears
 
 | Event | Needs input | Ready for review |
 | --- | --- | --- |
-| The user deliberately visits the agent | Keep it counted and distinguish it from unseen requests | Clear the item |
-| The event occurs while the user is actively watching | Count it as acknowledged | Skip the item |
-| The agent resumes work or exits | Clear the item | Clear the item |
+| You deliberately visit the agent | Stays counted as acknowledged | Clears |
+| The event arrives while you are actively watching | Appears as acknowledged | Skips the queue |
+| Work resumes, a new instruction arrives or the agent's exit is confirmed | Clears | Clears |
 
-Keep the existing acknowledged marker. Seeing a request gives no evidence that
-the user answered it. Where the hooks identify a failed turn, show it for review
-with a failure indicator. Deliberate interruptions and tool failures that allow
-the agent to keep working create no review item.
+A successful queue jump, an explicit tmux selection binding or a click on the
+agent counts as a visit. Hovering, opening or refreshing the dashboard, browsing
+the picker and reattaching a client leave unseen requests unseen. Active viewing
+requires a deliberate selection and a focused client. Uncertain focus leaves
+items outstanding.
 
-Deferring an item moves it behind the other outstanding agents without changing
-the count. It becomes eligible again after those agents have been visited.
-Dismissal removes only the current item. The agent can still be waiting, and a
-new request from that same agent must appear even if it repeats the same question.
+The queue is shared across clients on one server. Outstanding items survive
+detaching and reattaching. A new server starts empty. Each client has its own
+navigation cycle and return destination, which reset on detach.
 
 ### Navigating the queue
 
-The primary shortcut jumps straight to the next agent. A separate searchable
-picker lets the user choose a specific item. When the queue is empty, the
-next-agent shortcut briefly shows `No agents need attention` and leaves the user in place.
+**Ctrl+Option+F** visits unseen requests first, then acknowledged requests,
+then reviews, oldest first within each group. Each press skips resolved items
+and items already visited this cycle. New items appear in the counts and picker
+immediately and join the end of each active cycle in arrival order. Priorities
+apply again when the next cycle starts.
 
-A successful queue jump, explicit keyboard selection or click on the agent
-counts as a deliberate visit. Mouse hover, opening or refreshing the dashboard
-and reattaching a client do not. The existing focus hooks alone cannot establish
-intent. If intent is uncertain, keep the item outstanding and leave unseen
-requests unseen. Apply the same rule when deciding whether a user is already
-watching an agent.
+For example, visit two unanswered requests while a review is waiting. If
+another request arrives now, the next jump reaches the pending review, then
+the new request. The following cycle includes the unanswered requests again.
 
-At the start of a cycle, order unseen requests first, then acknowledged
-requests, then turns ready for review. Visit the oldest item in each group first.
-Permissions and questions have equal priority, as do failed and normally
-completed turns. Deferral overrides this order.
-Each press advances past items already visited in this cycle.
-Show new items immediately in the counts and picker, but append them in arrival
-order behind the remaining items in each active cycle. Skip resolved items.
-Reapply priorities at the start of the next cycle.
+Jumps prefer the agent's original project and fall back to another accessible
+view if necessary. **Ctrl+Option+B** returns to the session, window and pane
+where the first jump began, even after several jumps or picker selections.
+This destination is independent of tmux's last-window and last-session history.
 
-For example, with two unseen requests and a finished turn, jump to the older
-request first. Leave it unanswered and press again to reach the second request.
-If another permission request arrives now, the next press still goes to the
-finished turn, then the following press reaches the new request. The next cycle
-includes any unanswered requests and excludes the reviewed turn.
-
-A dedicated return shortcut takes the user back to the session, window and pane
-where the first jump began, even after several jumps across projects. Keep that
-destination separate from tmux's last-window and last-session history.
-
-Clients on the same server share acknowledgements, reviews, deferrals and
-dismissals. Each client tracks its own navigation cycle and return destination.
-Prefer the agent's original project session, window and pane over an agents
-session or dashboard view. Use another accessible view only if the original
-is unavailable.
-
-If the original return pane closes, try another pane in the same window, then
-another window in the same session. If the session is gone, stay in place and
-explain briefly. Never recreate a closed workspace. Deliberately navigating
-elsewhere ends the excursion. The next queue jump saves a fresh destination.
-Mouse hover and background dashboard activity leave the destination intact.
+If the starting pane closes, return chooses another pane in the same window,
+then another window in the same session. If that session has gone, you stay in
+place and see `Original session closed`. Deliberately navigating elsewhere
+ends the excursion. The next jump saves a fresh starting point. Hovering and
+background dashboard activity leave it intact.
 
 ### Controls and presentation
 
 | Action | In tmux | Inside the attention picker |
 | --- | --- | --- |
-| Jump to the next item | Ctrl+Option+F | Enter jumps to the selected item |
+| Jump | Ctrl+Option+F for next | Enter for the highlighted item |
 | Return to the original pane | Ctrl+Option+B | |
-| Open the attention picker | Prefix Q | Esc closes the picker |
-| Defer | Prefix Z | Ctrl+Z on the highlighted item |
-| Dismiss | Prefix K | Ctrl+K on the highlighted item |
+| Open or close the picker | Prefix Q | Esc |
+| Move the highlight | | Up or Down |
+| Toggle the read-only preview | | Tab |
+| Defer | Prefix Z | Ctrl+Z |
+| Dismiss | Prefix K | Ctrl+K |
 | Undo dismissal | | Ctrl+U |
-| Toggle preview | | Tab |
 
-Dismiss immediately without confirmation. Show a brief message offering undo.
-Inside the picker, Ctrl+U undoes successive dismissals in reverse order, even
-after reopening the picker. Keep undo accessible through Prefix Q even when
-the last item was dismissed. Skip items that are no longer relevant. Undo targets
-the dismissal history independently of the highlighted row.
+**Prefix Q** opens a separate fzf popup. Search by project, branch, agent or
+request type. Each row shows how long the item has been outstanding. The Ctrl
+bindings apply only in this picker, so uppercase letters remain searchable.
+On wider popups, a live read-only preview opens by default. Highlighting or
+previewing an item leaves the source pane and queue state alone.
 
-Keep the attention picker separate from taw's session and branch modes. Use
-the same fzf popup conventions. Search by project, branch, agent and request
-type. Display the elapsed time since the item became outstanding. Use the arrow
-keys to move through results. Override the three Ctrl shortcuts only inside this
-popup so uppercase letters remain available for search.
+Live updates keep the query, highlighted agent and preview where possible.
+An action on an item that disappears or changes is cancelled, even when the
+replacement belongs to the same agent.
 
-Prefix Q requires fzf 0.73 or newer for timed updates and selection tracking.
-If the popup reports an unsupported option or binding, press Esc to close it,
-check `fzf --version` in tmux and update fzf. The session and branch pickers
-retain their existing support for older fzf versions.
+**Defer** moves the current or highlighted item behind the other outstanding
+agents until they have been visited or cleared. It stays counted and retains
+its acknowledgement state.
 
-Refresh the open picker as the queue changes. Preserve the search, highlighted
-agent and preview where possible. If the selected item vanishes or a new request
-replaces it, cancel any pending action on the old item. Never apply that action
-to the replacement, even if it occupies the same row or belongs to the same agent.
+**Dismiss** removes the item immediately and offers undo. The agent can still
+be waiting, so its pane may keep its activity icon. A new request appears even
+if the wording is identical. **Ctrl+U** restores successive dismissals in reverse
+order, skipping obsolete items regardless of the highlighted row. Reopen the
+picker to undo even after dismissing the last item.
 
-Show a toggleable, read-only preview of the highlighted agent's current terminal
-contents by default when the popup is wide enough. Neither highlighting a row
-nor previewing it counts as a visit.
-
-Reuse the existing tmux glyphs on the left of the top status bar. The picker
-respects the existing taw icon preference.
+Counts appear at the left of the upper status row. The picker honours
+[`TAW_ICONS`](#picker-modes).
 
 | Category | Example count | Unicode picker glyph | Colour |
 | --- | --- | --- | --- |
@@ -558,11 +537,11 @@ respects the existing taw icon preference.
 | Acknowledged request | `… 1` | `…` | Yellow |
 | Ready for review | `󰚩 3` | `○` | Green |
 
-The review count borrows the idle glyph but counts only confirmed turns awaiting
-review. Include failed turns in that count and distinguish them with `✘` in
-the picker. Hide zero counts and reclaim the space when the queue is empty.
-Centre the window tabs on the top row and the pane tabs on the second row.
-Keep both rows steady without flashing or animation.
+The green count uses the idle glyph for confirmed turns awaiting review.
+Failed turns are included and marked with `✘` in the picker. Zero counts
+disappear. Window tabs centre across the upper row and pane tabs across the
+lower row. On narrow clients, tmux centres tabs in the available space and
+shortens side details to keep the active tab visible.
 
 ## Agent Link Session
 
