@@ -45,6 +45,34 @@ expect_client_pane() {
   fail "expected $client on $session:$pane, got [$actual]"
 }
 
+start_attention_peer() {
+  local i
+  start_tmux_screen "$ATTENTION_SOCKET" desk 100 32
+  trap 'stop_tmux_screen; cleanup_attention' EXIT
+  for ((i = 0; i < 100; i++)); do
+    ATTENTION_PEER="$(attention_tmux list-clients \
+      -f "#{!=:#{client_name},$TEST_TMUX_CLIENT_NAME}" -F '#{client_name}')"
+    [[ -z "$ATTENTION_PEER" ]] || break
+    sleep 0.02
+  done
+  [[ -n "$ATTENTION_PEER" ]] || fail 'second client did not attach'
+}
+
+jump_to_agent() {
+  attention_tmux send-keys -K -c "$1" C-M-f
+  expect_client_pane "$@"
+}
+
+expect_attention_counts() {
+  local expected="$1" counts i
+  for ((i = 0; i < 100; i++)); do
+    counts="$(attention_counts)"
+    [[ "$counts" == "$expected" ]] && return
+    sleep 0.02
+  done
+  fail "expected counts [$expected], got [$counts]"
+}
+
 return_to_origin() {
   attention_tmux send-keys -K -c "$1" C-M-b
   expect_client_pane "$@"

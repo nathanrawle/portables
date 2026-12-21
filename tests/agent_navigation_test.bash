@@ -3,21 +3,6 @@
 . "$TESTS_DIR/lib/agent_attention.bash"
 . "$TESTS_DIR/lib/tmux_screen.bash"
 
-jump_to_agent() {
-  attention_tmux send-keys -K -c "$1" C-M-f
-  expect_client_pane "$@"
-}
-
-expect_attention_counts() {
-  local expected="$1" counts i
-  for ((i = 0; i < 100; i++)); do
-    counts="$(attention_counts)"
-    [[ "$counts" == "$expected" ]] && return
-    sleep 0.02
-  done
-  fail "expected counts [$expected], got [$counts]"
-}
-
 expect_navigation_message() {
   local message="$1" i screen
   for ((i = 0; i < 100; i++)); do
@@ -112,7 +97,7 @@ test_case 'agent navigation: a new request follows the pending review before the
   test_navigation_cycle
 
 test_independent_navigation() {
-  local desk first second third shell review failure left right i
+  local desk first second third shell review failure left right
   command -v tmux >/dev/null || return 0
   prepare_attention
   desk="$(attention_tmux display-message -p -t desk '#{pane_id}')"
@@ -129,14 +114,8 @@ test_independent_navigation() {
   attention_hook "$third" codex third PermissionRequest
   start_tmux_test_client "$ATTENTION_SOCKET" desk
   left="$TEST_TMUX_CLIENT_NAME"
-  start_tmux_screen "$ATTENTION_SOCKET" desk 100 32
-  trap 'stop_tmux_screen; cleanup_attention' EXIT
-  for ((i = 0; i < 100; i++)); do
-    right="$(attention_tmux list-clients -f "#{!=:#{client_name},$left}" -F '#{client_name}')"
-    [[ -z "$right" ]] || break
-    sleep 0.02
-  done
-  [[ -n "$right" ]] || fail 'second client did not attach'
+  start_attention_peer
+  right="$ATTENTION_PEER"
 
   jump_to_agent "$left" project "$first"
   jump_to_agent "$right" project "$second"
