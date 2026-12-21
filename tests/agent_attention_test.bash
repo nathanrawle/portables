@@ -94,6 +94,27 @@ test_late_agent_events() {
 
 test_case 'agent attention: late events cannot affect a replacement agent or turn' test_late_agent_events
 
+test_reopened_agent_session() {
+  local pane
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  pane="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$pane" codex old SessionStart
+  attention_hook "$pane" codex old SessionEnd
+  attention_hook "$pane" codex old SessionStart
+  attention_hook "$pane" codex old PermissionRequest
+  [[ "$(attention_counts)" == *'󰹇 1'* ]] || fail 'reopening the same session should accept requests'
+  attention_hook "$pane" codex old SessionEnd
+  attention_hook "$pane" codex new SessionStart
+  attention_hook "$pane" codex new PermissionRequest
+  attention_hook "$pane" codex old SessionStart
+  [[ "$(attention_counts)" == *'󰹇 1'* ]] || fail 'a previous session cannot displace the live request'
+  attention_hook "$pane" codex new Stop
+  [[ "$(attention_counts)" == *'󰚩 1'* ]] || fail 'the current session can still finish'
+}
+
+test_case 'agent attention: an ended session can reopen until superseded' test_reopened_agent_session
+
 test_request_disappears_on_pane_exit() {
   local pane i
   command -v tmux >/dev/null || return 0

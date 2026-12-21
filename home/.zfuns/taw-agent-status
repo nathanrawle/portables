@@ -295,10 +295,11 @@ refresh_claude_pane() {
       commands=
       for option in @taw_agent_state @taw_agent "$AGENT_PANE_PID_OPTION" \
         @taw_claude_status @taw_agent_revision @taw_agent_start @taw_attention @taw_dismissed \
-        @taw_prior_sessions @taw_prior_turns; do
+        @taw_prior_turns; do
         commands+="set-option -pu -t $pane $option ; "
       done
-      commands+="set-option -p -t $pane @taw_attention_source '{\"ended\":true}'"
+      [[ "$session" =~ ^[0-9a-f-]+$ ]] || session=
+      commands+="set-option -p -t $pane @taw_attention_source '{\"ended\":true,\"session\":\"$session\"}'"
       tmux if-shell -F -t "$pane" "$guard" "$commands" >/dev/null 2>&1 || true
       return 10
     fi
@@ -1067,8 +1068,10 @@ publish_attention() {
     prior="$("${STATUS_TMUX[@]}" show-option -pqv -t "$pane" "@taw_prior_${key}s")" || return 1
     retired="$(jq -sc --arg key "$key" --argjson current "${source:-null}" --argjson event "$HOOK_DATA" '
       ($event[$key] // "") as $next
-      | select($next == "" or ($current[$key] != $next and index($next) == null))
-      | $current[$key] // ""
+      | if $current.ended and $next == $current.session then ""
+        else select($next == "" or ($current[$key] != $next and index($next) == null))
+          | $current[$key] // ""
+        end
     ' <<<"$prior")"
     [[ -n "$retired" ]] || return 1
   fi
@@ -1189,10 +1192,13 @@ acknowledge_status() {
 }
 
 clear_status() {
-  local pane="$1"
+  local pane="$1" ended
 
-  tmux set-option -p -t "$pane" @taw_attention_source '{"ended":true}' >/dev/null 2>&1 || true
-  tmux set-option -pu -t "$pane" @taw_prior_sessions \; \
+  # An ended session can resume until a different session claims the pane.
+  ended="$(tmux show-option -pqv -t "$pane" @taw_attention_source 2>/dev/null |
+    jq -c '{ended: true, session}' 2>/dev/null)" || ended=
+  [[ -n "$ended" ]] || ended='{"ended":true}'
+  tmux set-option -p -t "$pane" @taw_attention_source "$ended" \; \
     set-option -pu -t "$pane" @taw_prior_turns >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_dismissed >/dev/null 2>&1 || true
