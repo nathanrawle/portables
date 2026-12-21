@@ -7,7 +7,7 @@ usage() {
   printf '       taw-agent-status set <codex|claude> <idle|thinking|waiting> [pane]\n' >&2
   printf '       taw-agent-status hook claude <idle|thinking|waiting>\n' >&2
   printf '       taw-agent-status acknowledge [pane]\n' >&2
-  printf '       taw-agent-status visit <pane> <item>\n' >&2
+  printf '       taw-agent-status visit <pane> <item> [<client> <pid/created>]\n' >&2
   printf '       taw-agent-status jump <client> <pid> <created>\n' >&2
   printf '       taw-agent-status clear [pane]\n' >&2
   printf '       taw-agent-status sync\n' >&2
@@ -762,7 +762,7 @@ refresh_attention_counts() {
 }
 
 visit_attention() {
-  local pane="$1" expected="$2" current updated
+  local pane="$1" expected="$2" client="${3:-}" owner="${4:-}" cycle="${5:-}" current updated destination
 
   [[ "$pane" =~ ^%[0-9]+$ && -n "$expected" ]] || return 0
   current="$(tmux display-message -p -t "$pane" \
@@ -770,12 +770,18 @@ visit_attention() {
     2>/dev/null)" || return 0
   # A delayed selection must never acknowledge a replacement in the same pane.
   [[ "$current" == "$expected" ]] || return 0
+  # Manual selections advance an active pass without starting a new one.
+  if [[ -n "$client" && -z "$cycle" ]]; then
+    destination="$(attention_destination "$client" "$owner" "$(attention_items)" "$current" true)" &&
+      cycle="$(jq -c '.cycle' <<<"$destination")"
+  fi
   if jq -e '.kind == "review"' <<<"$current" >/dev/null; then
     tmux set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || return 0
-  else
-    updated="$(jq -ce 'select(.acknowledged != true) | .acknowledged = true' <<<"$current")" || return 0
+  elif jq -e '.acknowledged != true' <<<"$current" >/dev/null; then
+    updated="$(jq -ce '.acknowledged = true' <<<"$current")" || return 0
     tmux set-option -p -t "$pane" @taw_attention "$updated" >/dev/null 2>&1 || return 0
   fi
+  [[ -z "$cycle" ]] || tmux set-option -g "@taw_cycle_$client" "$cycle"
   refresh_attention_counts
 }
 
@@ -803,20 +809,43 @@ attention_client() {
   return 1
 }
 
+attention_destination() {
+  local client="$1" owner="$2" items="$3" expected="${4:-}" manual="${5:-false}" cycle
+  cycle="$(tmux show-option -gqv "@taw_cycle_$client")" || return 1
+  # Serial IDs preserve arrival order even when several items share a timestamp.
+  jq -ce --arg owner "$owner" --argjson cycle "${cycle:-null}" \
+    --argjson expected "${expected:-null}" --argjson manual "$manual" '
+    . as $items | map(.item.id) as $live
+    | if $cycle.owner == $owner and ($cycle.remaining | length) > 0 then
+        ($cycle.remaining | map(select(. as $id | $live | index($id))))
+        + ($live | map(select(. > $cycle.through)))
+      elif $manual then empty else [] end
+    | if length == 0 then
+        $items | sort_by(.item.kind == "review", .item.acknowledged, .item.id) | map(.item.id)
+      else . end
+    | . as $order
+    | $items[] | select(if $expected then .item == $expected else .item.id == $order[0] end)
+    | .cycle = {owner: $owner, remaining: ($order - [.item.id]), through: ($live | max)}
+  ' <<<"$items"
+}
+
 jump_attention() {
-  local client="$1" pid="$2" created="$3" items item target
+  local client="$1" pid="$2" created="$3" items destination item target cycle
   attention_client "$client" "$pid" "$created" || return 0
   items="$(attention_items)" || return 0
   if [[ "$items" == '[]' ]]; then
+    tmux set-option -guq "@taw_cycle_$client"
     tmux display-message -c "$client" -d 1000 'No agents need attention'
     return
   fi
-  item="$(jq -c '.[0].item' <<<"$items")"
-  target="$(jq -r '.[0].targets[0]' <<<"$items")"
+  destination="$(attention_destination "$client" "$pid/$created" "$items")" || return 0
+  item="$(jq -c '.item' <<<"$destination")"
+  target="$(jq -r '.targets[0]' <<<"$destination")"
+  cycle="$(jq -c '.cycle' <<<"$destination")"
   attention_client "$client" "$pid" "$created" switch-client -c "$client" -t "$target" \; || return 0
   [[ "$ATTENTION_LOCATION" == "$target" ]] || return 0
   tmux set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
-  visit_attention "${target##*.}" "$item"
+  visit_attention "${target##*.}" "$item" "$client" "$pid/$created" "$cycle"
 }
 
 watching_agent() {
@@ -1013,10 +1042,10 @@ case "${1:-}" in
     with_status_lock set_status "$2" "$3" "$pane"
     ;;
   visit)
-    [[ $# == 3 ]] || { usage; exit 2; }
+    [[ $# == 3 || $# == 5 ]] || { usage; exit 2; }
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
-    with_status_lock visit_attention "$2" "$3"
+    with_status_lock visit_attention "$2" "$3" "${4:-}" "${5:-}"
     ;;
   jump)
     [[ $# == 4 ]] || { usage; exit 2; }
