@@ -12,6 +12,8 @@ usage() {
   printf '       taw-agent-status return <client> <pid> <created>\n' >&2
   printf '       taw-agent-status jump <client> <pid> <created>\n' >&2
   printf '       taw-agent-status picker <client> <pid> <created>\n' >&2
+  printf '       taw-agent-status dismiss <pane> <item> [client]\n' >&2
+  printf '       taw-agent-status undo\n' >&2
   printf '       taw-agent-status clear [pane]\n' >&2
   printf '       taw-agent-status sync\n' >&2
   printf '       taw-agent-status refresh\n' >&2
@@ -290,7 +292,7 @@ refresh_claude_pane() {
     if [[ "$current" != "$started" ]]; then
       commands=
       for option in @taw_agent_state @taw_agent "$AGENT_PANE_PID_OPTION" \
-        @taw_claude_status @taw_agent_revision @taw_agent_start @taw_attention; do
+        @taw_claude_status @taw_agent_revision @taw_agent_start @taw_attention @taw_dismissed; do
         commands+="set-option -pu -t $pane $option ; "
       done
       commands+="set-option -p -t $pane @taw_attention_source '{\"ended\":true}'"
@@ -789,6 +791,27 @@ defer_attention() {
     set-option -p -t "$pane" @taw_attention "$updated" >/dev/null 2>&1 || return 0
 }
 
+dismiss_attention() {
+  local pane="$1" expected="$2" serial
+  current_attention_item "$pane" "$expected" || return 1
+  serial="$(next_attention_serial)"
+  tmux set-option -g @taw_attention_serial "$serial" \; \
+    set-option -p -t "$pane" @taw_dismissed "$serial $expected" \; \
+    set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || return 1
+  refresh_attention_counts
+}
+
+undo_dismissal() {
+  local pane item
+  # Keeping one dismissal per live pane lets exits drop out of undo automatically.
+  read -r pane _ item < <(tmux list-panes -a \
+    -f '#{&&:#{@taw_dismissed},#{&&:#{!:#{pane_dead}},#{==:#{pane_pid},#{@taw_agent_pane_pid}}}}' \
+    -F '#{pane_id} #{@taw_dismissed}' | sort -k2,2nr) || return 0
+  tmux set-option -p -t "$pane" @taw_attention "$item" \; \
+    set-option -pu -t "$pane" @taw_dismissed >/dev/null 2>&1 || return 0
+  refresh_attention_counts
+}
+
 visit_attention() {
   local pane="$1" current="$2" client="${3:-}" owner="${4:-}" cycle="${5:-}" updated destination serial
 
@@ -994,6 +1017,8 @@ attention_picker() (
     --preview-window='right,45%,wrap,follow,<45(hidden)' --bind='tab:toggle-preview' \
     --bind='every(1):bg-transform("$HOME/.zfuns/taw-agent-status" picker-refresh)' \
     --bind='ctrl-z:transform("$HOME/.zfuns/taw-agent-status" defer {1} {2})' \
+    --bind='ctrl-k:transform("$HOME/.zfuns/taw-agent-status" dismiss {1} {2})' \
+    --bind='ctrl-u:transform("$HOME/.zfuns/taw-agent-status" undo)' \
     --bind='enter:transform:test -n "$FZF_CURRENT_ITEM" && echo accept' \
     <"$TAW_PICKER_DIR/rows")" || result=$?
   [[ "$result" != 130 ]] || return 0
@@ -1065,7 +1090,9 @@ publish_attention() {
     else del(.kind, .ref) end
   ' <<<"${source:-null}" 2>/dev/null)" || return 1
   [[ -n "$source" ]] || return 1
-  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_attention_source "$source" >/dev/null 2>&1 || return 1
+  # Only an accepted lifecycle event supersedes a dismissal. Duplicates returned above.
+  "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_attention_source "$source" \; \
+    set-option -pu -t "$pane" @taw_dismissed >/dev/null 2>&1 || return 1
   kind="$(jq -r '.kind // empty' <<<"$source")"
   if [[ -n "$kind" ]] && watching_agent "$pane"; then
     if [[ "$kind" == review ]]; then
@@ -1137,6 +1164,7 @@ clear_status() {
 
   tmux set-option -p -t "$pane" @taw_attention_source '{"ended":true}' >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || true
+  tmux set-option -pu -t "$pane" @taw_dismissed >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_agent_start >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_agent_state >/dev/null 2>&1 || true
   tmux set-option -pu -t "$pane" @taw_agent >/dev/null 2>&1 || true
@@ -1202,6 +1230,24 @@ case "${1:-}" in
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
     with_status_lock return_attention "$2" "$3" "$4"
+    ;;
+  dismiss)
+    [[ $# == 3 || $# == 4 ]] || { usage; exit 2; }
+    [[ -n "${TMUX:-}" ]] || exit 0
+    if with_status_lock dismiss_attention "$2" "$3"; then
+      if [[ $# == 4 ]]; then
+        tmux display-message -c "$4" -d 2000 'Dismissed. Prefix Q then Ctrl+U to undo'
+      else
+        printf 'change-header(Dismissed. Ctrl+U to undo)+bg-transform-header(sleep 2)'
+        update="$(refresh_attention_picker)"
+        [[ -z "$update" ]] || printf '+%s' "$update"
+      fi
+    fi
+    ;;
+  undo)
+    [[ $# == 1 && -n "${TMUX:-}" ]] || exit 2
+    with_status_lock undo_dismissal
+    refresh_attention_picker
     ;;
   visit)
     [[ $# == 3 || $# == 5 ]] || { usage; exit 2; }
