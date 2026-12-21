@@ -36,3 +36,32 @@ expect_picker_closed() {
   done
   fail "expected the picker to close, got [$screen]"
 }
+
+delay_picker_key() {
+  export HELD_PICKER_KEY="$1"
+  export REAL_FZF="$(command -v fzf)"
+  mkdir -p "$TEST_TMPDIR/bin"
+  # Hold the real key action after fzf captures the row and before the handler runs.
+  cat >"$TEST_TMPDIR/bin/fzf" <<'FZF'
+#!/usr/bin/env bash
+exec "$REAL_FZF" "$@" --with-shell "hold-key -c"
+FZF
+  cat >"$TEST_TMPDIR/bin/hold-key" <<'HOLD'
+#!/usr/bin/env bash
+if [[ "$FZF_KEY" == "$HELD_PICKER_KEY" ]] && mkdir "$HOME/pending" 2>/dev/null; then
+  tmux wait-for deliver
+fi
+exec bash "$@"
+HOLD
+  chmod +x "$TEST_TMPDIR/bin/fzf" "$TEST_TMPDIR/bin/hold-key"
+  export PATH="$TEST_TMPDIR/bin:$PATH"
+}
+
+expect_pending_picker_key() {
+  local i
+  for ((i = 0; i < 150; i++)); do
+    [[ ! -d "$HOME/pending" ]] || break
+    sleep 0.02
+  done
+  [[ -d "$HOME/pending" ]] || fail "fzf did not capture $HELD_PICKER_KEY"
+}
