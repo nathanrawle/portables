@@ -921,7 +921,10 @@ attention_picker() (
     --bind='enter:transform:test -n "$FZF_CURRENT_ITEM" && echo accept' \
     <"$TAW_PICKER_DIR/rows")" || result=$?
   [[ "$result" != 130 ]] || return 0
-  [[ "$result" == 0 ]] || return "$result"
+  if (( result != 0 )); then
+    printf 'The attention picker requires fzf 0.73 or newer. Press Esc to close.\n' >&2
+    return "$result"
+  fi
   IFS=$'\t' read -r pane expected <<<"$choice"
   [[ "$pane" =~ ^%[0-9]+$ && "$expected" == '{'* ]] || return 1
   with_status_lock jump_attention "$@" "$expected" "$pane"

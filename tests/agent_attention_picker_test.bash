@@ -140,3 +140,24 @@ FZF
 }
 
 test_case 'attention picker: pending Enter skips an identical new question' test_attention_picker_stale_enter
+
+test_attention_picker_fzf_error() {
+  command -v tmux >/dev/null && command -v fzf >/dev/null || return 0
+  export REAL_FZF="$(command -v fzf)"
+  mkdir -p "$TEST_TMPDIR/bin"
+  # Simulate an older fzf rejecting a picker option.
+  cat >"$TEST_TMPDIR/bin/fzf" <<'FZF'
+#!/usr/bin/env bash
+exec "$REAL_FZF" --unsupported-option "$@"
+FZF
+  chmod +x "$TEST_TMPDIR/bin/fzf"
+  export PATH="$TEST_TMPDIR/bin:$PATH"
+  prepare_attention
+  start_attention_client
+  tmux_screen send-keys 'C-\' Q
+  expect_picker 'requires fzf 0.73 or newer'
+  tmux_screen send-keys Escape
+  expect_picker_closed
+}
+
+test_case 'attention picker: show fzf startup guidance until Escape' test_attention_picker_fzf_error
