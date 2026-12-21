@@ -48,7 +48,7 @@ test_undo_dismissals() {
   expect_picker '2/2'
   tmux_screen send-keys Down C-k
   expect_picker 'Dismissed.*Ctrl\+U'
-  expect_picker '1/1'
+  expect_picker ' 1/1 '
   expect_picker 'KU-Atlas .*permission'
   expect_picker 'attention> KU'
   assert_eq '#[fg=orange]󰹇 1 #[default]' "$(attention_counts)" 'dismiss only the highlighted review'
@@ -65,7 +65,7 @@ test_undo_dismissals() {
   open_attention_picker
   expect_picker '0/0'
   tmux_screen send-keys K U C-u
-  expect_picker '1/1'
+  expect_picker ' 1/1 '
   expect_picker 'KU-Atlas .*permission'
   expect_picker 'attention> KU'
   tmux_screen send-keys C-u
@@ -90,7 +90,8 @@ test_skip_obsolete_dismissals() {
   expect_picker '4/4'
   for remaining in 3 2 1 0; do
     tmux_screen send-keys C-k
-    expect_picker "$remaining/$remaining"
+    # fzf can show a separate (1/1) selection count while the previous rows are still visible.
+    expect_picker " $remaining/$remaining "
   done
   replaced="$(attention_tmux display-message -p -t Replaced '#{pane_id}')"
   resumed="$(attention_tmux display-message -p -t Resumed '#{pane_id}')"
