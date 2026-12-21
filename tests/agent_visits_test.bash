@@ -256,3 +256,35 @@ test_pane_chooser_visit() {
 }
 
 test_case 'agent visits: pane chooser acknowledges only on selection' test_pane_chooser_visit
+
+test_native_chooser_visit() {
+  local desk first window session client
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  desk="$(attention_tmux display-message -p -t desk '#{pane_id}')"
+  first="$(attention_tmux new-session -dP -s first -F '#{pane_id}' 'sleep 120')"
+  window="$(attention_tmux new-window -dP -t first -n Omega -F '#{pane_id}' 'sleep 120')"
+  session="$(attention_tmux new-session -dP -s Atlas -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$first" codex first PermissionRequest
+  attention_hook "$window" codex window Stop
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  client="$TEST_TMUX_CLIENT_NAME"
+
+  jump_to_agent "$client" first "$first"
+  attention_tmux send-keys -K -c "$client" 'C-\' Tab Omegafirst Escape
+  expect_client_pane "$client" first "$first"
+  expect_attention_counts '#[fg=yellow]… 1 #[default]#[fg=green]󰚩 1 #[default]'
+  return_to_origin "$client" desk "$desk"
+
+  attention_tmux send-keys -K -c "$client" 'C-\' BTab first Enter
+  expect_client_pane "$client" first "$first"
+  attention_tmux send-keys -K -c "$client" 'C-\' Tab Omegafirst Enter
+  expect_client_pane "$client" first "$window"
+  expect_attention_counts '#[fg=yellow]… 1 #[default]'
+  attention_hook "$session" codex session PermissionRequest
+  attention_tmux send-keys -K -c "$client" 'C-\' BTab Atlas Enter
+  expect_client_pane "$client" Atlas "$session"
+  assert_request_counts 0 2
+}
+
+test_case 'agent visits: native window and session selectors visit only on acceptance' test_native_chooser_visit

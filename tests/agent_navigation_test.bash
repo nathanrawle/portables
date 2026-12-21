@@ -160,6 +160,29 @@ test_return_after_multiple_jumps() {
 test_case 'agent navigation: return restores the first pane after multiple jumps' \
   test_return_after_multiple_jumps
 
+test_return_after_manual_creation() {
+  local agent client key created
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  attention_tmux set-option -g default-command 'sleep 120'
+  agent="$(attention_tmux new-session -dP -s project -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$agent" codex project PermissionRequest
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  client="$TEST_TMUX_CLIENT_NAME"
+
+  for key in c -; do
+    jump_to_agent "$client" project "$agent"
+    attention_tmux send-keys -K -c "$client" 'C-\' "$key"
+    created="$(attention_tmux list-clients -F '#{pane_id}')"
+    [[ "$created" != "$agent" ]] || fail "Prefix $key did not create a foreground pane"
+    jump_to_agent "$client" project "$agent"
+    return_to_origin "$client" project "$created"
+  done
+}
+
+test_case 'agent navigation: a new foreground window or split starts a fresh excursion' \
+  test_return_after_manual_creation
+
 test_return_after_pane_or_window_closes() {
   local origin other window agent client
   command -v tmux >/dev/null || return 0
