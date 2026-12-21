@@ -403,7 +403,17 @@ each pane's configuration directory, including `CLAUDE_CONFIG_DIR`. Missing,
 ambiguous, changed, or unsupported records are skipped; untracked process exits
 cannot be inferred safely. Existing panes can acquire an identity from an
 unambiguous validated record. Detached tmux sessions recover after reattachment.
-Codex remains hook-driven.
+Codex uses hooks only. An asynchronous question raises a reminder that survives
+tool calls and turn completion. Focus acknowledges it. The next UserPromptSubmit
+hook clears it, even for unrelated input. If a structured answer emits no such
+hook, use `~/.zfuns/taw-agent-status dismiss [pane]`. Interrupting or ending the
+session also clears the reminder. Multiple questions share one reminder per pane.
+
+Permission requests use the hook reviewer when provided, otherwise the top-level
+`approvals_reviewer` in `${CODEX_HOME:-$HOME/.codex}/config.toml`. Only
+`auto_review` suppresses the alert. Session overrides can differ from this
+default. Missing or invalid settings and unavailable Python 3.11+ tomllib leave
+alerts enabled. No Codex transcript is read.
 
 Install the hooks if not already configured, and reload tmux configuration after
 updating Portables. Normal events are not replayed, but refresh can recover an
@@ -422,12 +432,12 @@ session picker, these status-bar glyphs do not change with `TAW_ICONS`.
 The upper status row counts live Codex and Claude panes across all tmux sessions.
 The counts use the [same states as the session picker](#picker-modes). Orange
 means waiting, yellow means acknowledged, cyan means thinking and grey means
-idle. Linked views count once. Zero counts disappear. The normal five-second
+idle. A question can count alongside thinking or idle. Linked views count once. Zero counts disappear. The normal five-second
 status refresh picks up changes. Idle alone does not establish task completion.
 
 Window and pane tabs centre within their respective rows. Narrow clients reserve
 space for the active tab and shorten side details as needed. Reload with Prefix r
-after updating the linked files. The existing hooks require no reconfiguration.
+after updating the linked files. Reconfigure agent-status after updating the question matcher.
 
 Use the existing Workmux bindings for agent navigation and inspection.
 Prefix Ctrl+S opens its dashboard, Prefix Ctrl+D opens the diff view and

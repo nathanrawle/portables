@@ -37,7 +37,8 @@ CLAUDE_HOOK_FOREGROUND=false
 CLAUDE_START=false
 CODEX_START=false
 CODEX_EVENT=
-CODEX_TRANSCRIPT=
+CODEX_TOOL=
+CODEX_REVIEWER=
 STATUS_LOCK=taw-agent-status
 
 LOCK_SERVER=
@@ -350,34 +351,8 @@ refresh_claude_pane() {
     "set-option -p -t $pane @taw_agent_state idle" >/dev/null 2>&1 || true
 }
 
-codex_snapshot() {
-  local pane="$1" transcript="$2" previous helper
-  [[ -f "$transcript" && -r "$transcript" ]] || return 1
-  previous="$(tmux show-option -pqv -t "$pane" @taw_codex_snapshot)"
-  helper="$(dirname "$(realpath "${BASH_SOURCE[0]}")")/taw-codex-status.py"
-  if [[ "${3:-}" == refresh && -n "$previous" ]]; then
-    local identity
-    case "$OSTYPE" in
-      darwin*) identity="$(stat -f '%i:%z' "$transcript")" ;;
-      *) identity="$(stat -c '%i:%s' "$transcript")" ;;
-    esac
-    [[ "$identity" != "$(jq -r '"\(.inode):\(.offset)"' <<<"$previous")" ]] || return 1
-  fi
-  python3 -I "$helper" "$transcript" "$previous" 2>/dev/null
-}
-
-refresh_codex_pane() {
-  local pane="$1" transcript snapshot pending
-  transcript="$(tmux display-message -p -t "$pane" \
-    '#{?#{&&:#{==:#{@taw_agent},codex},#{==:#{pane_pid},#{@taw_agent_pane_pid}}},#{@taw_codex_transcript},}')" || return 0
-  snapshot="$(codex_snapshot "$pane" "$transcript" refresh)" || return 0
-  pending="$(jq -r 'if (.pending | length) > 0 then 1 else 0 end' <<<"$snapshot")" || return 0
-  tmux set-option -p -t "$pane" @taw_codex_snapshot "$snapshot" \; \
-    set-option -p -t "$pane" @taw_question "$pending"
-}
-
-refresh_agent_status() {
-  local now last panes pane handler seen=$'\n'
+refresh_claude_status() {
+  local now last panes pane seen=$'\n'
 
   command -v jq >/dev/null 2>&1 || return 0
   now="$(date +%s)" || return 0
@@ -386,17 +361,12 @@ refresh_agent_status() {
     return 0
   fi
   tmux set-option -g @taw_agent_refresh_at "$now" >/dev/null 2>&1 || return 0
-  panes="$(tmux list-panes -a -F '#{?#{==:#{@taw_agent},claude},#{pane_id},#{?#{@taw_codex_transcript},codex#{pane_id},}}' \
+  panes="$(tmux list-panes -a -F '#{?#{==:#{@taw_agent},claude},#{pane_id},}' \
     2>/dev/null)" || return 0
   while IFS= read -r pane; do
-    handler=refresh_claude_pane
-    if [[ "$pane" == codex%* ]]; then
-      handler=refresh_codex_pane
-      pane="${pane#codex}"
-    fi
     [[ "$pane" =~ ^%[0-9]+$ && "$seen" != *$'\n'"$pane"$'\n'* ]] || continue
     seen+="$pane"$'\n'
-    with_tmux_lock "$STATUS_LOCK" 0 "$handler" "$pane" || {
+    with_tmux_lock "$STATUS_LOCK" 0 refresh_claude_pane "$pane" || {
       (( $? != 10 )) || REFRESH_CLEARED=true
     }
   done <<<"$panes"
@@ -803,9 +773,26 @@ unlink_agent_window() {
 
 read_codex_hook() {
   [[ ! -t 0 ]] || return 0
-  IFS=$'\t' read -r CODEX_EVENT CODEX_TRANSCRIPT < <(
-    jq -r '[.hook_event_name // "unknown", .transcript_path // ""] | join("\t")' 2>/dev/null
+  IFS=$'\t' read -r CODEX_EVENT CODEX_TOOL CODEX_REVIEWER < <(
+    jq -r '[.hook_event_name // "-", .tool_name // "-", .approvals_reviewer // "-"] | @tsv' 2>/dev/null
   ) || true
+}
+
+codex_auto_review() {
+  if [[ -n "$CODEX_REVIEWER" && "$CODEX_REVIEWER" != - ]]; then
+    [[ "$CODEX_REVIEWER" == auto_review ]]
+    return
+  fi
+  # Unknown settings must leave manual approval requests visible.
+  python3 -I -c '
+import sys, tomllib
+with open(sys.argv[1], "rb") as config:
+    sys.exit(tomllib.load(config).get("approvals_reviewer") != "auto_review")
+' "${CODEX_HOME:-$HOME/.codex}/config.toml" 2>/dev/null
+}
+
+dismiss_question() {
+  tmux set-option -pu -t "$1" @taw_question
 }
 
 reset_codex_status() {
@@ -825,18 +812,13 @@ set_status() {
   [[ -n "$pane_pid" ]] || return 0
   [[ -z "${4:-}" || "$pane_pid" == "$4" ]] || return 0
   if [[ "$agent" == codex ]]; then
-    local transcript="${CODEX_TRANSCRIPT:-}" snapshot
     if [[ "$CODEX_START" == true ]]; then
       reset_codex_status "$pane" || return 1
-    fi
-    if [[ -n "$transcript" ]]; then
-      tmux set-option -p -t "$pane" @taw_codex_transcript "$transcript" || return 1
-    fi
-    if [[ "$CODEX_EVENT" == PermissionRequest ]]; then
-      snapshot="$(codex_snapshot "$pane" "$transcript")" || snapshot='{}'
-      if jq -e '.reviewer == "auto_review"' <<<"$snapshot" >/dev/null; then
-        return 0
-      fi
+    elif [[ "$CODEX_EVENT" == UserPromptSubmit || "$CODEX_EVENT" == Interrupt ]]; then
+      dismiss_question "$pane" || return 1
+    elif [[ "$CODEX_EVENT" == PreToolUse && "$CODEX_TOOL" == request_user_input_async ]]; then
+      tmux set-option -p -t "$pane" @taw_question waiting
+      return
     fi
   else
     reset_codex_status "$pane" || return 1
@@ -861,6 +843,8 @@ acknowledge_status() {
 
   pane="$(tmux display-message -p -t "$pane" '#{pane_id}' 2>/dev/null)" || return 0
   [[ "$pane" =~ ^%[0-9]+$ ]] || return 0
+  tmux if-shell -F -t "$pane" '#{==:#{@taw_question},waiting}' \
+    "set-option -p -t $pane @taw_question acknowledged" >/dev/null 2>&1 || true
   state="$(tmux show-option -pqv -t "$pane" @taw_agent_state 2>/dev/null)" || return 0
   [[ "$state" = waiting ]] || return 0
   tmux if-shell -F -t "$pane" '#{&&:#{!:#{pane_dead}},#{==:#{@taw_agent_state},waiting}}' \
@@ -886,7 +870,8 @@ agent_counts() {
     awk '
       $2 ~ /^(codex|claude)$/ && !seen[$1]++ {
         count[$3]++
-        if ($4 == 1 && $3 != "waiting") count["waiting"]++
+        if ($4 == "waiting" && $3 != "waiting") count["waiting"]++
+        if ($4 == "acknowledged" && $3 != "acknowledged") count["acknowledged"]++
       }
       function badge(state, color, icon) {
         if (count[state]) printf "#[fg=%s]%s %d #[default]", color, icon, count[state]
@@ -926,7 +911,6 @@ case "${1:-}" in
       CLAUDE_START=true
     else
       CODEX_START=true
-      [[ $# == 3 ]] || read_codex_hook
     fi
     lifecycle_update set_status "$2" idle "$pane" || exit 1
     sync_agent_session 0 || true
@@ -941,8 +925,15 @@ case "${1:-}" in
       capture_claude_event_time || exit 0
     elif [[ $# == 3 ]]; then
       read_codex_hook
+      if [[ "$CODEX_EVENT" == PermissionRequest ]] && codex_auto_review; then exit 0; fi
     fi
     lifecycle_update set_status "$2" "$3" "$pane"
+    ;;
+  dismiss)
+    [[ $# -le 2 ]] || { usage; exit 2; }
+    pane="$(pane_target "${2:-}")" || exit 0
+    tmux_available || exit 0
+    lifecycle_update dismiss_question "$pane"
     ;;
   acknowledge)
     [[ $# -le 2 ]] || { usage; exit 2; }
@@ -967,7 +958,7 @@ case "${1:-}" in
     [[ $# -eq 1 ]] || { usage; exit 2; }
     [[ -n "${TMUX:-}" ]] || exit 0
     tmux_available || exit 0
-    with_tmux_lock taw-agent-refresh 0 refresh_agent_status </dev/null || true
+    with_tmux_lock taw-agent-refresh 0 refresh_claude_status </dev/null || true
     [[ "$REFRESH_CLEARED" != true ]] || sync_agent_session 0 || true
     ;;
   unlink)

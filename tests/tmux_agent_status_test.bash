@@ -96,9 +96,12 @@ test_tmux_status_formats_show_agent_state_and_priority() {
   done
 
   set_tmux_agent_status "$first" codex thinking
-  "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" set-option -p -t "$first" @taw_question 1
+  "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" set-option -p -t "$first" @taw_question waiting
   assert_eq '󰹇' "$(render_tmux_agent_icon "$first" @taw_pane_agent_icon)"
   assert_eq '󰹇' "$(render_tmux_agent_icon agent-status:agents @taw_window_agent_icon)"
+  "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" set-option -p -t "$first" @taw_question acknowledged
+  assert_eq '…' "$(render_tmux_agent_icon "$first" @taw_pane_agent_icon)"
+  assert_eq '…' "$(render_tmux_agent_icon agent-status:agents @taw_window_agent_icon)"
   "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" set-option -pu -t "$first" @taw_question
 
   set_tmux_agent_status "$first" gemini waiting

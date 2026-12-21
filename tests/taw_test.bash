@@ -2938,7 +2938,7 @@ test_project_picker_batches_tmux_session_metadata() {
 
   assert_file_contains "$fzf_log" '* first'
   assert_file_contains "$fzf_log" '* second'
-  metadata_call=$'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};}}__taw_picker_end__'
+  metadata_call=$'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__'
   metadata_call_count="$(grep -Fxc -- "$metadata_call" "$log" || true)"
   assert_eq "1" "$metadata_call_count" "expected one batched tmux metadata query"
   assert_file_not_contains "$log" $'display-message\t-p\t-t\t'
@@ -2981,7 +2981,7 @@ test_project_picker_shows_unicode_agent_states_and_priority() {
   sessions+=$'$2\tidle\t/tmp/idle\tcodex=idle;\n'
   sessions+=$'$3\tthinking\t/tmp/thinking\tcodex=idle;,claude=thinking;\n'
   sessions+=$'$4\tacknowledged\t/tmp/ack\tcodex=idle;,claude=acknowledged;\n'
-  sessions+=$'$5\twaiting\t/tmp/waiting\tcodex=thinking;,claude=waiting;'
+  sessions+=$'$5\twaiting\t/tmp/waiting\tcodex=thinking;codex=waiting;'
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   log="$TEST_TMPDIR/tmux.log"
@@ -3118,7 +3118,7 @@ test_explicit_picker_prefetches_mode_snapshots() {
   assert_eq "1" "$(grep -Fxc -- "$branch_call" "$git_log")" \
     "expected one branch snapshot"
   assert_file_not_contains "$git_log" $'worktree\tlist\t--porcelain\t-z'
-  metadata_call=$'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};}}__taw_picker_end__'
+  metadata_call=$'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__'
   assert_eq "1" "$(grep -Fxc -- "$metadata_call" "$log")" \
     "expected one session snapshot"
   assert_eq "1" "$(wc -l <"$version_log" | tr -d ' ')" \
@@ -3290,7 +3290,7 @@ test_project_picker_skips_unsafe_current_tmux_session() {
   assert_file_contains "$fzf_log" "$repo"
   assert_file_not_contains "$fzf_log" '* current'
   assert_file_contains "$log" \
-    $'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};}}__taw_picker_end__\t-f\t#{!=:#{session_id},$1}'
+    $'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__\t-f\t#{!=:#{session_id},$1}'
   assert_file_not_contains "$log" $'display-message\t-p\t-t\t$1\t#{session_path}'
 }
 
