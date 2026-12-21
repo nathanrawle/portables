@@ -34,6 +34,8 @@ test_claude_reviews() {
   attention_hook "$failure" claude "$second" PostToolUseFailure '{"is_interrupt":false}'
   attention_hook "$question" claude "$first" PostToolUseFailure '{"is_interrupt":true}'
   assert_eq '' "$(attention_counts)" 'interruptions and tool failures do not finish turns'
+  attention_hook "$question" claude "$first" Stop
+  assert_eq '' "$(attention_counts)" 'a delayed stop without a turn ID cannot revive an interruption'
 
   attention_hook "$question" claude "$first" UserPromptSubmit
   attention_hook "$question" claude "$first" Stop '{"last_assistant_message":"Shall I continue?"}'

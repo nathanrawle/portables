@@ -82,6 +82,9 @@ test_late_agent_events() {
   attention_hook "$pane" codex new UserPromptSubmit '{"turn_id":"a"}'
   attention_hook "$pane" codex new UserPromptSubmit '{"turn_id":"b"}'
   attention_hook "$pane" codex new PermissionRequest '{"turn_id":"b"}'
+  attention_hook "$pane" codex new UserPromptSubmit '{"turn_id":"a"}'
+  attention_hook "$pane" codex new Stop '{"turn_id":"a"}'
+  attention_hook "$pane" codex old SessionStart
   attention_hook "$pane" codex old SessionEnd
   attention_hook "$pane" codex new Interrupt '{"turn_id":"a"}'
   [[ "$(attention_counts)" == *'󰹇 1'* ]] || fail 'late events must preserve the current request'
