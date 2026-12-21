@@ -834,7 +834,7 @@ attention_origin() {
   local client="$1" owner="$2" saved
   saved="$(tmux show-option -gqv "@taw_return_$client")" || return 1
   [[ "$saved" == "$owner/"* ]] || return 1
-  printf '%s\n' "${saved#"$owner/"}"
+  printf '%s\n' "${saved##*/}"
 }
 
 return_attention() {
@@ -871,7 +871,7 @@ jump_attention() {
       continue
     fi
     [[ "$ATTENTION_LOCATION" == "$target" && "$ATTENTION_ITEM" == "$item" ]] || return 0
-    tmux set-option -g "@taw_return_$client" "$pid/$created/$origin" \; \
+    tmux set-option -g "@taw_return_$client" "$pid/$created/$target/$origin" \; \
       set-option -g "@taw_watching_$client" "$ATTENTION_VIEW"
     visit_attention "${target##*.}" "$item" "$client" "$pid/$created" "$cycle"
     return

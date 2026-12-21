@@ -236,7 +236,9 @@ test_return_after_session_closes() {
   attention_tmux new-session -d -s dashboard 'sleep 120'
   attention_tmux set-option -t dashboard @taw_agent_dashboard_session 1
   attention_tmux link-window -s project:1 -t dashboard:
-  tmux_screen send-keys -l $'\033[O\033[I\033[<35;80;8M'
+  tmux_screen send-keys -l $'\033[O\033[I'
+  tmux_screen send-keys -l $'\033[<0;18;8M\033[<0;18;8m'
+  tmux_screen send-keys -l $'\033[<35;80;8M'
   expect_client_pane "$client" project "$other"
 
   attention_tmux link-window -d -s desk:1 -t project:
