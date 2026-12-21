@@ -268,10 +268,14 @@ test_return_after_taw_selection() {
   tmux_screen send-keys C-f
   expect_navigation_message 'manual'
   jump_to_agent "$peer" project "$agent"
+  attention_hook "$manual" codex manual Stop
   tmux_screen send-keys manual
   expect_navigation_message 'session> manual'
   tmux_screen send-keys Enter
   expect_client_pane "$client" manual "$manual"
+  expect_attention_counts '#[fg=yellow]… 1 #[default]'
+  attention_hook "$manual" codex manual PermissionRequest
+  expect_attention_counts '#[fg=yellow]… 2 #[default]'
   return_to_origin "$peer" desk "$desk"
   jump_to_agent "$client" project "$agent"
   return_to_origin "$client" manual "$manual"
