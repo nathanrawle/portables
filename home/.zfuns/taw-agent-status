@@ -768,8 +768,12 @@ visit_attention() {
     2>/dev/null)" || return 0
   # A delayed selection must never acknowledge a replacement in the same pane.
   [[ "$current" == "$expected" ]] || return 0
-  updated="$(jq -ce 'select(.acknowledged != true) | .acknowledged = true' <<<"$current")" || return 0
-  tmux set-option -p -t "$pane" @taw_attention "$updated" >/dev/null 2>&1 || return 0
+  if jq -e '.kind == "review"' <<<"$current" >/dev/null; then
+    tmux set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || return 0
+  else
+    updated="$(jq -ce 'select(.acknowledged != true) | .acknowledged = true' <<<"$current")" || return 0
+    tmux set-option -p -t "$pane" @taw_attention "$updated" >/dev/null 2>&1 || return 0
+  fi
   refresh_attention_counts
 }
 
@@ -823,6 +827,13 @@ publish_attention() {
   [[ -n "$source" ]] || return 1
   "${STATUS_TMUX[@]}" set-option -p -t "$pane" @taw_attention_source "$source" >/dev/null 2>&1 || return 1
   kind="$(jq -r '.kind // empty' <<<"$source")"
+  if [[ -n "$kind" ]] && watching_agent "$pane"; then
+    if [[ "$kind" == review ]]; then
+      kind=
+    else
+      acknowledged=true
+    fi
+  fi
   if [[ -z "$kind" ]]; then
     "${STATUS_TMUX[@]}" set-option -pu -t "$pane" @taw_attention >/dev/null 2>&1 || true
     return 0
@@ -830,7 +841,6 @@ publish_attention() {
   id="$("${STATUS_TMUX[@]}" show-option -gqv @taw_attention_serial 2>/dev/null)"
   [[ "$id" =~ ^[0-9]+$ ]] || id=0
   ((id += 1))
-  watching_agent "$pane" && acknowledged=true
   item="$(jq -cn --argjson id "$id" --arg kind "$kind" --argjson acknowledged "$acknowledged" \
     --argjson source "$source" '
     {id: $id, kind: $kind, at: (now | floor), acknowledged: $acknowledged}

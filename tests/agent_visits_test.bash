@@ -139,6 +139,42 @@ test_linked_viewing() {
 
 test_case 'agent visits: linked clients share requests and focus loss ends watching' test_linked_viewing
 
+test_review_visits() {
+  local pane i
+  command -v tmux >/dev/null || return 0
+  prepare_attention
+  pane="$(attention_tmux split-window -dhP -t desk -F '#{pane_id}' 'sleep 120')"
+  attention_hook "$pane" codex first SessionStart
+  attention_hook "$pane" codex first Stop '{"turn_id":"a"}'
+  start_tmux_test_client "$ATTENTION_SOCKET" desk
+  start_tmux_screen "$ATTENTION_SOCKET" agents 100 32
+  trap 'stop_tmux_screen; cleanup_attention' EXIT
+  tmux_screen send-keys -l $'\033[<35;80;8M'
+  assert_client_view agents "$pane" '#{pane_id}'
+  assert_client_view desk "$pane" '#{pane_id}'
+  [[ "$(attention_counts)" == *'󰚩 1 '* ]] || fail 'hover and attachment must preserve a review'
+
+  tmux_screen send-keys C-k
+  for ((i = 0; i < 100; i++)); do
+    [[ -n "$(attention_counts)" ]] || break
+    sleep 0.02
+  done
+  assert_eq '' "$(attention_counts)" 'an explicit visit in a linked client clears the review for both'
+
+  attention_hook "$pane" codex first UserPromptSubmit '{"turn_id":"b"}'
+  attention_hook "$pane" codex first Stop '{"turn_id":"b"}'
+  assert_eq '' "$(attention_counts)" 'a watched turn needs no review'
+  tmux_screen send-keys -l $'\033[O'
+  assert_client_view agents 0 '#{m:*focused*,#{client_flags}}'
+  attention_hook "$pane" codex first Stop '{"turn_id":"b"}'
+  assert_eq '' "$(attention_counts)" 'redelivering a watched turn cannot revive it'
+  attention_hook "$pane" codex first UserPromptSubmit '{"turn_id":"c"}'
+  attention_hook "$pane" codex first Stop '{"turn_id":"c"}'
+  [[ "$(attention_counts)" == *'󰚩 1 '* ]] || fail 'a background turn must still create a review'
+}
+
+test_case 'agent visits: linked clients clear reviews only on deliberate visits' test_review_visits
+
 test_window_session_selection() {
   local pane window project client
   command -v tmux >/dev/null || return 0
