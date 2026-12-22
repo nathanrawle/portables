@@ -22,7 +22,7 @@ alias reshell='exec $SHELL'
 alias :q=exit
 
 # Shared daemon hooks inherit another terminal's environment.
-alias codex='codex --no-daemon'
+alias codex='~/.local/bin/codex-tmux'
 
 # utilities: python
 alias wp='which python'

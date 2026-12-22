@@ -147,7 +147,7 @@ Acceptance keys choose the layout for a newly created target:
 | Opt-Enter | editor, agent, and shell |
 
 An explicit `-agent` supplies the agent command. Otherwise, an agent-containing
-acceptance layout uses trimmed `TAW_AGENT` when set and falls back to `codex --no-daemon`.
+acceptance layout uses trimmed `TAW_AGENT` when set and falls back to `~/.local/bin/codex-tmux`.
 Plain Enter does not enable an agent from `TAW_AGENT`. Acceptance modifiers are
 ignored for a selected tmux session or an exact matching worktree window.
 
@@ -350,14 +350,18 @@ Codex's shared daemon inherits the environment of the terminal that started it,
 so hooks from other terminals can receive the wrong `TMUX_PANE`. Until Codex
 provides client-specific terminal routing ([upstream issue #48500](https://github.com/openai/codex/issues/48500)),
 the shell alias, taw's default agent command, and tmux's `C-x` binding use
-`codex --no-daemon`. Explicit `-agent` and non-empty `TAW_AGENT` commands are
+`~/.local/bin/codex-tmux`. The launcher passes `--no-daemon` and temporarily sets
+`allow-passthrough all` on the interactive Codex pane for image previews. It restores
+the prior pane setting on exit. Workmux and Herdr use the same launcher.
+Explicit `-agent` and non-empty `TAW_AGENT` commands are
 preserved; include `--no-daemon` in those commands when using Codex status hooks.
 Use `command codex` to bypass the shell alias intentionally.
 
 Existing daemon-backed terminals must exit and resume their conversations with
-`command codex --no-daemon resume <session-id>`. Record each conversation's ID from
+`codex resume <session-id>`. Record each conversation's ID from
 `/status` before exiting. The shared daemon can stay running for other clients.
-After updating Portables, reload the shell aliases and tmux configuration;
+Link the launcher first with `./symlinks --no-clobber .local/bin/codex-tmux`.
+Then reload the shell aliases and tmux configuration;
 start a new shell to reload taw as well.
 
 The status publisher is a no-op outside tmux. For an existing tmux server,

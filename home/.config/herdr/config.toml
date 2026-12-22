@@ -104,7 +104,7 @@ description = "open scratch terminal"
 [[keys.command]]
 key = "prefix+ctrl+x"
 type = "pane"
-command = "codex --no-daemon"
+command = "~/.local/bin/codex-tmux"
 description = "launch Codex"
 
 [[keys.command]]

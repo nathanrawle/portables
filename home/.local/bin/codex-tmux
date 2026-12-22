@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+
+interactive_launch() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in -h|--help|-V|--version|--no-alt-screen) return 1 ;; esac
+  done
+  while (( $# )); do
+    case "$1" in
+      -c|--config|--enable|--disable|--remote|--remote-auth-token-env|--env|-i|--image|\
+      -m|--model|--local-provider|-p|--profile|-s|--sandbox|-C|--cd|--add-dir|-a|--ask-for-approval)
+        (( $# >= 2 )) || return 1
+        shift ;;
+      --strict-config|--cloud|--oss|--approve-for-me|--dangerously-bypass-approvals-and-sandbox|\
+      --dangerously-bypass-hook-trust|--worktree|--search|--no-daemon|--*=*|-[cimpsCa]?*) ;;
+      --|resume|fork|agents) return 0 ;;
+      -*|exec|e|review|login|logout|mcp|plugin|app-server|remote-control|app|completion|update|\
+      doctor|sandbox|debug|queue|archive|delete|migrate-rollouts|migrate-nfs-db|unarchive|\
+      exec-server|features|help) return 1 ;;
+      *) return 0 ;;
+    esac
+    shift
+  done
+  return 0
+}
+
+if [[ -z ${TMUX:-} || -z ${TMUX_PANE:-} || ! -t 0 || ! -t 1 ]] || ! interactive_launch "$@"; then
+  exec codex --no-daemon "$@"
+fi
+
+pane=$TMUX_PANE
+restore_passthrough() {
+  # Unsetting an inherited value keeps future window changes effective.
+  if [[ -z $previous ]]; then
+    tmux set-option -pu -t "$pane" allow-passthrough
+  else
+    tmux set-option -p -t "$pane" allow-passthrough "$previous"
+  fi || echo 'codex-tmux: could not restore passthrough' >&2
+}
+
+if ! previous=$(tmux show-options -pqv -t "$pane" allow-passthrough); then
+  echo 'codex-tmux: could not inspect passthrough' >&2
+  exec codex --no-daemon "$@"
+fi
+if [[ $previous == all ]]; then
+  exec codex --no-daemon "$@"
+fi
+
+trap restore_passthrough EXIT
+if ! tmux set-option -p -t "$pane" allow-passthrough all; then
+  echo 'codex-tmux: could not enable passthrough' >&2
+  exec codex --no-daemon "$@"
+fi
+
+# A foreground wait would defer signal forwarding until Codex exits.
+forward_signal() {
+  trap '' HUP INT TERM
+  kill -s "$1" "$child" 2>/dev/null
+  wait "$child"
+  exit "$?"
+}
+trap 'forward_signal HUP' HUP
+trap 'forward_signal INT' INT
+trap 'forward_signal TERM' TERM
+codex --no-daemon "$@" <&0 &
+child=$!
+wait "$child"
+exit "$?"
