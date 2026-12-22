@@ -1,5 +1,5 @@
 nerdfont: true
-agent: codex --no-daemon
+agent: ~/.local/bin/codex-tmux
 base_branch: auto
 worktree_dir: .worktrees
 mode: window

@@ -70,8 +70,8 @@ test_tmux_status_formats_show_agent_state_and_priority() {
   )"
   codex_binding="$("$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
     list-keys -T prefix C-x)"
-  assert_tmux_status_contains "$codex_binding" '"codex --no-daemon"' \
-    "expected the Codex shortcut to bypass the shared daemon"
+  assert_tmux_status_contains "$codex_binding" '.local/bin/codex-tmux' \
+    "expected the Codex shortcut to use the launcher"
   second="$(
     "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" split-window \
       -d -P -F '#{pane_id}' -t agent-status:agents 'sleep 120'
