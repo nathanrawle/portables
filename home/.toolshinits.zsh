@@ -56,7 +56,6 @@ function nvm() {
 [[ -d "${GOPATH:=$HOME/go}/bin" ]] && path+=( "$GOPATH/bin" )
 
 # opencode
-export PATH=/Users/nathan/.opencode/bin:$PATH
 command -v opencode >/dev/null 2>&1 && . $HOME/.opencode-completions.zsh
 
 # ~/.local
