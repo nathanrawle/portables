@@ -100,4 +100,4 @@ alias ipy='~/monty/.venv/bin/ipython'
 alias lzg='lazygit'
 alias gPt='git push --tags'
 
-[[ -s ~/code/pportables/aliases.bash ]] && . ~/code/pportables/aliases.bash
+[[ -s ~/Code/pportables/aliases.bash ]] && . ~/Code/pportables/aliases.bash

@@ -2776,14 +2776,14 @@ test_session_picker_abbreviates_named_directory_paths() {
   homes="$TEST_TMPDIR/homes"
   test_home="$homes/nathan"
   external_root="$TEST_TMPDIR/external"
-  target="$test_home/code/portables"
+  target="$test_home/Code/portables"
   elsewhere="$TEST_TMPDIR/elsewhere"
   mkdir -p "$xdg/tmux-sessionizer" "$target/nested" \
     "$external_root/plain" "$elsewhere"
   mkdir -p "$test_home/.config/zsh"
   printf '%s\n' \
-    'hash -d code="$HOME/code"' \
-    'hash -d portables="$HOME/code/portables"' >"$test_home/.config/zsh/named-dirs.zsh"
+    'hash -d Code="$HOME/Code"' \
+    'hash -d portables="$HOME/Code/portables"' >"$test_home/.config/zsh/named-dirs.zsh"
   {
     printf 'TS_SEARCH_PATHS=("%s:4")\n' "$homes"
     printf 'TS_EXTRA_SEARCH_PATHS=("%s:1")\n' "$external_root"
@@ -2800,7 +2800,7 @@ test_session_picker_abbreviates_named_directory_paths() {
     TAW_TMUX_LOG="$log" run_taw "$elsewhere" --mode=session
 
   assert_file_contains "$fzf_log" $'~\tpath\t'"$test_home"
-  assert_file_contains "$fzf_log" $'~code\tpath\t'"$test_home/code"
+  assert_file_contains "$fzf_log" $'~Code\tpath\t'"$test_home/Code"
   assert_file_contains "$fzf_log" $'~portables\tpath\t'"$target"
   assert_file_contains "$fzf_log" $'~portables/nested\tpath\t'"$target/nested"
   assert_file_contains "$fzf_log" "$external_root/plain"$'\tpath\t'"$external_root/plain"
