@@ -1,7 +1,7 @@
 # Weekly Raycast backup
 
 Run `./install` on the Mac that owns the backup. This is opt-in. It needs
-Raycast with a saved export password, Swift, jq and GitHub CLI signed in to
+Raycast with a saved export password, Swift and GitHub CLI signed in to
 github.com with write access to the private nathanrawle/pportables repository.
 Keep the password separately for recovery.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 setup_raycast_backup() {
-  export HOME="$TEST_TMPDIR/home"
+  export HOME="$TEST_TMPDIR/home" REMOTE_SHA=abc
   local dir="$HOME/Library/Application Support/Portables/Raycast"
   mkdir -p "$dir"
   cd "$dir"
@@ -34,9 +34,15 @@ gh() {
   case "$*" in
     *'-X PUT repos/nathanrawle/pportables/contents/raycast.rayconfig'*)
       echo put >> calls
-      jq -e '.branch=="main" and .sha=="abc" and (.content|@base64d)=="example\n"' >/dev/null || return 1
+      [[ $* == *' -f branch=main '* && $* == *' -F content=@-'* ]] || return 1
+      [[ $(cat) == "$(printf 'example\n' | base64)" ]] || return 1
+      if [[ -z $REMOTE_SHA ]]; then
+        [[ $* != *'sha='* ]] || return 1
+      else
+        [[ $* == *" -f sha=$REMOTE_SHA "* ]] || return 1
+      fi
       git hash-object pending/*.rayconfig ;;
-    *'contents?ref=main'*) echo abc ;;
+    *'contents?ref=main'*) echo "$REMOTE_SHA" ;;
     *'.visibility'*) echo "${VISIBILITY:-private}" ;;
     *) return 1 ;;
   esac
@@ -54,6 +60,13 @@ test_raycast_idle_threshold() {
   IDLE=119999999999 run_raycast_backup
   assert_not_exists calls
   IDLE=120000000000 run_raycast_backup
+  assert_file_contents calls $'export\nput'
+  assert_exists last-success
+}
+
+test_raycast_first_upload() {
+  setup_raycast_backup
+  REMOTE_SHA='' run_raycast_backup
   assert_file_contents calls $'export\nput'
   assert_exists last-success
 }
@@ -83,5 +96,6 @@ test_raycast_weekly_schedule() {
 }
 
 test_case 'raycast backup: export after two idle minutes' test_raycast_idle_threshold
+test_case 'raycast backup: omit SHA on first upload' test_raycast_first_upload
 test_case 'raycast backup: refuse public uploads and retry the pending file' test_raycast_private_retry
 test_case 'raycast backup: wait a week after success' test_raycast_weekly_schedule

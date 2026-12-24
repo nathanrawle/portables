@@ -25,10 +25,12 @@ file=${files[0]}
 old=$(gh api "repos/$repo/contents?ref=main" --jq '.[] | select(.name=="raycast.rayconfig") | .sha')
 new=$(git hash-object --no-filters "$file")
 if [[ $new != "$old" ]]; then
-  result=$(base64 < "$file" | tr -d '\r\n' | jq -Rs --arg old "$old" \
-    '{message:"Update Raycast backup",branch:"main",content:.} +
-     (if $old=="" then {} else {sha:$old} end)' |
-    gh api -X PUT "$endpoint" --input - --jq '.content.sha')
+  fields=(-f 'message=Update Raycast backup' -f branch=main -F content=@-)
+  if [[ -n $old ]]; then
+    fields+=(-f "sha=$old")
+  fi
+  result=$(base64 < "$file" | tr -d '\r\n' |
+    gh api -X PUT "$endpoint" "${fields[@]}" --jq '.content.sha')
   [[ $result == "$new" ]] || exit 1
 fi
 touch last-success
