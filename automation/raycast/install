@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+dir="$HOME/Library/Application Support/Portables/Raycast"
+label=net.nathanrawle.raycast-backup
+plist="$HOME/Library/LaunchAgents/$label.plist"
+domain="gui/$(id -u)"
+mkdir -p "$dir/staging" "$HOME/Library/LaunchAgents"
+if ! cmp -s ExportRaycast.swift "$dir/ExportRaycast.swift" || [[ ! -x "$dir/ExportRaycast" ]]; then
+  swiftc ExportRaycast.swift -o "$dir/ExportRaycast.new"
+  mv "$dir/ExportRaycast.new" "$dir/ExportRaycast"
+  cp ExportRaycast.swift "$dir/"
+fi
+install -m 700 backup "$dir/backup"
+cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array><string>$dir/backup</string></array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardErrorPath</key><string>$dir/error.log</string>
+</dict></plist>
+PLIST
+plutil -lint "$plist"
+if launchctl print "$domain/$label" >/dev/null 2>&1; then
+  launchctl bootout "$domain/$label"
+fi
+launchctl bootstrap "$domain" "$plist"
+# The terminal and launchd can have different Accessibility permissions.
+check="$label.check.$$"
+launchctl submit -l "$check" -e "$dir/error.log" -- "$dir/ExportRaycast" --check
+trap 'launchctl remove "$check"' EXIT
+for attempt in {1..20}; do
+  sleep 0.25
+  status=$(launchctl list "$check")
+  [[ $status == *'"PID"'* ]] || break
+done
+if [[ $status == *'"PID"'* || $status != *'"LastExitStatus" = 0;'* ]]; then
+  echo "Check Device Control and Data Access for $dir/ExportRaycast" >&2
+  exit 1
+fi

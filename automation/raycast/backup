@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin GH_PROMPT_DISABLED=1
+cd "$HOME/Library/Application Support/Portables/Raycast"
+repo=nathanrawle/pportables
+endpoint="repos/$repo/contents/raycast.rayconfig"
+mkdir -p pending
+shopt -s nullglob
+files=(pending/Raycast*.rayconfig)
+if (( ! ${#files[@]} )); then
+  if [[ -f last-success ]] && (( $(date +%s) - $(stat -f %m last-success) < 604800 )); then exit 0; fi
+  idle_seconds=120
+  [[ $(ioreg -c IOHIDSystem | awk -v seconds="$idle_seconds" '/"HIDIdleTime" =/ {print ($NF >= seconds * 1e9); exit}') == 1 ]] || exit 0
+  ./ExportRaycast "$PWD/staging" "$idle_seconds"
+  files=(staging/Raycast*.rayconfig)
+  [[ ${#files[@]} == 1 && -s ${files[0]} ]] || exit 1
+  mv "${files[0]}" pending/
+  files=(pending/Raycast*.rayconfig)
+fi
+[[ ${#files[@]} == 1 && -s ${files[0]} && ! -L ${files[0]} ]] || exit 1
+file=${files[0]}
+[[ $(gh api "repos/$repo" --jq '.visibility') == private ]] || exit 1
+# Read the root so a failed request cannot be mistaken for a missing backup.
+old=$(gh api "repos/$repo/contents?ref=main" --jq '.[] | select(.name=="raycast.rayconfig") | .sha')
+new=$(git hash-object --no-filters "$file")
+if [[ $new != "$old" ]]; then
+  result=$(base64 < "$file" | tr -d '\r\n' | jq -Rs --arg old "$old" \
+    '{message:"Update Raycast backup",branch:"main",content:.} +
+     (if $old=="" then {} else {sha:$old} end)' |
+    gh api -X PUT "$endpoint" --input - --jq '.content.sha')
+  [[ $result == "$new" ]] || exit 1
+fi
+touch last-success
+rm -- "$file"
