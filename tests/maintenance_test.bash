@@ -1074,10 +1074,11 @@ test_maintenance_zsh_autocomplete_loads_xdg_source() {
   cat >"$XDG_DATA_HOME/zsh-autocomplete/zsh-autocomplete.plugin.zsh" <<'EOF'
 typeset -gi PORTABLES_AUTOCOMPLETE_LOADS=$(( ${PORTABLES_AUTOCOMPLETE_LOADS:-0} + 1 ))
 EOF
-  : >"$HOME/.opencode-completions.zsh"
+  mkdir -p "$HOME/.config/zsh"
+  : >"$HOME/.config/zsh/opencode-completions.zsh"
   local init="$TEST_TMPDIR/toolshinits.zsh" output
   awk '!/^[[:space:]]+\/(opt\/homebrew|usr\/local|usr\/share\/zsh\/plugins)\/.*zsh-autocomplete/' \
-    "$REPO_ROOT/home/.toolshinits.zsh" >"$init"
+    "$REPO_ROOT/home/.config/zsh/toolshinits.zsh" >"$init"
   output="$(HOME="$HOME" XDG_DATA_HOME="$XDG_DATA_HOME" PATH=/usr/bin:/bin zsh -dfc '
     source "$1"
     source "$2"
@@ -1136,9 +1137,9 @@ EOF
   local plugin_inits="$TEST_TMPDIR/zsh-plugin-inits.zsh"
   local syntax_highlighting="$TEST_TMPDIR/zsh-syntax-highlighting.zsh"
   awk '!/^[[:space:]]+\/(opt\/homebrew|usr\/local)\//' \
-    "$REPO_ROOT/home/.zsh-plugin-inits.zsh" >"$plugin_inits"
+    "$REPO_ROOT/home/.config/zsh/zsh-plugin-inits.zsh" >"$plugin_inits"
   awk '!/^[[:space:]]+\/(opt\/homebrew|usr\/local)\//' \
-    "$REPO_ROOT/home/.zsh-syntax-highlighting.zsh" >"$syntax_highlighting"
+    "$REPO_ROOT/home/.config/zsh/zsh-syntax-highlighting.zsh" >"$syntax_highlighting"
   assert_eq '1:1' "$(HOME="$HOME" XDG_DATA_HOME="$XDG_DATA_HOME" PROMPT_FW= zsh -dfc '
     source "$1"
     source "$2"
@@ -1159,7 +1160,7 @@ EOF
     compinit -D -i
     source "$1"
     print -r -- "${_comps[terraform]:-unset}"
-  ' _ "$REPO_ROOT/home/.fin.zsh")"
+  ' _ "$REPO_ROOT/home/.config/zsh/fin.zsh")"
   assert_eq _portables_terraform_complete "$output"
 
   output="$(PATH=/usr/bin:/bin zsh -dfc '
@@ -1167,7 +1168,7 @@ EOF
     compinit -D -i
     source "$1"
     print -r -- "${_comps[terraform]:-unset}"
-  ' _ "$REPO_ROOT/home/.fin.zsh")"
+  ' _ "$REPO_ROOT/home/.config/zsh/fin.zsh")"
   assert_eq unset "$output"
 }
 
@@ -1298,7 +1299,7 @@ test_shell_function_layout() {
     whence -w nvim-tmux
     pamreq --invalid 2>/dev/null
     print "survived $?"
-  ' _ "$REPO_ROOT/home/.toolshinits.zsh")"
+  ' _ "$REPO_ROOT/home/.config/zsh/toolshinits.zsh")"
   assert_eq $'custom\nyes\nnvim-tmux: command\nsurvived 1' "$output"
 }
 test_case 'maintenance: shell function layout separates executable commands' test_shell_function_layout

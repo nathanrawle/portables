@@ -8,6 +8,8 @@ repositories provide an older version; maintenance does not add third-party pack
 
 ## Shell layout
 
+The standard Zsh startup files load support files from `~/.config/zsh`.
+Link that directory together with the startup files when upgrading.
 Zsh searches `$XDG_DATA_HOME/zsh/functions` and the managed
 `~/.local/share/zsh/functions` directory. Standalone commands live in
 `~/.local/bin`. When upgrading, link both directories before refreshing

@@ -1,4 +1,4 @@
-TMUX_PANE_TITLES_FILE="$REPO_ROOT/home/.tmux-pane-titles.zsh"
+TMUX_PANE_TITLES_FILE="$REPO_ROOT/home/.config/zsh/tmux-pane-titles.zsh"
 
 run_title_hook() {
   local tmux_value="$1"

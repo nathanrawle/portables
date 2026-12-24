@@ -1,7 +1,7 @@
 #! /usr/bin/env zsh
 
 # load named directories into hash table
-[[ -e ~/.named-dirs.zsh ]] && . ~/.named-dirs.zsh
+[[ -e ~/.config/zsh/named-dirs.zsh ]] && . ~/.config/zsh/named-dirs.zsh
 
 # Quoting prevents contracted aliases from expanding back into absolute paths.
 abrvdir="${(D)${~1}}"

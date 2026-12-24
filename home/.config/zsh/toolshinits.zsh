@@ -55,7 +55,7 @@ function nvm() {
 [[ -d "${GOPATH:=$HOME/go}/bin" ]] && path+=( "$GOPATH/bin" )
 
 # opencode
-command -v opencode >/dev/null 2>&1 && . $HOME/.opencode-completions.zsh
+command -v opencode >/dev/null 2>&1 && . $HOME/.config/zsh/opencode-completions.zsh
 
 # ~/.local
 localbin=~/.local/bin

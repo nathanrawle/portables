@@ -2780,9 +2780,10 @@ test_session_picker_abbreviates_named_directory_paths() {
   elsewhere="$TEST_TMPDIR/elsewhere"
   mkdir -p "$xdg/tmux-sessionizer" "$target/nested" \
     "$external_root/plain" "$elsewhere"
+  mkdir -p "$test_home/.config/zsh"
   printf '%s\n' \
     'hash -d code="$HOME/code"' \
-    'hash -d portables="$HOME/code/portables"' >"$test_home/.named-dirs.zsh"
+    'hash -d portables="$HOME/code/portables"' >"$test_home/.config/zsh/named-dirs.zsh"
   {
     printf 'TS_SEARCH_PATHS=("%s:4")\n' "$homes"
     printf 'TS_EXTRA_SEARCH_PATHS=("%s:1")\n' "$external_root"
