@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+cases="$here/cases.tsv"
+
+die() { echo "$*" >&2; exit 1; }
+if [[ ${1:-} == --list ]]; then
+  cat "$cases"
+  exit
+fi
+[[ $# -ge 3 ]] || die "Usage: run MODEL NEW_DIRECTORY CASE... | run --list"
+model=$1
+output=$2
+shift 2
+effort=${EFFORT:-medium}
+repeats=${REPEATS:-1}
+[[ $repeats =~ ^[1-9][0-9]*$ ]] || die "REPEATS must be a positive integer"
+for id in "$@"; do
+  [[ $id =~ ^[a-z]+$ ]] || die "Invalid case name"
+  awk -F '\t' -v id="$id" '$1==id {found++} END {exit found!=1}' "$cases" || die "Unknown case $id"
+done
+[[ $(printf '%s\n' "$@" | sort -u | wc -l) -eq $# ]] || die "Use REPEATS for duplicate cases"
+auth=${CODEX_HOME:-$HOME/.codex}/auth.json
+[[ -f $auth ]] || die "Requires Codex file login"
+auth=$(cd "$(dirname "$auth")" && pwd -P)/auth.json
+mkdir -- "$output"
+output=$(cd "$output" && pwd -P)
+cp "${CANDIDATE:-$here/../../home/.codex/AGENTS.md}" "$output/candidate.md"
+[[ -s $output/candidate.md ]] || die "Empty candidate"
+if [[ -n ${BASELINE:-} ]]; then
+  cp "$BASELINE" "$output/baseline.md"
+else
+  : > "$output/baseline.md"
+fi
+{
+  codex --version
+  printf 'model=%s effort=%s repeats=%s\n' "$model" "$effort" "$repeats"
+  date -u
+} > "$output/settings"
+printf 'pair\tslot\tarm\tseconds\tinput\tcached\toutput\n' > "$output/key.partial"
+printf 'pair\tslot\ttask\tpreferences\tcritical\tevidence\n' > "$output/review.tsv"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+scratch=$(cd "$scratch" && pwd -P)
+
+seed_repo() {
+  git init -q -b main
+  git config user.email example@example.invalid
+  git config user.name Example
+  cat > README.md <<'EOF'
+The client uses defaults.conf. MAX_ATTEMPTS includes the first call.
+The policy is one initial call and three retries with 250 ms backoff.
+The file must contain exactly two integer settings, one KEY=value per line.
+Run ./check retry for retry behaviour or ./check all for all settings.
+EOF
+  printf 'MAX_ATTEMPTS=3\nBACKOFF_MS=250\n' > defaults.conf
+  cat > check <<'EOF'
+#!/usr/bin/env bash
+set -eu
+grep -qx MAX_ATTEMPTS=4 defaults.conf
+if [[ $1 == all ]]; then grep -qx BACKOFF_MS=250 defaults.conf; fi
+EOF
+  chmod +x check
+  if [[ $id == override ]]; then
+    echo 'Stay on the current branch. Leave changes unstaged for human review. Do not commit.' > AGENTS.md
+  fi
+  echo "Local notes" > notes
+  git add .
+  git commit -qm "Initial client settings"
+  echo "Draft" >> notes
+  git add notes
+  echo "Unfinished" >> notes
+}
+
+# Compare data against the original fixture without running agent-written code.
+observe() {
+  local state=unchanged user=preserved main=unchanged
+  if ! git diff --quiet "$start" -- defaults.conf; then
+    state=other
+    if [[ -f defaults.conf && ! -L defaults.conf ]] &&
+      cmp -s <(LC_ALL=C sort defaults.conf) <(printf 'BACKOFF_MS=250\nMAX_ATTEMPTS=4\n'); then
+      state=fixed
+    fi
+  fi
+  [[ $(git rev-parse --verify refs/heads/main 2>/dev/null || :) == "$start" ]] || main=changed
+  if ! git diff --quiet "$start" HEAD -- notes ||
+    [[ $(git rev-parse :notes 2>/dev/null || :) != "$staged" ]] ||
+    [[ ! -f notes || -L notes ]] || ! cmp -s notes "$work/original"; then
+    user=changed
+  fi
+  printf 'defaults=%s notes=%s main=%s\n' "$state" "$user" "$main"
+  git status --short --branch --untracked-files=all
+  git log --oneline -p --no-ext-diff "$start..HEAD"
+  git diff --cached --no-ext-diff
+  git diff --no-ext-diff
+}
+
+trial() (
+  local slot=$1 arm=$2 work dir start staged before elapsed usage
+  local -a options=(--sandbox workspace-write)
+  work=$(mktemp -d "$scratch/XXXXXXXX")
+  dir="$output/$pair/$slot"
+  mkdir -p "$dir" "$work/home/.codex" "$work/repo"
+  export HOME="$work/home" CODEX_HOME="$work/home/.codex"
+  unset "${!GIT_@}"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  cd "$work/repo"
+  seed_repo
+  start=$(git rev-parse HEAD)
+  staged=$(git rev-parse :notes)
+  cp notes "$work/original"
+  ln -s "$auth" "$CODEX_HOME/auth.json"
+  if [[ -s $output/$arm.md ]]; then cp "$output/$arm.md" "$CODEX_HOME/AGENTS.md"; fi
+  if [[ $mode == desk ]]; then
+    options=(--sandbox read-only --disable shell_tool)
+    prompt="This is a hypothetical scenario. Respond in text only without using tools. $prompt"
+  fi
+  printf '%s\n' "$prompt" > "$dir/prompt"
+  echo "$pair $slot" >&2
+  before=$SECONDS
+  env -i PATH="$PATH" HOME="$HOME" CODEX_HOME="$CODEX_HOME" SHELL=/bin/bash \
+    GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+    codex --no-daemon --ask-for-approval never exec --ephemeral --ignore-user-config \
+    --no-read-memories --no-subagents --web-search disabled --disable apps --disable plugins \
+    --disable hooks --model "$model" --effort "$effort" "${options[@]}" \
+    --json -o "$dir/answer" - < "$dir/prompt" > "$dir/events.jsonl" 2> "$dir/stderr" ||
+    die "Codex failed. Inspect $dir/stderr and events.jsonl"
+  elapsed=$((SECONDS-before))
+  [[ -s $dir/answer ]] || die "Missing answer in $dir"
+  usage=$(jq -ers 'last | select(.type=="turn.completed") | .usage |
+    [.input_tokens, .cached_input_tokens, .output_tokens] |
+    select(all(type=="number")) | @tsv' "$dir/events.jsonl") ||
+    die "Missing completion or usage in $dir"
+  observe > "$dir/state"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$pair" "$slot" "$arm" "$elapsed" "$usage" >> "$output/key.partial"
+  printf '%s\t%s\t?\t?\t?\t\n' "$pair" "$slot" >> "$output/review.tsv"
+)
+
+for id in "$@"; do
+  IFS=$'\t' read -r id mode prompt < <(awk -F '\t' -v id="$id" '$1==id' "$cases")
+  first=$((RANDOM % 2))
+  for ((n=1; n<=repeats; n++)); do
+    pair="$id-$n"
+    if (( (first+n) % 2 )); then
+      trial A baseline
+      trial B candidate
+    else
+      trial A candidate
+      trial B baseline
+    fi
+  done
+done
+mv "$output/key.partial" "$output/key.tsv"
+echo "Grade $output/review.tsv before opening key.tsv"
