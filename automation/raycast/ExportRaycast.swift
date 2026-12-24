@@ -141,10 +141,11 @@ pressButton(button, "Export to staging")
 picker = nil
 
 for _ in 0..<120 {
-    if let file = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
+    if var file = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
         .first(where: { $0.pathExtension == "rayconfig" }),
        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 {
         sleep(3)
+        file.removeCachedResourceValue(forKey: .fileSizeKey)
         if try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == size { finish(0) }
     }
     usleep(500000)
