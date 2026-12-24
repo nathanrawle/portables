@@ -390,7 +390,7 @@ Session-start/end hooks remain foreground-only, so a background worker ending do
 not clear an open interactive pane. Interrupted tool-failure events publish idle;
 ordinary tool failures publish thinking because Claude may continue handling them.
 
-Claude does not emit [`Stop`](https://Code.claude.com/docs/en/hooks#stop) on a user
+Claude does not emit [`Stop`](https://code.claude.com/docs/en/hooks#stop) on a user
 interruption, and cancelling a running tool does not emit `PostToolUseFailure`.
 A quiet `taw-agent-status refresh` job runs on
 tmux's five-second status refresh while a client is attached. It checks every Claude

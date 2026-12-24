@@ -25,11 +25,11 @@ unset zsh_completions
 export HOMEBREW_NO_ENV_HINTS=1
 [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
 
-[[ -f ~/google-cloud-sdk/path.zsh.inc ]] \
-&& . ~/google-cloud-sdk/path.zsh.inc
+[[ -f ~/.local/opt/google-cloud-sdk/path.zsh.inc ]] \
+&& . ~/.local/opt/google-cloud-sdk/path.zsh.inc
 
-[[ -f ~/google-cloud-sdk/completion.zsh.inc ]] \
-&& . ~/google-cloud-sdk/completion.zsh.inc
+[[ -f ~/.local/opt/google-cloud-sdk/completion.zsh.inc ]] \
+&& . ~/.local/opt/google-cloud-sdk/completion.zsh.inc
 
 command -v direnv >/dev/null 2>&1 && eval "$(direnv hook zsh)"
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh --no-cmd)"
@@ -52,7 +52,10 @@ function nvm() {
 
 # Go
 [[ -d "/usr/local/go/bin" ]] && path+=( "/usr/local/go/bin" )
-[[ -d "${GOPATH:=$HOME/go}/bin" ]] && path+=( "$GOPATH/bin" )
+export GOPATH="${GOPATH:-$HOME/.local/share/go}"
+export GOBIN="${GOBIN:-$HOME/.local/bin}"
+export GOMODCACHE="${GOMODCACHE:-$HOME/.cache/go/mod}"
+[[ "$GOBIN" != "$HOME/.local/bin" && -d "$GOBIN" ]] && path+=( "$GOBIN" )
 
 # opencode
 command -v opencode >/dev/null 2>&1 && . $HOME/.config/zsh/opencode-completions.zsh

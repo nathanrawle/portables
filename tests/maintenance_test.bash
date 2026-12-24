@@ -729,9 +729,9 @@ test_maintenance_hook_protocol() {
 test_maintenance_configs_do_not_upgrade_or_rewrite_payload() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/python.sh" "$REPO_ROOT/machine-tools/bash.sh" "$FIXTURE/machine-tools/"
-  mkdir -p "$HOME/monty/.venv/bin" "$HOME/.config/python" "$HOME/.oh-my-bash"
-  printf '#!/bin/sh\nexit 0\n' >"$HOME/monty/.venv/bin/python"
-  chmod +x "$HOME/monty/.venv/bin/python"
+  mkdir -p "$HOME/.local/share/venvs/monty/.venv/bin" "$HOME/.config/python" "$HOME/.oh-my-bash"
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/share/venvs/monty/.venv/bin/python"
+  chmod +x "$HOME/.local/share/venvs/monty/.venv/bin/python"
   printf '# framework\n' >"$HOME/.oh-my-bash/oh-my-bash.sh"
   printf example >"$HOME/.config/python/monty"
   cat >"$TEST_TMPDIR/bin/uv" <<'EOF'
@@ -1224,7 +1224,7 @@ fi
 EOF
   chmod +x "$TEST_TMPDIR/bin/uv"
   bash "$FIXTURE/configure" python
-  assert_exists "$HOME/monty/.venv/bin/python"
+  assert_exists "$HOME/.local/share/venvs/monty/.venv/bin/python"
 }
 
 test_maintenance_stale_metadata_allows_installed_requirements() {

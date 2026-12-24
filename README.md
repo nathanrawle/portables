@@ -16,6 +16,16 @@ Zsh searches `$XDG_DATA_HOME/zsh/functions` and the managed
 Zsh and agent hooks. Keep old paths available until running shells,
 tmux servers and other clients have picked up their new configuration.
 
+## Developer tools
+
+The Zsh defaults use `~/.local/share/go` for GOPATH, `~/.local/bin` for GOBIN
+and `~/.cache/go/mod` for GOMODCACHE. For tools outside Zsh, set the same
+defaults once with `go env -w GOPATH="$HOME/.local/share/go" GOBIN="$HOME/.local/bin" GOMODCACHE="$HOME/.cache/go/mod"`.
+
+The standalone Google Cloud CLI lives in `~/.local/opt/google-cloud-sdk`.
+The Python setup keeps Monty in `~/.local/share/venvs/monty` with its
+virtual environment in `.venv` and requirements in `~/.config/python/monty`.
+
 ## Maintenance commands
 
 | Script | Interactive Zsh function | Work performed |
