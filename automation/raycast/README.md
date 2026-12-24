@@ -33,7 +33,7 @@ Raycast’s Import Settings & Data command.
 The installation folder contains `error.log`, the `last-success` timestamp
 and any pending upload. Failed uploads retry without a fresh export. Inspect
 any incomplete files in staging and move them aside before retrying.
-Run `./test` for offline scheduling and upload tests.
+From the repository root, run `tests/run tests/raycast_backup_test.bash` for offline checks.
 
 To disable, run
 
