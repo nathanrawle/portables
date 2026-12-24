@@ -269,6 +269,14 @@ if.app-id = 'com.mitchellh.ghostty'
 run = ['move-node-to-workspace 2']
 
 [[on-window-detected]]
+if.app-id = 'com.t3tools.t3code'
+run = ['move-node-to-workspace 2']
+
+[[on-window-detected]]
+if.app-id = 'ai.opencode.desktop'
+run = ['move-node-to-workspace 2']
+
+[[on-window-detected]]
 if.app-id = 'com.apple.TV'
 run = ['move-node-to-workspace T']
 check-further-callbacks = true
