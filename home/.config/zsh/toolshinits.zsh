@@ -25,15 +25,14 @@ unset zsh_completions
 export HOMEBREW_NO_ENV_HINTS=1
 [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
 
-[[ -f ~/google-cloud-sdk/path.zsh.inc ]] \
-&& . ~/google-cloud-sdk/path.zsh.inc
+[[ -f ~/.local/opt/google-cloud-sdk/path.zsh.inc ]] \
+&& . ~/.local/opt/google-cloud-sdk/path.zsh.inc
 
-[[ -f ~/google-cloud-sdk/completion.zsh.inc ]] \
-&& . ~/google-cloud-sdk/completion.zsh.inc
+[[ -f ~/.local/opt/google-cloud-sdk/completion.zsh.inc ]] \
+&& . ~/.local/opt/google-cloud-sdk/completion.zsh.inc
 
 command -v direnv >/dev/null 2>&1 && eval "$(direnv hook zsh)"
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh --no-cmd)"
-command -v pyenv >/dev/null 2>&1 && eval "$(pyenv init -)"
 command -v codex >/dev/null 2>&1 && eval "$(codex completion zsh)"
 
 # NVM, npm, & node
@@ -53,10 +52,13 @@ function nvm() {
 
 # Go
 [[ -d "/usr/local/go/bin" ]] && path+=( "/usr/local/go/bin" )
-[[ -d "${GOPATH:=$HOME/go}/bin" ]] && path+=( "$GOPATH/bin" )
+export GOPATH="${GOPATH:-$HOME/.local/share/go}"
+export GOBIN="${GOBIN:-$HOME/.local/bin}"
+export GOMODCACHE="${GOMODCACHE:-$HOME/.cache/go/mod}"
+[[ "$GOBIN" != "$HOME/.local/bin" && -d "$GOBIN" ]] && path+=( "$GOBIN" )
 
 # opencode
-command -v opencode >/dev/null 2>&1 && . $HOME/.opencode-completions.zsh
+command -v opencode >/dev/null 2>&1 && . $HOME/.config/zsh/opencode-completions.zsh
 
 # ~/.local
 localbin=~/.local/bin
@@ -65,13 +67,16 @@ mkdir -p "$localbin"
 mkdir -p "$localscripts"
 path=( "$localbin" "$localscripts" $path )
 
-# Add my functions to fpath
-for fundir in zfuns bfuns pfuns; do
-  if [ -d "$HOME/.$fundir" ]; then
-    fpath+=( "$HOME/.$fundir" )
-    autoload -U $HOME/.$fundir/*(:t)
-  fi
+# Portables mirrors ~/.local/share even when a custom data home is set.
+for fundir in "${XDG_DATA_HOME:-$HOME/.local/share}/zsh/functions" \
+              "$HOME/.local/share/zsh/functions"; do
+  [[ -d "$fundir" && ${fpath[(Ie)$fundir]} == 0 ]] || continue
+  fpath+=( "$fundir" )
+  for fn in "$fundir"/*(N-.); do
+    autoload -Uz -- "${fn:t}"
+  done
 done
+unset fundir fn
 
 # handy zsh functions
 autoload -Uz zmv zcp zln

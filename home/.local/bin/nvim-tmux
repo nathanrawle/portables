@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-# Zsh autoloads this directory, so dispatch before Bash code changes the caller's shell.
+# Older Zsh sessions may still autoload this command.
 if [[ -n "${ZSH_VERSION:-}" ]]; then
-  command bash "$HOME/.zfuns/nvim-tmux" "$@"
+  command bash "$HOME/.local/bin/nvim-tmux" "$@"
   return $?
 fi
 
@@ -333,7 +333,7 @@ run_agent_context() {
   pane_key="${agent}_pane_id"
   # Agent command shells may omit the hook's PATH and tmux environment.
   printf -v prefix 'TMUX=%q TMUX_PANE=%q %q' \
-    "$TMUX" "$CALLER_PANE" "$HOME/.zfuns/nvim-tmux"
+    "$TMUX" "$CALLER_PANE" "$HOME/.local/bin/nvim-tmux"
 
   select_candidate
   selected_status=$?

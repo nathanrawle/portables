@@ -1,13 +1,13 @@
 def owned_handler:
   type == "object"
   and .type == "command"
-  and ((.command? // "") as $command
-    | ($command | startswith("$HOME/.zfuns/taw-agent-status "))
-      or ($command | startswith("\"$HOME/.zfuns/taw-agent-status\" "))
-      or ($command == "$HOME/.zfuns/nvim-tmux codex-context")
-      or ($command == "\"$HOME/.zfuns/nvim-tmux\" codex-context")
-      or ($command == "$HOME/.zfuns/nvim-tmux claude-context")
-      or ($command == "\"$HOME/.zfuns/nvim-tmux\" claude-context"));
+  and ((.command? // "" | sub("^(?<quote>\"?)\\$HOME/\\.zfuns/"; "\(.quote)$HOME/.local/bin/")) as $command
+    | ($command | startswith("$HOME/.local/bin/taw-agent-status "))
+      or ($command | startswith("\"$HOME/.local/bin/taw-agent-status\" "))
+      or ($command == "$HOME/.local/bin/nvim-tmux codex-context")
+      or ($command == "\"$HOME/.local/bin/nvim-tmux\" codex-context")
+      or ($command == "$HOME/.local/bin/nvim-tmux claude-context")
+      or ($command == "\"$HOME/.local/bin/nvim-tmux\" claude-context"));
 
 def without_owned_handlers:
   if ((.hooks? | type) != "array") then

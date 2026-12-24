@@ -8,9 +8,9 @@ feature_tmux() {
 setup_feature_server() {
   command -v tmux >/dev/null 2>&1 || return 1
   export HOME="$TEST_TMPDIR/home"
-  mkdir -p "$HOME/.zfuns"
-  printf '#!/bin/sh\nexit 0\n' >"$HOME/.zfuns/taw-agent-status"
-  chmod +x "$HOME/.zfuns/taw-agent-status"
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/taw-agent-status"
+  chmod +x "$HOME/.local/bin/taw-agent-status"
   FEATURE_SOCKET="portables-features-$$-$RANDOM"
   trap 'feature_tmux kill-server >/dev/null 2>&1 || true' EXIT
   feature_tmux -f "$REPO_ROOT/home/.config/tmux/tmux.conf" \
@@ -61,17 +61,17 @@ test_feature_failed_pane_lifecycle() {
   assert_eq '' "$(feature_tmux display-message -p -t "$live" '#{E:@taw_window_agent_icon}')"
   [[ "$(feature_tmux display-message -p -t "$failed" '#{E:@pane_status_agent}')" == *'[exit 7]'* ]] || fail 'failed pane should show its exit status'
   address="$(feature_tmux display-message -p '#{socket_path},#{pid},0')"
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" acknowledge "$failed"
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" acknowledge "$failed"
   assert_eq waiting "$(feature_tmux show-options -pqv -t "$failed" @taw_agent_state)" 'dead panes must not acknowledge prompts'
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" start codex "$failed"
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" clear "$failed"
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" start codex "$failed"
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" clear "$failed"
   feature_tmux has-session -t agents || fail 'retained failures should preserve their managed view'
   window="$(feature_tmux display-message -p -t "$failed" '#{window_id}')"
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" unlink "$window"
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" unlink "$window"
   if feature_tmux has-session -t agents 2>/dev/null; then fail 'explicit unlink should close the retained view'; fi
   assert_eq 1 "$(feature_tmux display-message -p -t "$failed" '#{pane_dead}')" 'unlink must preserve the source failure'
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" start codex "$failed"
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" clear "$failed"
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" start codex "$failed"
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" clear "$failed"
   feature_tmux select-pane -t "$failed"
   feature_tmux send-keys -K -c "$TEST_TMUX_CLIENT_NAME" Space
   for ((i = 0; i < 100; i++)); do
@@ -81,7 +81,7 @@ test_feature_failed_pane_lifecycle() {
   if feature_tmux list-panes -F '#{pane_id}' | rg -Fx "$failed" >/dev/null; then
     fail 'a key should dismiss the failed pane'
   fi
-  TMUX="$address" "$REPO_ROOT/home/.zfuns/taw-agent-status" sync
+  TMUX="$address" "$REPO_ROOT/home/.local/bin/taw-agent-status" sync
   if feature_tmux has-session -t agents 2>/dev/null; then fail 'dismissed failure should remove its managed view'; fi
   successful="$(feature_tmux split-window -d -P -F '#{pane_id}' -t "$live" 'sleep 0.1; exit 0')"
   for ((i = 0; i < 100; i++)); do

@@ -1,5 +1,5 @@
 ## named directories
-hash -d code=~/code
+hash -d Code=~/Code
 hash -d homebrew=$HOMEBREW_PREFIX
 hash -d portables=$PORTABLES
 hash -d omz=$ZSH

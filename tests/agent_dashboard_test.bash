@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-DASHBOARD_SCRIPT="$REPO_ROOT/home/.zfuns/taw-agent-dashboard"
-DASHBOARD_STATUS="$REPO_ROOT/home/.zfuns/taw-agent-status"
+DASHBOARD_SCRIPT="$REPO_ROOT/home/.local/bin/taw-agent-dashboard"
+DASHBOARD_STATUS="$REPO_ROOT/home/.local/bin/taw-agent-status"
 
 make_dashboard_tmux_wrapper() {
   local root="$1" bin="$1/bin"
@@ -137,7 +137,7 @@ case "$mode" in
       TMUX=/tmp HOME="${TAW_FAKE_GHOSTTY_UNLINK_HOME:?}" \
         TAW_AGENT_LINK_REAL_TMUX="$TAW_DASHBOARD_REAL_TMUX" \
         TAW_AGENT_LINK_SOCKET="$TAW_DASHBOARD_SOCKET" \
-        "$TAW_FAKE_GHOSTTY_UNLINK_HOME/.zfuns/taw-agent-status" unlink \
+        "$TAW_FAKE_GHOSTTY_UNLINK_HOME/.local/bin/taw-agent-status" unlink \
         "$TAW_FAKE_GHOSTTY_UNLINK_SOURCE"
     fi
     printf '%s' "${TAW_FAKE_GHOSTTY_BUILD:?}"
@@ -289,8 +289,8 @@ test_dashboard_namespaces_default_state_by_tmux_server() {
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
   runtime="$TEST_TMPDIR/runtime"
-  mkdir -p "$project" "$home/.zfuns" "$runtime"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin" "$runtime"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -366,8 +366,8 @@ test_dashboard_uses_private_views_and_does_not_reopen() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -445,8 +445,8 @@ test_dashboard_restores_active_private_window() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -489,8 +489,8 @@ test_dashboard_closes_private_views_but_keeps_source_alive() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -527,8 +527,8 @@ test_dashboard_unlink_resolves_session_id() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -574,8 +574,8 @@ test_dashboard_preserves_explicitly_closed_views() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -651,8 +651,8 @@ test_dashboard_cleans_failed_new_view_session() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -683,8 +683,8 @@ test_dashboard_preserves_link_cleanup_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -729,8 +729,8 @@ test_dashboard_cleans_state_persistence_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -763,8 +763,8 @@ test_dashboard_tracks_window_when_persistence_cleanup_fails() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -806,8 +806,8 @@ test_dashboard_build_errors_close_partial_window() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -838,8 +838,8 @@ test_dashboard_preserves_failed_initial_cleanup() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -888,8 +888,8 @@ test_dashboard_preserves_state_on_unlink_persistence_failure() {
   home="$TEST_TMPDIR/home"
   state_dir="$TEST_TMPDIR/state"
   state_file="$state_dir/dashboard.state"
-  mkdir -p "$project" "$home/.zfuns" "$state_dir"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin" "$state_dir"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -951,8 +951,8 @@ test_dashboard_preserves_state_when_clear_fails() {
   home="$TEST_TMPDIR/home"
   state_dir="$TEST_TMPDIR/state"
   state_file="$state_dir/dashboard.state"
-  mkdir -p "$project" "$home/.zfuns" "$state_dir"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin" "$state_dir"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1007,8 +1007,8 @@ test_dashboard_cleans_source_lookup_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1042,8 +1042,8 @@ test_dashboard_preserves_state_on_health_query_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1082,8 +1082,8 @@ test_dashboard_health_sync_does_not_launch_stopped_ghostty() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1120,8 +1120,8 @@ test_dashboard_preserves_state_on_session_query_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1160,8 +1160,8 @@ test_dashboard_preserves_state_on_close_health_query_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1200,8 +1200,8 @@ test_dashboard_preserves_state_on_tmux_membership_query_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1233,8 +1233,8 @@ test_dashboard_rebuilds_missing_saved_view() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1280,8 +1280,8 @@ test_dashboard_rebuilds_missing_terminal() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1325,8 +1325,8 @@ test_dashboard_preserves_state_on_terminal_health_query_failure() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1363,8 +1363,8 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1419,8 +1419,8 @@ test_dashboard_tracks_obsolete_session_teardown_failures() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1476,8 +1476,8 @@ test_dashboard_preserves_state_when_view_teardown_fails() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1516,9 +1516,9 @@ test_dashboard_rechecks_membership_after_initial_state_write() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
-  ln -s "$DASHBOARD_STATUS" "$home/.zfuns/taw-agent-status"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
+  ln -s "$DASHBOARD_STATUS" "$home/.local/bin/taw-agent-status"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1553,8 +1553,8 @@ test_dashboard_preserves_state_when_rebuild_fails() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1608,8 +1608,8 @@ test_dashboard_preserves_old_state_when_cleanup_is_deferred() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1689,8 +1689,8 @@ test_dashboard_tracks_replacement_when_rollback_close_fails() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1741,8 +1741,8 @@ test_dashboard_preserves_state_when_close_terminal_fails() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1806,8 +1806,8 @@ test_dashboard_tracks_unlinked_session_teardown_failures() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -1854,8 +1854,8 @@ test_agent_unlink_syncs_dashboard() {
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
   make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
   : >"$TEST_TMPDIR/tmux.log"
@@ -2077,7 +2077,7 @@ test_dashboard_toggle_reports_successful_result() {
 test_dashboard_workspace_routing_requires_successful_result() {
   local line capture=0 outcome
   local script="$TEST_TMPDIR/launch.bash" home="$TEST_TMPDIR/home"
-  mkdir -p "$home/.zfuns" "$TEST_TMPDIR/bin"
+  mkdir -p "$home/.local/bin" "$TEST_TMPDIR/bin"
   : >"$script"
   while IFS= read -r line; do
     if [[ "$line" = "cmd-alt-space = '''exec-and-forget" ]]; then
@@ -2090,7 +2090,7 @@ test_dashboard_workspace_routing_requires_successful_result() {
     fi
   done <"$REPO_ROOT/home/.config/aerospace/aerospace.toml"
   [[ -s "$script" ]] || fail "expected a direct AeroSpace launcher"
-  cat >"$home/.zfuns/taw-agent-dashboard" <<'EOF'
+  cat >"$home/.local/bin/taw-agent-dashboard" <<'EOF'
 #!/usr/bin/env bash
 [[ "$*" = 'toggle --print-result' ]] || exit 2
 [[ "$TEST_OUTCOME" != failure ]] || exit 1
@@ -2100,7 +2100,7 @@ EOF
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$TEST_ROUTING_LOG"
 EOF
-  chmod +x "$home/.zfuns/taw-agent-dashboard" "$TEST_TMPDIR/bin/aerospace"
+  chmod +x "$home/.local/bin/taw-agent-dashboard" "$TEST_TMPDIR/bin/aerospace"
   for outcome in opened focused closed failure; do
     : >"$TEST_TMPDIR/routing.log"
     HOME="$home" PATH="$TEST_TMPDIR/bin:$PATH" TEST_OUTCOME="$outcome" \
@@ -2238,18 +2238,17 @@ test_dashboard_discovers_agents_without_utf8_locale() {
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
 }
 
-test_dashboard_zsh_autoload_dispatches_to_bash() {
+test_dashboard_zsh_runs_bash_command() {
   local home="$TEST_TMPDIR/home" entry="$TEST_TMPDIR/zsh-entry"
   command -v zsh >/dev/null 2>&1 || return 0
   setup_dashboard_lock_test || return 0
-  mkdir -p "$home/.zfuns"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.zfuns/taw-agent-dashboard"
+  mkdir -p "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" new-session -d -s view 'sleep 300'
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" set-option -t view @taw_agent_dashboard_session 1
   cat >"$entry" <<'EOF'
 #!/usr/bin/env zsh
-fpath=( "$HOME/.zfuns" $fpath )
-autoload -U taw-agent-dashboard
+path=( "$HOME/.local/bin" $path )
 for attempt in 1 2; do
   taw-agent-dashboard "$@" || exit $?
   [[ ! -o nounset ]] || exit 70
@@ -2262,14 +2261,14 @@ EOF
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" close)"
   assert_not_exists "$TEST_TMPDIR/dashboard.state"
   if "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t view; then
-    fail "autoloaded close must remove the private view"
+    fail "dashboard close must remove the private view"
   fi
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
 }
 
 test_case "agent dashboard: toggle reconciles missing dashboard contents" test_dashboard_toggle_reconciles_missing_contents
 test_case "agent dashboard: default toggle preserves argument validation" test_dashboard_default_toggle_and_argument_validation
-test_case "agent dashboard: Zsh autoload dispatches to Bash" test_dashboard_zsh_autoload_dispatches_to_bash
+test_case "agent dashboard: Zsh runs Bash command" test_dashboard_zsh_runs_bash_command
 test_case "agent dashboard: discovers agents without UTF-8 locale" test_dashboard_discovers_agents_without_utf8_locale
 test_case "agent dashboard: repeated toggles retain window and sessions" test_dashboard_repeated_toggles_preserve_window_and_sessions
 test_case "agent dashboard: toggle preserves state on health or focus failure" test_dashboard_toggle_preserves_state_on_health_or_focus_failure

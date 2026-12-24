@@ -2,7 +2,7 @@
 
 . "$TESTS_DIR/lib/taw_test_helpers.bash"
 
-REFRESH_STATUS="$REPO_ROOT/home/.zfuns/taw-agent-status"
+REFRESH_STATUS="$REPO_ROOT/home/.local/bin/taw-agent-status"
 
 prepare_status_refresh() {
   REFRESH_BIN="$TEST_TMPDIR/bin"

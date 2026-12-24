@@ -26,10 +26,6 @@ alias codex='~/.local/bin/codex-tmux'
 
 # utilities: python
 alias wp='which python'
-alias pw='pyenv which'
-alias pwp='pw python'
-alias pylatest='pyenv install --list | grep -E "^\s*\d\.\d{1,2}\.\d+$" | sort -t "." -k 1bn -k 2n -k 3n | tail -1'
-alias pil='pyenv install $(pylatest)'
 
 # git overrides
 alias gP='git push'
@@ -97,11 +93,11 @@ alias pycal='python -m calendar'
 alias nvim-ks='NVIM_APPNAME="nvim-ks" nvim'
 alias lzvim='NVIM_APPNAME="nvim-lz" nvim'
 
-alias monty='source ~/monty/.venv/bin/activate'
-alias py=' ~/monty/.venv/bin/python'
-alias bpy='~/monty/.venv/bin/bpython'
-alias ipy='~/monty/.venv/bin/ipython'
+alias monty='source ~/.local/share/venvs/monty/.venv/bin/activate'
+alias py=' ~/.local/share/venvs/monty/.venv/bin/python'
+alias bpy='~/.local/share/venvs/monty/.venv/bin/bpython'
+alias ipy='~/.local/share/venvs/monty/.venv/bin/ipython'
 alias lzg='lazygit'
 alias gPt='git push --tags'
 
-[[ -s ~/code/pportables/aliases.bash ]] && . ~/code/pportables/aliases.bash
+[[ -s ~/Code/pportables/aliases.bash ]] && . ~/Code/pportables/aliases.bash

@@ -46,7 +46,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -*)
       echo "Unknown option: $1" >&2
-      exit 1
+      return 1
       ;;
     */*/locations/*/entitlements/*)
       entitlement_ids+=("$1")

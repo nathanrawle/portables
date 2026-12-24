@@ -10,7 +10,7 @@ run_taw_convert() {
 
   (
     cd "$cwd" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" \
       PATH="$taw_path" \
       zsh -fc 'fpath=("$TAW_FUNC_DIR" $fpath); autoload -U taw-convert; taw-convert "$@"' \
       taw-convert "$@"
@@ -706,7 +706,7 @@ test_convert_from_linked_worktree_remaps_cwd() {
 
   output="$(
     cd "$project/develop/nested" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" zsh -fc \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" zsh -fc \
       'fpath=("$TAW_FUNC_DIR" $fpath); autoload -U taw-convert; taw-convert "$1" || exit; pwd -P' \
       taw-convert "$project"
   )"
@@ -728,7 +728,7 @@ test_convert_from_nested_worktree_remaps_cwd() {
 
   output="$(
     cd "$child/nested" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" zsh -fc \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" zsh -fc \
       'fpath=("$TAW_FUNC_DIR" $fpath); autoload -U taw-convert; taw-convert "$1" || exit; pwd -P' \
       taw-convert "$project" 2>&1
   )"
@@ -754,7 +754,7 @@ test_convert_from_default_worktree_root_remaps_cwd() {
 
   output="$(
     cd "$project/main" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" zsh -fc \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" zsh -fc \
       'fpath=("$TAW_FUNC_DIR" $fpath); autoload -U taw-convert; taw-convert "$1" || exit; pwd -P' \
       taw-convert "$project" 2>&1
   )"
@@ -784,7 +784,7 @@ test_convert_failure_from_default_worktree_root_restores_cwd() {
 
   output="$(
     cd "$project/main" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" \
       TAW_CONVERT_FAIL_STAGE=nonbare PATH="$fake_bin:$PATH" zsh -fc \
       'fpath=("$TAW_FUNC_DIR" $fpath); autoload -U taw-convert;
        if taw-convert "$1"; then exit 1; fi; pwd -P' taw-convert "$project" 2>&1

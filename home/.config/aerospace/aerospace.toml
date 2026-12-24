@@ -51,7 +51,7 @@ cmd-shift-1 = 'mode kick'
 cmd-shift-2 = 'mode distribute'
 
 cmd-alt-space = '''exec-and-forget
-if result="$("$HOME/.zfuns/taw-agent-dashboard" toggle --print-result)" &&
+if result="$("$HOME/.local/bin/taw-agent-dashboard" toggle --print-result)" &&
     { [ "$result" = opened ] || [ "$result" = focused ]; }; then
     aerospace move-node-to-workspace A
     aerospace workspace A
@@ -266,6 +266,14 @@ run = ['layout floating']
 
 [[on-window-detected]]
 if.app-id = 'com.mitchellh.ghostty'
+run = ['move-node-to-workspace 2']
+
+[[on-window-detected]]
+if.app-id = 'com.t3tools.t3code'
+run = ['move-node-to-workspace 2']
+
+[[on-window-detected]]
+if.app-id = 'ai.opencode.desktop'
 run = ['move-node-to-workspace 2']
 
 [[on-window-detected]]

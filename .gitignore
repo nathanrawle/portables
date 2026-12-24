@@ -1,8 +1,8 @@
 *.swp
 *_PLAN.md
 /home/.codex/config.toml
-/home/.zfuns/zcp
-/home/.zfuns/zln
+/home/.local/share/zsh/functions/zcp
+/home/.local/share/zsh/functions/zln
 /nvim.log
 /.codex/hooks.json
 /.codex

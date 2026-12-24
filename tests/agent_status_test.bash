@@ -2,7 +2,7 @@
 
 . "$TESTS_DIR/lib/taw_test_helpers.bash"
 
-AGENT_STATUS="$REPO_ROOT/home/.zfuns/taw-agent-status"
+AGENT_STATUS="$REPO_ROOT/home/.local/bin/taw-agent-status"
 AGENT_STATUS_CONFIG="$REPO_ROOT/machine-tools/agent-status.sh"
 
 make_status_tmux() {
@@ -32,11 +32,11 @@ EOF
 }
 
 owned_hook_count() {
-  jq '[.hooks[][]?.hooks[]? | select((.command? // "") | startswith("\"$HOME/.zfuns/taw-agent-status\" "))] | length' "$1"
+  jq '[.hooks[][]?.hooks[]? | select((.command? // "") | startswith("\"$HOME/.local/bin/taw-agent-status\" "))] | length' "$1"
 }
 
 nvim_hook_count() {
-  jq '[.hooks[][]?.hooks[]? | select((.command? // "") | startswith("\"$HOME/.zfuns/nvim-tmux\" "))] | length' "$1"
+  jq '[.hooks[][]?.hooks[]? | select((.command? // "") | startswith("\"$HOME/.local/bin/nvim-tmux\" "))] | length' "$1"
 }
 
 test_agent_status_sets_pane_options() {
@@ -320,7 +320,7 @@ test_agent_status_config_creates_native_hooks() {
   assert_eq 1 "$(nvim_hook_count "$claude")" "expected Claude Neovim context handler"
   assert_eq 9 "$(jq '[.hooks[][]?.hooks[]? | select((.command // "") | contains("hook claude"))] | length' "$claude")" \
     "expected metadata-aware Claude state handlers"
-  assert_eq '"$HOME/.zfuns/taw-agent-status" clear' \
+  assert_eq '"$HOME/.local/bin/taw-agent-status" clear' \
     "$(jq -r '.hooks.SessionEnd[0].hooks[0].command' "$claude")" \
     "expected SessionEnd to retain foreground-only cleanup"
 }
@@ -339,7 +339,7 @@ test_agent_status_config_preserves_unrelated_settings() {
     "Stop": [{"hooks": [
       {"type": "command", "command": "keep-this"},
       {"type": "command", "command": "$HOME/.zfuns/taw-agent-status set codex stale"},
-      {"type": "command", "command": "$HOME/.zfuns/nvim-tmux clear-highlights"}
+      {"type": "command", "command": "$HOME/.local/bin/nvim-tmux clear-highlights"}
     ]}]
   }
 }
@@ -355,7 +355,7 @@ EOF
     "expected unrelated Codex hook preserved"
   assert_eq 0 "$(jq '[.hooks[][]?.hooks[]? | select(.command? == "$HOME/.zfuns/taw-agent-status set codex stale")] | length' "$codex")" \
     "expected stale owned hook replaced"
-  assert_eq 1 "$(jq '[.hooks[][]?.hooks[]? | select(.command? == "$HOME/.zfuns/nvim-tmux clear-highlights")] | length' "$codex")" \
+  assert_eq 1 "$(jq '[.hooks[][]?.hooks[]? | select(.command? == "$HOME/.local/bin/nvim-tmux clear-highlights")] | length' "$codex")" \
     "expected unrelated Neovim hook preserved"
   assert_eq dark "$(jq -r '.theme' "$claude")" "expected Claude theme preserved"
   assert_eq Read "$(jq -r '.permissions.allow[0]' "$claude")" \
@@ -391,9 +391,9 @@ test_agent_status_config_quotes_home_with_spaces() {
   claude="$home/.claude/settings.json"
   bin="$(make_status_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
-  mkdir -p "$home/.zfuns"
-  ln -s "$AGENT_STATUS" "$home/.zfuns/taw-agent-status"
-  ln -s "$REPO_ROOT/home/.zfuns/nvim-tmux" "$home/.zfuns/nvim-tmux"
+  mkdir -p "$home/.local/bin"
+  ln -s "$AGENT_STATUS" "$home/.local/bin/taw-agent-status"
+  ln -s "$REPO_ROOT/home/.local/bin/nvim-tmux" "$home/.local/bin/nvim-tmux"
 
   HOME="$home" bash "$AGENT_STATUS_CONFIG" config
   command="$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$codex")"

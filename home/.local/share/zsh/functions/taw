@@ -646,8 +646,8 @@ _taw_tmux_sessionizer_picker_rows() {
   local _taw_marker=__taw_picker_end__ _taw_session_format
   local _taw_tab=$'\t'
 
-  if [[ -r "$HOME/.named-dirs.zsh" ]]; then
-    source "$HOME/.named-dirs.zsh"
+  if [[ -r "$HOME/.config/zsh/named-dirs.zsh" ]]; then
+    source "$HOME/.config/zsh/named-dirs.zsh"
   fi
 
   if [[ -f "$CONFIG_FILE" ]]; then

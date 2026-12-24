@@ -10,8 +10,8 @@ prepare_status_tabs() {
   unset TMUX TMUX_PANE
   export HOME="$TEST_TMPDIR/home" XDG_CONFIG_HOME="$TEST_TMPDIR/home/.config"
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
-  mkdir -p "$XDG_CONFIG_HOME"
-  ln -s "$REPO_ROOT/home/.zfuns" "$HOME/.zfuns"
+  mkdir -p "$XDG_CONFIG_HOME" "$HOME/.local"
+  ln -s "$REPO_ROOT/home/.local/bin" "$HOME/.local/bin"
   ln -s "$REPO_ROOT/home/.config/tmux" "$XDG_CONFIG_HOME/tmux"
   TABS_SOCKET="portables-tabs-$$-$RANDOM"
   trap 'tabs_tmux kill-server >/dev/null 2>&1 || true' EXIT
@@ -29,7 +29,7 @@ prepare_status_tabs() {
 }
 
 tabs_status() {
-  TMUX="$(tabs_tmux display-message -p '#{socket_path},#{pid},0')" "$HOME/.zfuns/taw-agent-status" "$@"
+  TMUX="$(tabs_tmux display-message -p '#{socket_path},#{pid},0')" "$HOME/.local/bin/taw-agent-status" "$@"
 }
 
 wait_for_status_rows() {

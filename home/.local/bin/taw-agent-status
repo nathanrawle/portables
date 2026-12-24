@@ -392,7 +392,7 @@ dashboard_state_file() {
 }
 
 sync_dashboard() {
-  local dashboard="$HOME/.zfuns/taw-agent-dashboard"
+  local dashboard="$HOME/.local/bin/taw-agent-dashboard"
 
   [[ -x "$dashboard" && -f "$(dashboard_state_file)" ]] || return 0
   "$dashboard" sync >/dev/null 2>&1 &

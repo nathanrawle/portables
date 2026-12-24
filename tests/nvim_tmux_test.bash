@@ -2,7 +2,7 @@
 
 . "$TESTS_DIR/lib/taw_test_helpers.bash"
 
-NVIM_TMUX="$REPO_ROOT/home/.zfuns/nvim-tmux"
+NVIM_TMUX="$REPO_ROOT/home/.local/bin/nvim-tmux"
 NVIM_RUNTIME="$REPO_ROOT/home/.config/nvim"
 NVIM_TMUX_BIN=
 NVIM_TMUX_SOCKET=
@@ -190,15 +190,14 @@ test_nvim_tmux_hook_is_quiet_outside_tmux() {
   assert_eq "" "$output" "expected no startup context outside tmux"
 }
 
-test_nvim_tmux_zsh_autoload_preserves_shell() {
+test_nvim_tmux_zsh_command_preserves_shell() {
   local home="$TEST_TMPDIR/home with spaces" output
 
   command -v zsh >/dev/null 2>&1 || return 0
-  mkdir -p "$home/.zfuns"
-  ln -s "$NVIM_TMUX" "$home/.zfuns/nvim-tmux"
+  mkdir -p "$home/.local/bin"
+  ln -s "$NVIM_TMUX" "$home/.local/bin/nvim-tmux"
   output="$(HOME="$home" TMUX= TMUX_PANE= zsh -dfc '
-    fpath=( "$HOME/.zfuns" $fpath )
-    autoload -U nvim-tmux
+    path=( "$HOME/.local/bin" $path )
     for attempt in 1 2; do
       nvim-tmux codex-context || exit $?
       nvim-tmux --pid "invalid pid" context 2>"$HOME/error"
@@ -262,8 +261,8 @@ EOF
   registered_registrations="$("$NVIM_TMUX_BIN" -L "$NVIM_TMUX_SOCKET" \
     show-option -pqv -t "$editor" @taw_nvim_registrations)"
   home="$TEST_TMPDIR/home with spaces and 'quotes'"
-  mkdir -p "$home/.zfuns"
-  ln -s "$NVIM_TMUX" "$home/.zfuns/nvim-tmux"
+  mkdir -p "$home/.local/bin"
+  ln -s "$NVIM_TMUX" "$home/.local/bin/nvim-tmux"
   output="$(HOME="$home" run_bridge "$tmux_environment" "$agent" codex-context)"
   assert_string_contains "$output" \
     'A live Neovim is available in this exact tmux window. Connection context:'
@@ -296,12 +295,11 @@ EOF
   done
   if command -v zsh >/dev/null 2>&1; then
     output="$(HOME="$home" TMUX="$tmux_environment" TMUX_PANE="$agent" zsh -dfc '
-      fpath=( "$HOME/.zfuns" $fpath )
-      autoload -U nvim-tmux
+      path=( "$HOME/.local/bin" $path )
       nvim-tmux --pane "$1" --pid "$2" context
     ' _ "$editor" "$registered_pid")"
     assert_eq "$registered_pid" "$(jq -r '.connection.pid' <<<"$output")" \
-      "autoloaded context should use Bash array indexing"
+      "command context should use Bash array indexing"
   fi
 
   output="$(HOME="$home" run_bridge "$tmux_environment" "$agent" claude-context)"
@@ -508,7 +506,7 @@ test_case "agent Neovim: reports context, selection, and diagnostics" \
   test_agent_nvim_lua_context
 test_case "nvim-tmux: startup context is quiet outside tmux" \
   test_nvim_tmux_hook_is_quiet_outside_tmux
-test_case "nvim-tmux: Zsh autoload dispatches to Bash and preserves the caller" \
-  test_nvim_tmux_zsh_autoload_preserves_shell
+test_case "nvim-tmux: Zsh runs Bash command and preserves the caller" \
+  test_nvim_tmux_zsh_command_preserves_shell
 test_case "nvim-tmux: discovers and controls only the exact tmux window" \
   test_nvim_tmux_discovers_and_controls_exact_window

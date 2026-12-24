@@ -550,7 +550,7 @@ exit 7
 EOF
   chmod +x "$TEST_TMPDIR/bin/bash"
   PORTABLES="$FIXTURE" zsh -fc '
-    fpath=( "$1/home/.zfuns" $fpath )
+    fpath=( "$1/home/.local/share/zsh/functions" $fpath )
     autoload -Uz relink retune reinstantiate
     LOG_NAME=original
     for wrapper in relink retune reinstantiate; do
@@ -565,7 +565,7 @@ EOF
 test_maintenance_wrappers_help_has_no_followup() {
   maintenance_fixture
   PORTABLES="$FIXTURE" zsh -fc '
-    fpath=( "$1/home/.zfuns" $fpath )
+    fpath=( "$1/home/.local/share/zsh/functions" $fpath )
     autoload -Uz retune
     retune --help
   ' _ "$REPO_ROOT"
@@ -729,9 +729,9 @@ test_maintenance_hook_protocol() {
 test_maintenance_configs_do_not_upgrade_or_rewrite_payload() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/python.sh" "$REPO_ROOT/machine-tools/bash.sh" "$FIXTURE/machine-tools/"
-  mkdir -p "$HOME/monty/.venv/bin" "$HOME/.config/python" "$HOME/.oh-my-bash"
-  printf '#!/bin/sh\nexit 0\n' >"$HOME/monty/.venv/bin/python"
-  chmod +x "$HOME/monty/.venv/bin/python"
+  mkdir -p "$HOME/.local/share/venvs/monty/.venv/bin" "$HOME/.config/python" "$HOME/.oh-my-bash"
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/share/venvs/monty/.venv/bin/python"
+  chmod +x "$HOME/.local/share/venvs/monty/.venv/bin/python"
   printf '# framework\n' >"$HOME/.oh-my-bash/oh-my-bash.sh"
   printf example >"$HOME/.config/python/monty"
   cat >"$TEST_TMPDIR/bin/uv" <<'EOF'
@@ -877,7 +877,7 @@ test_maintenance_restart_responses() {
   chmod +x "$SHELL"
   chmod +x "$TEST_TMPDIR/fallback-shell"
   cat >"$TEST_TMPDIR/wrapper.zsh" <<'EOF'
-fpath=( "$WRAPPER_REPO/home/.zfuns" $fpath )
+fpath=( "$WRAPPER_REPO/home/.local/share/zsh/functions" $fpath )
 autoload -Uz relink
 [[ -z "${FALLBACK_SHELL:-}" ]] || commands[zsh]="$FALLBACK_SHELL"
 relink
@@ -946,7 +946,7 @@ test_maintenance_relink_help_skips_restart() {
   maintenance_fixture
   export WRAPPER_REPO="$REPO_ROOT" PORTABLES="$FIXTURE"
   cat >"$TEST_TMPDIR/wrapper-help.zsh" <<'EOF'
-fpath=( "$WRAPPER_REPO/home/.zfuns" $fpath )
+fpath=( "$WRAPPER_REPO/home/.local/share/zsh/functions" $fpath )
 autoload -Uz relink
 relink --no-clobber --help
 print "RESULT:return:${?}:end"
@@ -976,7 +976,7 @@ zsh_config_fixture() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/zsh.sh" "$FIXTURE/machine-tools/"
   export ZMV_TARGET="$TEST_TMPDIR/current/share/zsh/5.10/functions/zmv"
-  mkdir -p "$(dirname "$ZMV_TARGET")" "$HOME/.zfuns" "$FIXTURE/home/.zfuns"
+  mkdir -p "$(dirname "$ZMV_TARGET")" "$HOME/.local/share/zsh/functions" "$FIXTURE/home/.local/share/zsh/functions"
   printf '# zmv\n' >"$ZMV_TARGET"
   cat >"$TEST_TMPDIR/bin/zsh" <<'EOF'
 #!/bin/sh
@@ -989,27 +989,27 @@ EOF
 
 test_maintenance_zsh_migrates_managed_function_links() {
   zsh_config_fixture
-  ln -s "$FIXTURE/home/.zfuns/zcp" "$HOME/.zfuns/zcp"
-  ln -s "$ZMV_TARGET" "$FIXTURE/home/.zfuns/zln"
-  ln -s "$FIXTURE/home/.zfuns/zln" "$HOME/.zfuns/zln"
+  ln -s "$FIXTURE/home/.local/share/zsh/functions/zcp" "$HOME/.local/share/zsh/functions/zcp"
+  ln -s "$ZMV_TARGET" "$FIXTURE/home/.local/share/zsh/functions/zln"
+  ln -s "$FIXTURE/home/.local/share/zsh/functions/zln" "$HOME/.local/share/zsh/functions/zln"
   bash "$FIXTURE/configure" zsh
-  assert_symlink_to "$HOME/.zfuns/zcp" "$ZMV_TARGET"
-  assert_symlink_to "$HOME/.zfuns/zln" "$ZMV_TARGET"
+  assert_symlink_to "$HOME/.local/share/zsh/functions/zcp" "$ZMV_TARGET"
+  assert_symlink_to "$HOME/.local/share/zsh/functions/zln" "$ZMV_TARGET"
 
-  ln -sfn "$TEST_TMPDIR/old/share/zsh/5.9/functions/zmv" "$HOME/.zfuns/zcp"
+  ln -sfn "$TEST_TMPDIR/old/share/zsh/5.9/functions/zmv" "$HOME/.local/share/zsh/functions/zcp"
   bash "$FIXTURE/configure" zsh
-  assert_symlink_to "$HOME/.zfuns/zcp" "$ZMV_TARGET"
-  assert_symlink_to "$HOME/.zfuns/zln" "$ZMV_TARGET"
+  assert_symlink_to "$HOME/.local/share/zsh/functions/zcp" "$ZMV_TARGET"
+  assert_symlink_to "$HOME/.local/share/zsh/functions/zln" "$ZMV_TARGET"
 }
 
 test_maintenance_zsh_preserves_unmanaged_function_links() {
   zsh_config_fixture
   printf '# custom\n' >"$TEST_TMPDIR/custom-zmv"
-  ln -s "$TEST_TMPDIR/missing-custom" "$HOME/.zfuns/zcp"
-  ln -s "$TEST_TMPDIR/custom-zmv" "$HOME/.zfuns/zln"
+  ln -s "$TEST_TMPDIR/missing-custom" "$HOME/.local/share/zsh/functions/zcp"
+  ln -s "$TEST_TMPDIR/custom-zmv" "$HOME/.local/share/zsh/functions/zln"
   if bash "$FIXTURE/configure" zsh; then fail 'unrelated broken function link accepted'; fi
-  assert_symlink_to "$HOME/.zfuns/zcp" "$TEST_TMPDIR/missing-custom"
-  assert_symlink_to "$HOME/.zfuns/zln" "$TEST_TMPDIR/custom-zmv"
+  assert_symlink_to "$HOME/.local/share/zsh/functions/zcp" "$TEST_TMPDIR/missing-custom"
+  assert_symlink_to "$HOME/.local/share/zsh/functions/zln" "$TEST_TMPDIR/custom-zmv"
 }
 
 test_maintenance_zsh_autocomplete_install_matrix() {
@@ -1074,10 +1074,11 @@ test_maintenance_zsh_autocomplete_loads_xdg_source() {
   cat >"$XDG_DATA_HOME/zsh-autocomplete/zsh-autocomplete.plugin.zsh" <<'EOF'
 typeset -gi PORTABLES_AUTOCOMPLETE_LOADS=$(( ${PORTABLES_AUTOCOMPLETE_LOADS:-0} + 1 ))
 EOF
-  : >"$HOME/.opencode-completions.zsh"
+  mkdir -p "$HOME/.config/zsh"
+  : >"$HOME/.config/zsh/opencode-completions.zsh"
   local init="$TEST_TMPDIR/toolshinits.zsh" output
   awk '!/^[[:space:]]+\/(opt\/homebrew|usr\/local|usr\/share\/zsh\/plugins)\/.*zsh-autocomplete/' \
-    "$REPO_ROOT/home/.toolshinits.zsh" >"$init"
+    "$REPO_ROOT/home/.config/zsh/toolshinits.zsh" >"$init"
   output="$(HOME="$HOME" XDG_DATA_HOME="$XDG_DATA_HOME" PATH=/usr/bin:/bin zsh -dfc '
     source "$1"
     source "$2"
@@ -1136,9 +1137,9 @@ EOF
   local plugin_inits="$TEST_TMPDIR/zsh-plugin-inits.zsh"
   local syntax_highlighting="$TEST_TMPDIR/zsh-syntax-highlighting.zsh"
   awk '!/^[[:space:]]+\/(opt\/homebrew|usr\/local)\//' \
-    "$REPO_ROOT/home/.zsh-plugin-inits.zsh" >"$plugin_inits"
+    "$REPO_ROOT/home/.config/zsh/zsh-plugin-inits.zsh" >"$plugin_inits"
   awk '!/^[[:space:]]+\/(opt\/homebrew|usr\/local)\//' \
-    "$REPO_ROOT/home/.zsh-syntax-highlighting.zsh" >"$syntax_highlighting"
+    "$REPO_ROOT/home/.config/zsh/zsh-syntax-highlighting.zsh" >"$syntax_highlighting"
   assert_eq '1:1' "$(HOME="$HOME" XDG_DATA_HOME="$XDG_DATA_HOME" PROMPT_FW= zsh -dfc '
     source "$1"
     source "$2"
@@ -1159,7 +1160,7 @@ EOF
     compinit -D -i
     source "$1"
     print -r -- "${_comps[terraform]:-unset}"
-  ' _ "$REPO_ROOT/home/.fin.zsh")"
+  ' _ "$REPO_ROOT/home/.config/zsh/fin.zsh")"
   assert_eq _portables_terraform_complete "$output"
 
   output="$(PATH=/usr/bin:/bin zsh -dfc '
@@ -1167,7 +1168,7 @@ EOF
     compinit -D -i
     source "$1"
     print -r -- "${_comps[terraform]:-unset}"
-  ' _ "$REPO_ROOT/home/.fin.zsh")"
+  ' _ "$REPO_ROOT/home/.config/zsh/fin.zsh")"
   assert_eq unset "$output"
 }
 
@@ -1223,7 +1224,7 @@ fi
 EOF
   chmod +x "$TEST_TMPDIR/bin/uv"
   bash "$FIXTURE/configure" python
-  assert_exists "$HOME/monty/.venv/bin/python"
+  assert_exists "$HOME/.local/share/venvs/monty/.venv/bin/python"
 }
 
 test_maintenance_stale_metadata_allows_installed_requirements() {
@@ -1281,3 +1282,24 @@ EOF
 }
 
 test_case 'maintenance: tmux requires stable 3.8 or newer' test_maintenance_tmux_minimum_version
+
+test_shell_function_layout() {
+  maintenance_fixture
+  local output
+  export XDG_DATA_HOME="$HOME/custom data"
+  mkdir -p "$HOME/.local/share/zsh" "$HOME/.config/myconfigs" "$XDG_DATA_HOME/zsh/functions"
+  ln -s "$REPO_ROOT/home/.local/share/zsh/functions" "$HOME/.local/share/zsh/functions"
+  ln -s "$REPO_ROOT/home/.local/bin" "$HOME/.local/bin"
+  : >"$HOME/.config/myconfigs/pam.sh"
+  printf 'print custom\n' >"$XDG_DATA_HOME/zsh/functions/example"
+  output="$(PATH=/usr/bin:/bin zsh -dfc '
+    source "$1"
+    example
+    samefile "$1" "$1"
+    whence -w nvim-tmux
+    pamreq --invalid 2>/dev/null
+    print "survived $?"
+  ' _ "$REPO_ROOT/home/.config/zsh/toolshinits.zsh")"
+  assert_eq $'custom\nyes\nnvim-tmux: command\nsurvived 1' "$output"
+}
+test_case 'maintenance: shell function layout separates executable commands' test_shell_function_layout

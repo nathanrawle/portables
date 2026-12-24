@@ -3,6 +3,11 @@ case ":${PATH}:" in
   *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
 
+if [[ -f "$HOME/.local/opt/google-cloud-sdk/path.bash.inc" ]]; then
+  OMB_PLUGIN_GCLOUD_HOME="$HOME/.local/opt/google-cloud-sdk"
+  . "$OMB_PLUGIN_GCLOUD_HOME/path.bash.inc"
+fi
+
 # Enable the subsequent settings only in interactive sessions
 case $- in
   *i*) ;;

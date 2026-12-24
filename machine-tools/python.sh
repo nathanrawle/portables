@@ -16,10 +16,11 @@ case "$1" in
   config)
     require_commands uv
     require_files "$HOME/.config/python/monty"
-    if [[ ! -x "$HOME/monty/.venv/bin/python" ]]; then
-      mkdir -p "$HOME/monty"
-      uv venv --directory "$HOME/monty" --allow-existing --prompt monty
+    monty="$HOME/.local/share/venvs/monty"
+    if [[ ! -x "$monty/.venv/bin/python" ]]; then
+      mkdir -p "$monty"
+      uv venv --directory "$monty" --allow-existing --prompt monty
     fi
-    uv pip install --python "$HOME/monty/.venv/bin/python" -r "$HOME/.config/python/monty"
+    uv pip install --python "$monty/.venv/bin/python" -r "$HOME/.config/python/monty"
     ;;
 esac

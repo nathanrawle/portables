@@ -61,7 +61,7 @@ test_similar_component_is_not_replaced() {
 }
 
 setup_repo() {
-  mkdir -p "$TEST_TMPDIR/home" "$TEST_TMPDIR/repo/a/b/src"
+  mkdir -p "$TEST_TMPDIR/home/.config/zsh" "$TEST_TMPDIR/repo/a/b/src"
   git init -q "$TEST_TMPDIR/repo"
 }
 
@@ -79,19 +79,19 @@ test_named_aliases_contract_before_shortening() {
 
   setup_repo
   repo="$(cd "$TEST_TMPDIR/repo" && pwd -P)"
-  printf 'hash -d code=%q\n' "${repo%/*}" >"$TEST_TMPDIR/home/.named-dirs.zsh"
-  assert_eq "~code/repo" "$(run_wspath "$repo")"
-  assert_eq "~code/repo/a" "$(run_wspath "$repo/a")"
+  printf 'hash -d Code=%q\n' "${repo%/*}" >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
+  assert_eq "~Code/repo" "$(run_wspath "$repo")"
+  assert_eq "~Code/repo/a" "$(run_wspath "$repo/a")"
   assert_eq "repo/a/b" "$(run_wspath "$repo/a/b")"
   assert_eq "repo/…/b/src" "$(run_wspath "$repo/a/b/src")"
 
-  printf 'hash -d project=%q\n' "$repo" >"$TEST_TMPDIR/home/.named-dirs.zsh"
+  printf 'hash -d project=%q\n' "$repo" >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
   assert_eq "~project" "$(run_wspath "$repo")"
   assert_eq "~project/a/b" "$(run_wspath "$repo/a/b")"
   assert_eq "~project/…/b/src" "$(run_wspath "$repo/a/b/src")"
 
   mkdir -p "$repo/a/b/c/d"
-  printf 'hash -d src=%q\n' "$repo/a" >"$TEST_TMPDIR/home/.named-dirs.zsh"
+  printf 'hash -d src=%q\n' "$repo/a" >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
   assert_eq "~src/b/c" "$(run_wspath "$repo/a/b/c")"
   assert_eq "~src/…/c/d" "$(run_wspath "$repo/a/b/c/d")"
 }
@@ -99,11 +99,11 @@ test_named_aliases_contract_before_shortening() {
 test_short_home_and_named_git_paths_keep_context() {
   local repo
 
-  mkdir -p "$TEST_TMPDIR/home/code"
-  printf 'hash -d code="$HOME/code"\n' >"$TEST_TMPDIR/home/.named-dirs.zsh"
+  mkdir -p "$TEST_TMPDIR/home/.config/zsh" "$TEST_TMPDIR/home/Code"
+  printf 'hash -d Code="$HOME/Code"\n' >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
   for repo in rig autoplatform; do
-    git init -q "$TEST_TMPDIR/home/code/$repo"
-    assert_eq "~code/$repo" "$(run_wspath "$TEST_TMPDIR/home/code/$repo")"
+    git init -q "$TEST_TMPDIR/home/Code/$repo"
+    assert_eq "~Code/$repo" "$(run_wspath "$TEST_TMPDIR/home/Code/$repo")"
   done
 
   git init -q "$TEST_TMPDIR/home/project"
@@ -116,27 +116,27 @@ test_short_home_and_named_git_paths_keep_context() {
 test_worktree_examples_and_short_named_paths() {
   local output tree
 
-  mkdir -p "$TEST_TMPDIR/home/code"
-  printf 'hash -d code="$HOME/code"\nhash -d arrow="$HOME/code/arrow"\n' \
-    >"$TEST_TMPDIR/home/.named-dirs.zsh"
+  mkdir -p "$TEST_TMPDIR/home/.config/zsh" "$TEST_TMPDIR/home/Code"
+  printf 'hash -d Code="$HOME/Code"\nhash -d arrow="$HOME/Code/arrow"\n' \
+    >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
 
-  output="$(run_wspath "$TEST_TMPDIR/home/code/managed-platforms/.worktrees/my-feature")"
+  output="$(run_wspath "$TEST_TMPDIR/home/Code/managed-platforms/.worktrees/my-feature")"
   assert_contains_tree "$output"
   tree="${output#managed-platforms/}"
   tree="${tree%/my-feature}"
   assert_eq "managed-platforms/$tree/my-feature" "$output"
 
-  output="$(run_wspath "$TEST_TMPDIR/home/code/arrow/.worktrees/feat/BCOP-123/implement-the-thing/infra")"
+  output="$(run_wspath "$TEST_TMPDIR/home/Code/arrow/.worktrees/feat/BCOP-123/implement-the-thing/infra")"
   assert_contains_tree "$output"
   [[ "$output" == '~arrow/'*'/…/implement-the-thing/infra' ]] || \
     fail "unexpected named worktree shortening: $output"
 
-  output="$(run_wspath "$TEST_TMPDIR/home/code/arrow/.worktrees/feat")"
+  output="$(run_wspath "$TEST_TMPDIR/home/Code/arrow/.worktrees/feat")"
   assert_contains_tree "$output"
   tree="${output#\~arrow/}"
   tree="${tree%/feat}"
   assert_eq "~arrow/$tree/feat" "$output"
-  output="$(run_wspath "$TEST_TMPDIR/home/code/arrow/.worktrees")"
+  output="$(run_wspath "$TEST_TMPDIR/home/Code/arrow/.worktrees")"
   assert_contains_tree "$output"
   [[ "$output" == '~arrow/'* && "$output" != *'.worktrees'* ]] || \
     fail "unexpected short named worktree path: $output"
@@ -160,14 +160,14 @@ test_worktree_shallow_paths_and_aliases() {
   [[ "$output" == repo/*/feature/foo && "$output" != *'…'* ]] || \
     fail "unexpected shallow worktree path: $output"
 
-  printf 'hash -d project=%q\n' "$repo" >"$TEST_TMPDIR/home/.named-dirs.zsh"
+  printf 'hash -d project=%q\n' "$repo" >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
   output="$(run_wspath "$repo/.worktrees/feature/foo/src")"
   assert_contains_tree "$output"
   [[ "$output" == '~project/'*'/…/foo/src' ]] || \
     fail "worktree did not preserve its contracted anchor: $output"
 
   printf 'hash -d src=%q\n' "$repo/.worktrees/feature/foo" \
-    >"$TEST_TMPDIR/home/.named-dirs.zsh"
+    >"$TEST_TMPDIR/home/.config/zsh/named-dirs.zsh"
   assert_eq "~src/…/a/b" \
     "$(run_wspath "$repo/.worktrees/feature/foo/src/a/b")"
 }
