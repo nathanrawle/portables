@@ -33,7 +33,6 @@ export HOMEBREW_NO_ENV_HINTS=1
 
 command -v direnv >/dev/null 2>&1 && eval "$(direnv hook zsh)"
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh --no-cmd)"
-command -v pyenv >/dev/null 2>&1 && eval "$(pyenv init -)"
 command -v codex >/dev/null 2>&1 && eval "$(codex completion zsh)"
 
 # NVM, npm, & node
@@ -65,13 +64,16 @@ mkdir -p "$localbin"
 mkdir -p "$localscripts"
 path=( "$localbin" "$localscripts" $path )
 
-# Add my functions to fpath
-for fundir in zfuns bfuns pfuns; do
-  if [ -d "$HOME/.$fundir" ]; then
-    fpath+=( "$HOME/.$fundir" )
-    autoload -U $HOME/.$fundir/*(:t)
-  fi
+# Portables mirrors ~/.local/share even when a custom data home is set.
+for fundir in "${XDG_DATA_HOME:-$HOME/.local/share}/zsh/functions" \
+              "$HOME/.local/share/zsh/functions"; do
+  [[ -d "$fundir" && ${fpath[(Ie)$fundir]} == 0 ]] || continue
+  fpath+=( "$fundir" )
+  for fn in "$fundir"/*(N-.); do
+    autoload -Uz -- "${fn:t}"
+  done
 done
+unset fundir fn
 
 # handy zsh functions
 autoload -Uz zmv zcp zln

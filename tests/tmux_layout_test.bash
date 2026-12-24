@@ -7,10 +7,10 @@ layout_tmux() {
 
 setup_layout_server() {
   export HOME="$TEST_TMPDIR/home"
-  mkdir -p "$HOME/.zfuns" "$HOME/.config/tmux"
+  mkdir -p "$HOME/.local/bin" "$HOME/.config/tmux"
   ln -s "$REPO_ROOT/home/.config/tmux/reshape-pane" "$HOME/.config/tmux/reshape-pane"
-  printf '#!/bin/sh\nexit 0\n' >"$HOME/.zfuns/taw-agent-status"
-  chmod +x "$HOME/.zfuns/taw-agent-status"
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/taw-agent-status"
+  chmod +x "$HOME/.local/bin/taw-agent-status"
   TMUX_LAYOUT_SOCKET="portables-layout-$$-$RANDOM"
   trap 'layout_tmux kill-server >/dev/null 2>&1 || true' EXIT
   layout_tmux -f "$REPO_ROOT/home/.config/tmux/tmux.conf" \

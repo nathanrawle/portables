@@ -3,15 +3,15 @@
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" start claude", "timeout": 3 },
-          { "type": "command", "command": "\"$HOME/.zfuns/nvim-tmux\" claude-context", "timeout": 3, "additionalContextLimit": 1000 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" start claude", "timeout": 3 },
+          { "type": "command", "command": "\"$HOME/.local/bin/nvim-tmux\" claude-context", "timeout": 3, "additionalContextLimit": 1000 }
         ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude thinking", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude thinking", "timeout": 3 }
         ]
       }
     ],
@@ -19,63 +19,63 @@
       {
         "matcher": "^AskUserQuestion$",
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude waiting", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude waiting", "timeout": 3 }
         ]
       }
     ],
     "PermissionRequest": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude waiting", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude waiting", "timeout": 3 }
         ]
       }
     ],
     "PostToolUse": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude thinking", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude thinking", "timeout": 3 }
         ]
       }
     ],
     "PostToolUseFailure": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude thinking", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude thinking", "timeout": 3 }
         ]
       }
     ],
     "Elicitation": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude waiting", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude waiting", "timeout": 3 }
         ]
       }
     ],
     "ElicitationResult": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude thinking", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude thinking", "timeout": 3 }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude idle", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude idle", "timeout": 3 }
         ]
       }
     ],
     "StopFailure": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" hook claude idle", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" hook claude idle", "timeout": 3 }
         ]
       }
     ],
     "SessionEnd": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$HOME/.zfuns/taw-agent-status\" clear", "timeout": 3 }
+          { "type": "command", "command": "\"$HOME/.local/bin/taw-agent-status\" clear", "timeout": 3 }
         ]
       }
     ]

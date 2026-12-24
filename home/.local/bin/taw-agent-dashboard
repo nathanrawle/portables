@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-# Zsh autoloads this directory, so dispatch before Bash code changes the caller's shell.
+# Older Zsh sessions may still autoload this command.
 if [[ -n "${ZSH_VERSION:-}" ]]; then
-  command bash "$HOME/.zfuns/taw-agent-dashboard" "$@"
+  command bash "$HOME/.local/bin/taw-agent-dashboard" "$@"
   return $?
 fi
 

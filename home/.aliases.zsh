@@ -27,7 +27,7 @@ alias -g XDN='&>/dev/null'
 alias hisb="zstyle -t ':autocomplete:*' default-context '' && zstyle ':autocomplete:*' default-context history-incremental-search-backward || zstyle ':autocomplete:*' default-context ''"
 
 # Toggle the Ghostty dashboard for all managed Codex and Claude windows.
-alias taw-agents='"$HOME/.zfuns/taw-agent-dashboard" toggle'
+alias taw-agents='"$HOME/.local/bin/taw-agent-dashboard" toggle'
 
 # gcloud config
 alias gconf='() {

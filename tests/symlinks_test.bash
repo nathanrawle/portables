@@ -9,7 +9,7 @@ make_symlinks_fixture() {
     "$repo/home/.config/nvim" \
     "$repo/home/.codex" \
     "$repo/home/.claude" \
-    "$repo/home/.zfuns" \
+    "$repo/home/.local/share/zsh/functions" \
     "$repo/home/Library/Application Support/example"
 
   repo="$(cd "$repo" && pwd -P)" || return 1
@@ -30,12 +30,12 @@ EOF
   printf 'repo git ignore\n' >"$repo/home/.config/git/ignore"
   printf 'repo nvim init\n' >"$repo/home/.config/nvim/init.lua"
   printf 'repo codex ds store\n' >"$repo/home/.codex/.DS_Store"
-  printf 'repo function\n' >"$repo/home/.zfuns/plain-func"
-  printf 'repo ignored zcp\n' >"$repo/home/.zfuns/zcp"
-  printf 'repo ignored zln\n' >"$repo/home/.zfuns/zln"
+  printf 'repo function\n' >"$repo/home/.local/share/zsh/functions/plain-func"
+  printf 'repo ignored zcp\n' >"$repo/home/.local/share/zsh/functions/zcp"
+  printf 'repo ignored zln\n' >"$repo/home/.local/share/zsh/functions/zln"
   printf 'repo library\n' >"$repo/home/Library/Application Support/example/config"
 
-  ln -s plain-func "$repo/home/.zfuns/symlink-func"
+  ln -s plain-func "$repo/home/.local/share/zsh/functions/symlink-func"
   ln -s nvim "$repo/home/.config/editor"
   cp "$REPO_ROOT/home/.codex/AGENTS.md" "$repo/home/.codex/"
   cp "$REPO_ROOT/home/.claude/CLAUDE.md" "$repo/home/.claude/"
@@ -68,14 +68,14 @@ test_default_links_tree_and_preserves_existing_files() {
   assert_symlink_to "$home/.bashrc" "$repo/home/.bashrc"
   assert_symlink_to "$home/.config/git/config" "$repo/home/.config/git/config"
   assert_symlink_to "$home/.config/nvim/init.lua" "$repo/home/.config/nvim/init.lua"
-  assert_symlink_to "$home/.zfuns/plain-func" "$repo/home/.zfuns/plain-func"
-  assert_symlink_to "$home/.zfuns/symlink-func" "$repo/home/.zfuns/symlink-func"
+  assert_symlink_to "$home/.local/share/zsh/functions/plain-func" "$repo/home/.local/share/zsh/functions/plain-func"
+  assert_symlink_to "$home/.local/share/zsh/functions/symlink-func" "$repo/home/.local/share/zsh/functions/symlink-func"
   assert_symlink_to "$home/.codex/AGENTS.md" "$repo/home/.codex/AGENTS.md"
   assert_symlink_to "$home/.claude/CLAUDE.md" "$repo/home/.claude/CLAUDE.md"
   assert_not_exists "$home/.DS_Store"
   assert_not_exists "$home/.codex/.DS_Store"
-  assert_not_exists "$home/.zfuns/zcp"
-  assert_not_exists "$home/.zfuns/zln"
+  assert_not_exists "$home/.local/share/zsh/functions/zcp"
+  assert_not_exists "$home/.local/share/zsh/functions/zln"
   assert_file_contents "$home/.config/git/local-only" "local only"
 }
 
@@ -204,8 +204,8 @@ test_no_ignore_overrides_default_ignore_behavior() {
 
   assert_symlink_to "$home/.DS_Store" "$repo/home/.DS_Store"
   assert_symlink_to "$home/.codex/.DS_Store" "$repo/home/.codex/.DS_Store"
-  assert_symlink_to "$home/.zfuns/zcp" "$repo/home/.zfuns/zcp"
-  assert_symlink_to "$home/.zfuns/zln" "$repo/home/.zfuns/zln"
+  assert_symlink_to "$home/.local/share/zsh/functions/zcp" "$repo/home/.local/share/zsh/functions/zcp"
+  assert_symlink_to "$home/.local/share/zsh/functions/zln" "$repo/home/.local/share/zsh/functions/zln"
 }
 
 test_case "symlinks: default run links tree and preserves existing files" \

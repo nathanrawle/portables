@@ -6,6 +6,14 @@ The bootstrap scripts run with Bash 3.2 or newer and use no additional orchestra
 Git 2.30 or newer is required. Upgrade Git separately on distributions whose standard package
 repositories provide an older version; maintenance does not add third-party package sources.
 
+## Shell layout
+
+Zsh searches `$XDG_DATA_HOME/zsh/functions` and the managed
+`~/.local/share/zsh/functions` directory. Standalone commands live in
+`~/.local/bin`. When upgrading, link both directories before refreshing
+Zsh and agent hooks. Keep old paths available until running shells,
+tmux servers and other clients have picked up their new configuration.
+
 ## Maintenance commands
 
 | Script | Interactive Zsh function | Work performed |
@@ -14,7 +22,7 @@ repositories provide an older version; maintenance does not add third-party pack
 | `bash ./configure [tools…]` | `retune [tools…]` | Configure selected tools, or every tool. The function also relinks afterward. |
 | `bash ./instantiate` | `reinstantiate` | Complete installation and configuration, then relink generated files. |
 
-The functions are autoloaded by Zsh from `home/.zfuns`. They belong in the current
+The functions are autoloaded by Zsh from `home/.local/share/zsh/functions`. They belong in the current
 shell; do not run them with Bash. After successful interactive maintenance they offer
 to replace the shell: y/Y accepts, while Enter/n/N declines. A valid executable `$SHELL`
 is preferred, with the current Zsh command as fallback for malformed login-shell values.
@@ -198,7 +206,7 @@ bash tests/run --list tests/maintenance_test.bash
 bash tests/run --filter 'Git defaults' tests/maintenance_test.bash
 bash tests/run tests/symlinks_test.bash
 bash -n instantiate configure symlinks lib/*.bash machine-tools/*.sh
-zsh -n home/.zfuns/relink home/.zfuns/retune home/.zfuns/reinstantiate
+zsh -n home/.local/share/zsh/functions/relink home/.local/share/zsh/functions/retune home/.local/share/zsh/functions/reinstantiate
 ```
 
 Tests use temporary homes, fake installers, and isolated Git configuration. Linux

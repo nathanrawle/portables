@@ -410,7 +410,7 @@ unambiguous validated record. Detached tmux sessions recover after reattachment.
 Codex uses hooks only. An asynchronous question raises a reminder that survives
 tool calls and turn completion. Focus acknowledges it. The next UserPromptSubmit
 hook clears it, even for unrelated input. If a structured answer emits no such
-hook, use `~/.zfuns/taw-agent-status dismiss [pane]`. Interrupting or ending the
+hook, use `~/.local/bin/taw-agent-status dismiss [pane]`. Interrupting or ending the
 session also clears the reminder. Multiple questions share one reminder per pane.
 
 Permission requests use the hook reviewer when provided, otherwise the top-level
@@ -580,8 +580,7 @@ append `context` to the prefix to refresh. Restart the agent if its caller pane
 or tmux server has gone away. If the sandbox blocks socket or process access,
 the command still requires approved execution outside the sandbox.
 
-Interactive Zsh autoloads `nvim-tmux` from `~/.zfuns`; the helper dispatches to
-Bash before running its implementation so it preserves the calling shell.
+Interactive Zsh runs `~/.local/bin/nvim-tmux` as a separate Bash process.
 
 The hook is advisory and produces no output outside tmux or when no editor is
 available. The helper exposes fixed operations, but it is not a privilege

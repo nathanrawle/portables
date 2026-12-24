@@ -26,10 +26,6 @@ alias codex='~/.local/bin/codex-tmux'
 
 # utilities: python
 alias wp='which python'
-alias pw='pyenv which'
-alias pwp='pw python'
-alias pylatest='pyenv install --list | grep -E "^\s*\d\.\d{1,2}\.\d+$" | sort -t "." -k 1bn -k 2n -k 3n | tail -1'
-alias pil='pyenv install $(pylatest)'
 
 # git overrides
 alias gP='git push'

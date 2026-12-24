@@ -382,7 +382,7 @@ run_taw() {
 
   (
     cd "$cwd" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" \
       PATH="$taw_path" \
       TMUX="${TAW_TEST_TMUX:-}" \
       zsh -fc 'fpath=("$TAW_FUNC_DIR" $fpath); autoload -U taw; taw "$@"' taw "$@"
@@ -1142,7 +1142,7 @@ test_project_arg_preserves_invoking_shell_cwd() {
 
   after="$(
     cd "$start" || exit 1
-    TAW_FUNC_DIR="$REPO_ROOT/home/.zfuns" \
+    TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions" \
       PATH="$no_fzf_path" \
       TMUX= \
       EDITOR=vim \
@@ -2715,7 +2715,7 @@ test_empty_prompt_selects_project_from_tmux_sessionizer_config() {
 }
 
 test_empty_project_prompt_mentions_fzf() {
-  assert_file_contains "$REPO_ROOT/home/.zfuns/taw" "empty opens fzf"
+  assert_file_contains "$REPO_ROOT/home/.local/share/zsh/functions/taw" "empty opens fzf"
 }
 
 test_project_picker_uses_zsh_directory_traversal() {

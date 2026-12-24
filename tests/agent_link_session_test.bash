@@ -1,4 +1,4 @@
-AGENT_LINK_STATUS="$REPO_ROOT/home/.zfuns/taw-agent-status"
+AGENT_LINK_STATUS="$REPO_ROOT/home/.local/bin/taw-agent-status"
 AGENT_LINK_TMUX_CONFIG="$REPO_ROOT/home/.config/tmux/tmux.conf"
 AGENT_LINK_REAL_TMUX=
 AGENT_LINK_SOCKET=
@@ -283,8 +283,8 @@ test_agent_link_bindings_load() {
   AGENT_LINK_SOCKET="portables-agent-link-bindings-$$-$RANDOM"
   trap cleanup_agent_link_server EXIT
   home="$TEST_TMPDIR/home"
-  mkdir -p "$home/.zfuns"
-  ln -s "$AGENT_LINK_STATUS" "$home/.zfuns/taw-agent-status"
+  mkdir -p "$home/.local/bin"
+  ln -s "$AGENT_LINK_STATUS" "$home/.local/bin/taw-agent-status"
 
   HOME="$home" "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" \
     -f "$AGENT_LINK_TMUX_CONFIG" new-session -d -s binding-test 'sleep 300'

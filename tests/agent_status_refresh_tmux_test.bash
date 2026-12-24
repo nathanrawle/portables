@@ -18,7 +18,7 @@ refresh_tmux() {
 run_real_refresh_status() {
   TMUX="$REFRESH_REAL_ADDRESS" TMUX_PANE="$REFRESH_REAL_PANE" \
     HOME="$REFRESH_REAL_HOME" CLAUDE_CONFIG_DIR="$REFRESH_REAL_CONFIG" \
-    PATH="$REFRESH_REAL_BIN:$PATH" "$REPO_ROOT/home/.zfuns/taw-agent-status" "$@"
+    PATH="$REFRESH_REAL_BIN:$PATH" "$REPO_ROOT/home/.local/bin/taw-agent-status" "$@"
 }
 
 reset_real_refresh_timer() {
@@ -41,7 +41,7 @@ test_real_refresh_lifecycle_and_guard() {
   REFRESH_REAL_HOME="$TEST_TMPDIR/home"
   REFRESH_REAL_CONFIG="$TEST_TMPDIR/claude config"
   REFRESH_REAL_BIN="$TEST_TMPDIR/bin"
-  mkdir -p "$REFRESH_REAL_HOME/.zfuns" "$REFRESH_REAL_CONFIG/sessions" "$REFRESH_REAL_BIN"
+  mkdir -p "$REFRESH_REAL_HOME/.local/bin" "$REFRESH_REAL_CONFIG/sessions" "$REFRESH_REAL_BIN"
   trap cleanup_refresh_tmux EXIT
   cat >"$REFRESH_REAL_BIN/tmux" <<'MOCK'
 #!/usr/bin/env bash
@@ -151,14 +151,14 @@ MOCK
     fail 'expected exited agent to be removed from managed session'
   fi
 
-  cat >"$REFRESH_REAL_HOME/.zfuns/taw-agent-status" <<'MOCK'
+  cat >"$REFRESH_REAL_HOME/.local/bin/taw-agent-status" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s\n' "${TMUX:-unset}" >"$REFRESH_JOB_ADDRESS"
 exec "$REFRESH_JOB_STATUS" "$@"
 MOCK
-  chmod +x "$REFRESH_REAL_HOME/.zfuns/taw-agent-status"
+  chmod +x "$REFRESH_REAL_HOME/.local/bin/taw-agent-status"
   refresh_tmux set-environment -g REFRESH_JOB_ADDRESS "$TEST_TMPDIR/job-address"
-  refresh_tmux set-environment -g REFRESH_JOB_STATUS "$REPO_ROOT/home/.zfuns/taw-agent-status"
+  refresh_tmux set-environment -g REFRESH_JOB_STATUS "$REPO_ROOT/home/.local/bin/taw-agent-status"
   refresh_tmux set-environment -g CLAUDE_CONFIG_DIR "$REFRESH_REAL_CONFIG"
   refresh_tmux set-environment -g PATH "$REFRESH_REAL_BIN:$PATH"
   refresh_tmux source-file "$REPO_ROOT/home/.config/tmux/tmux.conf"
@@ -180,7 +180,7 @@ test_case 'agent refresh tmux: recovers turns and exits, and guards newer public
   test_real_refresh_lifecycle_and_guard
 
 test_status_lock_recovery() {
-  local i script="$REPO_ROOT/home/.zfuns/taw-agent-status"
+  local i script="$REPO_ROOT/home/.local/bin/taw-agent-status"
   REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
   REFRESH_REAL_SOCKET="status-recovery-$$-$RANDOM"
   export REFRESH_REAL_TMUX REFRESH_REAL_SOCKET
@@ -217,7 +217,7 @@ MOCK
 test_case 'status lock recovers after forced termination' test_status_lock_recovery
 
 test_status_contention() {
-  local script="$REPO_ROOT/home/.zfuns/taw-agent-status" output start server
+  local script="$REPO_ROOT/home/.local/bin/taw-agent-status" output start server
   REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
   REFRESH_REAL_SOCKET="status-contention-$$-$RANDOM"
   STATUS_OTHER_SOCKET="$REFRESH_REAL_SOCKET-other"
@@ -272,20 +272,20 @@ test_dashboard_lock_release() {
   REFRESH_REAL_SOCKET="status-dashboard-$$-$RANDOM"
   trap cleanup_refresh_tmux EXIT
   export HOME="$TEST_TMPDIR/home" TAW_AGENT_DASHBOARD_STATE_FILE="$TEST_TMPDIR/state"
-  mkdir -p "$HOME/.zfuns"
+  mkdir -p "$HOME/.local/bin"
   touch "$TAW_AGENT_DASHBOARD_STATE_FILE"
   refresh_tmux -f /dev/null new-session -d 'sleep 60'
   export TMUX
   TMUX="$(refresh_tmux display-message -p '#{socket_path},#{pid},0')"
-  cat >"$HOME/.zfuns/taw-agent-dashboard" <<'MOCK'
+  cat >"$HOME/.local/bin/taw-agent-dashboard" <<'MOCK'
 #!/usr/bin/env bash
 server="$(tmux display-message -p '#{pid}')"
 exec 8>>"/tmp/taw-agent-locks-$UID/$server.taw-agent-link-session"
 perl -MFcntl=:flock -e 'open(my $fh, ">&=8") or die $!; flock($fh, LOCK_EX | LOCK_NB) or die $!' &&
   touch "$HOME/released"
 MOCK
-  chmod +x "$HOME/.zfuns/taw-agent-dashboard"
-  "$REPO_ROOT/home/.zfuns/taw-agent-status" sync
+  chmod +x "$HOME/.local/bin/taw-agent-dashboard"
+  "$REPO_ROOT/home/.local/bin/taw-agent-status" sync
   for ((i=0; i<100; i++)); do
     [[ ! -f "$HOME/released" ]] || return 0
     sleep 0.02
@@ -296,7 +296,7 @@ MOCK
 test_case 'dashboard sync can reacquire the session lock' test_dashboard_lock_release
 
 test_codex_attention() {
-  local script="$REPO_ROOT/home/.zfuns/taw-agent-status"
+  local script="$REPO_ROOT/home/.local/bin/taw-agent-status"
   local permission='{"hook_event_name":"PermissionRequest"}' counts config
   local question='{"hook_event_name":"PreToolUse","tool_name":"request_user_input_async"}'
   export CODEX_HOME="$TEST_TMPDIR/codex home"
