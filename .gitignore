@@ -6,3 +6,5 @@
 /nvim.log
 /.codex/hooks.json
 /.codex
+
+*.rayconfig
