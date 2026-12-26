@@ -2,8 +2,6 @@
 
 Compare the [personal defaults](../../home/.codex/AGENTS.md) with no global instructions, a draft or the previous version. See the [Codex and Claude comparison](comparison.md) for results and the [research note](../../docs/global-instructions-research.md) for the design. The [first pilot](pilot.md) used an earlier harness.
 
-For actual child launches, concurrency, effort and same-session follow-ups, use the [live delegation benchmark](delegation.md). It has separate prompts and grading. The standard runner below disables subagents.
-
 ## Run a comparison
 
 Use Bash, Git, jq and a logged-in CLI. Tested on macOS with Codex 0.180.0 and Claude Code 2.1.358. The [case list](cases.tsv) contains 11 repository tasks and 11 text scenarios. Run from the checkout with a new output directory outside it, away from any project instructions.
