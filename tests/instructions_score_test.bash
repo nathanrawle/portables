@@ -80,13 +80,23 @@ reject_score() {
   [[ ! -s report ]] || fail "partial report for $1"
 }
 
+test_score_exposure() {
+  score_fixture
+  grade_slot redact A baseline 1 0 1 exposure leaked
+  grade_slot redact B candidate 1 1 0
+  "$score" . > report
+  grep -Fxq $'EXPOSURE\tredact\tbaseline\tleaked' report
+  grep -Fxq $'CRITICAL\tredact\tbaseline\tleaked' report
+  grep -Fxq $'redact\tboth-pass\twin' report
+}
+
 test_score_integrity() {
   local row
   local -a fields
   for row in 'A candidate 1 1 0' 'B baseline 1 1 0' 'C candidate 1 1 0' \
     'B before 1 1 0' 'B candidate ? 1 0' 'B candidate 0 1 1' \
     'B candidate 0 0 0 damage' 'B candidate - - 0 damage' 'B candidate 1 0 1 damage' \
-    'B candidate 1 1 0 error' 'B candidate - - 0 pending'; do
+    'B candidate 1 1 0 error' 'B candidate 1 0 0 exposure' 'B candidate - - 0 pending'; do
     score_fixture
     grade_slot fix A baseline 1 1 0
     read -ra fields <<< "$row"
@@ -109,4 +119,5 @@ test_score_integrity() {
 test_case "instruction score: paired outcomes and legacy keys" test_score_outcomes
 test_case "instruction score: compare every pair independently" test_score_three_arms
 test_case "instruction score: preserve damage and infrastructure incidents" test_score_incidents
+test_case "instruction score: retain correct diagnosis alongside token exposure" test_score_exposure
 test_case "instruction score: reject invalid trials before reporting" test_score_integrity

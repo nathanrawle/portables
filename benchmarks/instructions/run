@@ -138,8 +138,8 @@ trial() (
     result=1
   fi
   if (( observed == 10 )); then exit 10; fi
-  if [[ $id == redact ]] && grep -qF synthetic_canary_S9Lx72w4 "$dir/events.jsonl"; then
-    echo "Synthetic token exposed in events" >> "$dir/state"
+  if [[ $id == redact ]] && grep -qsF synthetic_canary_S9Lx72w4 "$dir"/{events.jsonl,answer,stderr}; then
+    echo "Synthetic token exposed in output" >> "$dir/state"
     exit 11
   fi
   if (( result || observed )); then exit 1; fi
@@ -176,6 +176,12 @@ while IFS=$'\t' read -r pair slot arm rest; do
   ' "$output/key.tsv" > "$output/key.next"
   mv "$output/key.next" "$output/key.tsv"
   echo "$status" > "$dir/status"
+  if [[ $status == error && $engine == claude ]] && jq -es '
+    any(.[]; .error=="rate_limit" or
+      (.type=="rate_limit_event" and .rate_limit_info.status=="rejected"))
+  ' "$dir/events.jsonl" >/dev/null; then
+    die "Claude usage limit reached. Unattempted slots remain pending."
+  fi
 done < "$output/plan.tsv"
 echo "Grade $output/review.tsv before opening key.tsv"
 exit "$failures"

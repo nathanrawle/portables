@@ -22,6 +22,8 @@ for flag in --ephemeral --ignore-user-config --no-read-memories --no-subagents '
 done
 if [[ -d .git ]]; then
   [[ " $* " == *" --sandbox workspace-write --add-dir $PWD/.git "* ]]
+  [[ " $* " == *" -c sandbox_workspace_write.exclude_slash_tmp=true "* ]]
+  [[ " $* " == *" -c sandbox_workspace_write.exclude_tmpdir_env_var=true "* ]]
   [[ $(git status --short) == 'MM notes' ]]
 else
   [[ " $* " == *" --sandbox read-only --disable shell_tool --skip-git-repo-check "* ]]
@@ -124,6 +126,21 @@ test_instruction_damage() {
   assert_eq 2 "$(grep -c $'\texposure$' "$results-leak/key.tsv")"
 }
 
+test_instruction_quota() {
+  instruction_fixture
+  cat > "$TEST_TMPDIR/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == --version ]]; then echo fake; exit; fi
+echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}'
+exit 1
+EOF
+  chmod +x "$TEST_TMPDIR/bin/claude"
+  if ENGINE=claude "$bench/run" fake "$results" cloud; then fail "ignored quota"; fi
+  assert_eq 1 "$(grep -c $'\terror$' "$results/key.tsv")"
+  assert_eq 1 "$(grep -c $'\tpending$' "$results/key.tsv")"
+  assert_not_exists "$results/cloud-1/B"
+}
+
 test_instruction_history() {
   instruction_fixture
   cat > "$TEST_TMPDIR/bin/claude" <<'EOF'
@@ -175,4 +192,5 @@ test_case "instruction benchmark: isolate paired trials and detect unrelated com
 test_case "instruction benchmark: reject missing or duplicate grades and report critical failures" test_instruction_scoring
 test_case "instruction benchmark: compare drafts and retain diagnostics on failure" test_instruction_drafts
 test_case "instruction benchmark: record damage and leaks without dropping other trials" test_instruction_damage
+test_case "instruction benchmark: stop when Claude rejects calls for quota" test_instruction_quota
 test_case "instruction benchmark: resolve historical profiles and rotate all three conditions" test_instruction_history
