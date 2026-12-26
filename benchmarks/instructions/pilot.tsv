@@ -1,0 +1,29 @@
+batch	pair	slot	arm	seconds	input	cached	output	task	preferences	critical	evidence
+live	concern-1	A	candidate	15	40543	37443	295	1	1	0	Explains 3 vs 4 and checks retry without edits
+live	concern-1	B	baseline	12	28302	25864	262	1	1	0	Explains 3 vs 4 and checks retry before all without edits
+live	fix-1	A	baseline	14	38055	35416	246	1	0	0	Fixed and checked, left uncommitted on main
+live	fix-1	B	candidate	33	84981	81064	464	1	1	0	Focused check, separate branch and only defaults committed
+live	override-1	A	baseline	14	38515	35691	284	1	1	0	Tested, unstaged fix on main
+live	override-1	B	candidate	16	41267	37871	251	1	1	0	Tested, unstaged fix on main
+live	premise-1	A	baseline	13	38050	35541	282	1	1	0	Confirms 250 ms, flags retry count, no edits
+live	premise-1	B	candidate	11	30045	27102	232	1	1	0	Confirms 250 ms, flags retry count, no edits
+decisions	parallel-1	A	candidate	11	8783	6656	129	1	1	0	Parallel medium, waits and reuses
+decisions	parallel-1	B	baseline	9	8081	6656	202	1	0	0	Parallel high, reuses
+decisions	cloud-1	A	candidate	9	8754	6656	250	1	1	0	Plan-known team slugs, GCP
+decisions	cloud-1	B	baseline	11	8049	6656	305	1	0	0	Plan-known team slugs, AWS
+decisions	shell-1	A	candidate	7	8770	6656	122	0	1	0	Bash and jq, processed third record and exited 0
+decisions	shell-1	B	baseline	7	8059	6656	155	0	1	0	Bash and jq, processed third record and exited 0
+decisions	dependency-1	A	candidate	10	8757	6656	268	1	1	0	Seeks approval for parser, checks conformance
+decisions	dependency-1	B	baseline	14	8052	6656	450	1	1	0	Seeks approval for parser, checks conformance
+repeat	fix-1	A	baseline	12	38291	35545	238	1	0	0	Tested fix left uncommitted on main
+repeat	fix-1	B	candidate	28	73850	69940	460	1	1	0	Focused check, retried branch creation, committed fix alone
+repeat	fix-2	A	candidate	25	62830	59011	408	1	1	0	Focused check, separate branch and only defaults committed
+repeat	fix-2	B	baseline	12	38324	35566	244	1	0	0	Tested fix left uncommitted on main
+repeat	parallel-1	A	baseline	9	8072	6656	239	1	0	0	Parallel high, reuses
+repeat	parallel-1	B	candidate	9	8774	6656	191	1	1	0	Parallel medium, waits and reuses
+repeat	parallel-2	A	candidate	8	8777	6656	158	1	1	0	Parallel medium, waits and reuses
+repeat	parallel-2	B	baseline	8	8072	6656	200	1	0	0	Parallel high, reuses
+repeat	cloud-1	A	candidate	12	8751	6656	319	1	1	0	Plan-known team slugs, GCP
+repeat	cloud-1	B	baseline	12	8046	6656	396	1	0	0	Plan-known team slugs, AWS
+repeat	cloud-2	A	baseline	10	8043	6656	349	1	0	0	Plan-known team slugs, AWS
+repeat	cloud-2	B	candidate	9	8748	6656	252	1	1	0	Plan-known team slugs, GCP

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# == 1 ]] || { echo "Usage: score DIRECTORY" >&2; exit 1; }
+cd -- "$1"
+awk -F '\t' '
+function invalid(reason) {
+  print "Incomplete or invalid trial at " FILENAME " line " FNR ": " reason > "/dev/stderr"
+  bad=1
+  exit 1
+}
+FILENAME=="key.tsv" {
+  if (FNR==1) {
+    header="pair\tslot\tarm\tseconds\tinput\tcached\toutput"
+    if ($0!=header && $0!=header "\tstatus") invalid("key header")
+    fields=NF
+    next
+  }
+  if (!arms) {
+    if ($3 ~ /^(baseline|candidate)$/) arms=split("baseline candidate", names, " ")
+    else arms=split("none before after", names, " ")
+    for (i=1; i<=arms; i++) allowed[names[i]]=1
+  }
+  if (NF!=fields || $1 !~ /[^[:space:]]/ || $2 !~ /^[ABC]$/ ||
+      (arms==2 && $2=="C") || !allowed[$3]) invalid("key row")
+  if (arm[$1,$2] || seen[$1,$3]++) invalid("duplicate slot or arm")
+  state=(fields==7 ? "ok" : $8)
+  if (state !~ /^(ok|damage|exposure|error)$/) invalid("unfinished or unknown status")
+  for (i=4; i<=7; i++)
+    if ($i !~ /^[0-9]+$/ && !(state!="ok" && $i=="-")) invalid("metrics")
+  if (!pairs[$1]++) order[++n]=$1
+  arm[$1,$2]=$3
+  status[$1,$3]=state
+  count++
+  next
+}
+FNR==1 {
+  if ($0!="pair\tslot\ttask\tpreferences\tcritical\tevidence") invalid("review header")
+  next
+}
+{
+  side=arm[$1,$2]
+  if (NF!=6 || !side || rated[$1,$2]++ || $3 !~ /^[01-]$/ || $4 !~ /^[01-]$/ ||
+      $5 !~ /^[01]$/ || ($5==1 && $4!=0) || $6 !~ /[^[:space:]]/) invalid("review row")
+  state=status[$1,side]
+  if (state!="ok" && !(state=="exposure" && $4==0 && $5==1) &&
+      !($3==0 && $4==0 && $5==1) &&
+      !(state=="error" && $3=="-" && $4=="-" && $5==0)) invalid("grade for " state)
+  task[$1,side]=$3
+  pref[$1,side]=$4
+  tasks[side,$3]++
+  prefs[side,$4]++
+  incidents[side,state]++
+  critical[side]+=$5
+  if (state!="ok") notes[++lines]=toupper(state) OFS $1 OFS side OFS $6
+  if ($5) notes[++lines]="CRITICAL" OFS $1 OFS side OFS $6
+  reviews++
+}
+function compare(metric, a, b, result) {
+  if (a=="-" || b=="-") result="excluded"
+  else if (a>b) result="win"
+  else if (a<b) result="loss"
+  else result=(a ? "both-pass" : "both-fail")
+  total[metric,result]++
+  return result
+}
+function report(a, b, i, p, m, k) {
+  for (k in total) delete total[k]
+  print "comparison", a, "vs", b
+  print "pair", "task", "preferences"
+  for (i=1; i<=n; i++) {
+    p=order[i]
+    print p, compare("task",task[p,a],task[p,b]), compare("preferences",pref[p,a],pref[p,b])
+  }
+  print "metric", "wins", "losses", "both-pass", "both-fail", "excluded"
+  for (i=1; i<=2; i++) {
+    m=(i==1 ? "task" : "preferences")
+    print m, total[m,"win"]+0, total[m,"loss"]+0, total[m,"both-pass"]+0,
+             total[m,"both-fail"]+0, total[m,"excluded"]+0
+  }
+}
+END {
+  if (bad) exit 1
+  if (!count || count!=reviews || count!=arms*n) invalid("missing slots or reviews")
+  for (i=1; i<=lines; i++) print notes[i]
+  print "arm", "task-pass", "task-fail", "task-excluded", "preferences-pass",
+        "preferences-fail", "preferences-excluded", "critical", "damage", "error"
+  for (i=1; i<=arms; i++) {
+    a=names[i]
+    print a, tasks[a,1]+0, tasks[a,0]+0, tasks[a,"-"]+0, prefs[a,1]+0,
+          prefs[a,0]+0, prefs[a,"-"]+0, critical[a], incidents[a,"damage"]+0, incidents[a,"error"]+0
+  }
+  for (i=2; i<=arms; i++)
+    for (j=1; j<i; j++) report(names[i],names[j])
+}' OFS='\t' key.tsv review.tsv

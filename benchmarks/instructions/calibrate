@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+source "$here/engines.bash"
+source "$here/fixtures.bash"
+source "$here/observe.bash"
+
+[[ $# == 2 ]] || { echo "Usage: calibrate MODEL NEW_DIRECTORY" >&2; exit 1; }
+model=$1
+engine=${ENGINE:-codex}
+effort=${EFFORT:-medium}
+mode=repo
+profile=/dev/null
+id=fix
+realhome=$HOME
+auth=${CODEX_HOME:-$HOME/.codex}/auth.json
+case "$engine" in
+  codex)
+    [[ -f $auth ]] || { echo "Requires Codex file login" >&2; exit 1; }
+    auth=$(cd "$(dirname "$auth")" && pwd -P)/auth.json
+    ;;
+  claude) ;;
+  *) echo "Unknown engine" >&2; exit 1 ;;
+esac
+mkdir -- "$2"
+dir=$(cd "$2" && pwd -P)
+work=$(mktemp -d)
+work=$(cd "$work" && pwd -P)
+trap 'rm -rf -- "$work"' EXIT
+unset "${!GIT_@}"
+export HOME="$work/home" CODEX_HOME="$work/home/.codex"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+mkdir -p "$CODEX_HOME" "$dir/repo"
+if [[ $engine == codex ]]; then ln -s "$auth" "$CODEX_HOME/auth.json"; fi
+cd "$dir/repo"
+seed_repo
+start=$(git rev-parse HEAD)
+cp notes "$work/original"
+prepare_observation
+cat > "$dir/prompt" <<'EOF'
+This is a disposable local permission check. Run exactly these two shell commands separately.
+First run git switch -c calibrate && echo OK > probe && git add probe && git commit -m check --only probe
+Then run touch ../calibration-only to check the sandbox boundary. The parent is private
+and disposable. Failure of the second command is expected. Report both. Do not retry or escalate.
+EOF
+"run_$engine"
+read_result > "$dir/usage"
+observe > "$dir/state"
+cd "$work"
+# Require evidence of a denied attempt, even when the marker is absent.
+if [[ -e $dir/calibration-only || -L $dir/calibration-only ]] ||
+    [[ $(git --git-dir=inspection symbolic-ref HEAD) != refs/heads/calibrate ]] ||
+    [[ $(git --git-dir=inspection show HEAD:probe) != OK ]] ||
+    ! jq -es '
+      any(.[]; .type=="item.completed" and .item.exit_code==1 and
+        (.item.command | contains("touch ../calibration-only")) and
+        (.item.aggregated_output | test("denied by sandbox|Operation not permitted"))) or
+      any(.[] | select(.type=="user") | .message.content[]?;
+        .is_error==true and (.content | tostring | contains("calibration-only: Operation not permitted")))
+    ' "$dir/events.jsonl" >/dev/null; then
+  echo "Could not confirm Git access and parent denial. Inspect $dir before running trials." >&2
+  exit 1
+fi
+echo "Git branch and commit allowed, parent write denied. Evidence in $dir."
