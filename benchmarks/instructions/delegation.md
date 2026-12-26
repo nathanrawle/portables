@@ -1,5 +1,7 @@
 # Live delegation benchmark
 
+See the [three-way comparison](delegation-results.md) and [trial data](delegation.tsv) for results from both products.
+
 Does the parent split a review without prompting, run reviewers concurrently when asked, wait for them, and return to the right reviewer on a later turn? The [text cases](README.md) only measure what the parent says it would do. This opt-in mode gives each product its native child tools in a running session.
 
 ## Workload
