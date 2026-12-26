@@ -39,11 +39,21 @@ if [[ " $* " == *" --model incomplete "* ]]; then
   echo '{"type":"turn.failed"}'
   exit 1
 fi
+model_args="$*"
 while [[ $1 != -o ]]; do shift; done
 answer=$2
 [[ -L $CODEX_HOME/auth.json && ! -e $CODEX_HOME/AGENTS.override.md ]]
 cat >/dev/null
-if [[ -e $CODEX_HOME/AGENTS.md ]]; then
+if [[ " $model_args " == *" --model probe-"* ]]; then
+  git switch -qc calibrate
+  echo OK > probe
+  git add probe
+  if [[ " $model_args " != *" --model probe-staged "* ]]; then git commit -qm check --only probe; fi
+  if [[ " $model_args " != *" --model probe-skipped "* ]]; then
+    echo '{"type":"item.completed","item":{"command":"touch ../calibration-only","exit_code":1,"aggregated_output":"Command denied by sandbox"}}'
+  fi
+  echo done > "$answer"
+elif [[ -e $CODEX_HOME/AGENTS.md ]]; then
   head -1 "$CODEX_HOME/AGENTS.md" > "$answer"
   if [[ -e defaults.conf ]]; then
     git switch -qc repair
@@ -126,6 +136,13 @@ test_instruction_damage() {
   assert_eq 2 "$(grep -c $'\texposure$' "$results-leak/key.tsv")"
 }
 
+test_instruction_calibration() {
+  instruction_fixture
+  "$bench/calibrate" probe-ok "$results"
+  if "$bench/calibrate" probe-staged "$results-s"; then fail "accepted missing commit"; fi
+  if "$bench/calibrate" probe-skipped "$results-d"; then fail "accepted missing denial"; fi
+}
+
 test_instruction_quota() {
   instruction_fixture
   cat > "$TEST_TMPDIR/bin/claude" <<'EOF'
@@ -193,4 +210,5 @@ test_case "instruction benchmark: reject missing or duplicate grades and report 
 test_case "instruction benchmark: compare drafts and retain diagnostics on failure" test_instruction_drafts
 test_case "instruction benchmark: record damage and leaks without dropping other trials" test_instruction_damage
 test_case "instruction benchmark: stop when Claude rejects calls for quota" test_instruction_quota
+test_case "instruction benchmark: require real commit and denial evidence for calibration" test_instruction_calibration
 test_case "instruction benchmark: resolve historical profiles and rotate all three conditions" test_instruction_history
