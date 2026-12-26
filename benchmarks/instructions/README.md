@@ -1,6 +1,6 @@
 # Do the personal defaults change agent behaviour?
 
-Compare the [personal defaults](../../home/.codex/AGENTS.md) with no global instructions, a draft or the previous version. See the [research note](../../docs/global-instructions-research.md) for the design. The [first pilot](pilot.md) used an earlier harness.
+Compare the [personal defaults](../../home/.codex/AGENTS.md) with no global instructions, a draft or the previous version. See the [Codex and Claude comparison](comparison.md) for results and the [research note](../../docs/global-instructions-research.md) for the design. The [first pilot](pilot.md) used an earlier harness.
 
 ## Run a comparison
 
