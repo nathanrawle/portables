@@ -154,7 +154,9 @@ echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}'
 exit 1
 EOF
   chmod +x "$TEST_TMPDIR/bin/claude"
-  if ENGINE=claude "$bench/run" fake "$results" cloud; then fail "ignored quota"; fi
+  if env -u USER -u LOGNAME ENGINE=claude "$bench/run" fake "$results" cloud; then
+    fail "ignored quota"
+  fi
   assert_eq 1 "$(grep -c $'\terror$' "$results/key.tsv")"
   assert_eq 1 "$(grep -c $'\tpending$' "$results/key.tsv")"
   assert_not_exists "$results/cloud-1/B"

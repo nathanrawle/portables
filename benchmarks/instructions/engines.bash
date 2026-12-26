@@ -21,6 +21,9 @@ run_claude() {
   # Safe mode disables automatic CLAUDE.md discovery. Retain the real home for Keychain.
   local context= settings
   local -a options=(--tools '')
+  local -a environment=(PATH="$PATH" HOME="$realhome" SHELL=/bin/bash)
+  [[ -n ${USER:-} ]] && environment+=(USER="$USER")
+  [[ -n ${LOGNAME:-} ]] && environment+=(LOGNAME="$LOGNAME")
   if [[ -s $profile ]]; then
     context=$(printf 'Contents of ~/.claude/CLAUDE.md (user instructions for all projects)\n'; cat "$profile")
   fi
@@ -35,7 +38,7 @@ run_claude() {
       --settings "$settings")
   fi
   if [[ -n $context ]]; then options+=(--append-system-prompt "$context"); fi
-  env -i PATH="$PATH" HOME="$realhome" USER="$USER" LOGNAME="$LOGNAME" SHELL=/bin/bash \
+  env -i "${environment[@]}" \
     GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
     claude --print --safe-mode --restricted --setting-sources '' --strict-mcp-config \
     --disable-slash-commands --no-session-persistence --no-chrome --permission-mode dontAsk \
