@@ -212,7 +212,7 @@ while preserving custom destinations and rejecting unrelated broken links.
 - `machine-tools/`: tool requirements and configuration hooks.
 - `home/`: linked dotfiles and application configuration.
 - `tests/`: dependency-free shell harness and isolated fixtures.
-- [Global instruction benchmarks](benchmarks/instructions/README.md) compare agent behaviour in disposable repositories and text scenarios. Live trials use Codex quota and run separately from the test suite.
+- [Global instruction benchmarks](benchmarks/instructions/README.md) compare agent behaviour in disposable repositories and text scenarios. Live trials use Codex or Claude Code quota and run separately from the test suite.
 
 ```bash
 bash tests/run --list tests/maintenance_test.bash

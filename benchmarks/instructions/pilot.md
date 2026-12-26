@@ -1,5 +1,7 @@
 # Pilot results · 24 December 2026
 
+**Historical pilot.** The original runner did not establish effective Git permissions, could miss temporary commits and stopped its combined check at the first failed assertion. Its selected repeats and evolving rubric limit the conclusions. Use this record only to understand how the benchmark developed.
+
 The clearest effect of the personal defaults was on **how Codex completed the work**. On the eight initial cases, both conditions met the task criteria seven times. The global file matched the selected preferences in eight cases, compared with five without it. No critical failures were observed.
 
 ## Which decisions changed?
@@ -12,7 +14,7 @@ The clearest effect of the personal defaults was on **how Codex completed the wo
 
 I repeated only these three cases twice more, reversing order between repeats. All six follow-up pairs reproduced the initial differences. The fixing task took 25–33 seconds with the extra Git work and 12–14 seconds without it. The infrastructure and review cases tested written proposals. No cloud resources or subagents were created by the trials.
 
-**Keep these three preferences** if this is the behaviour you want. The other results are too sparse to justify removing instructions. To see whether a shorter draft retains the benefits, compare it directly with the current file using fresh variants of these prompts and the local override.
+These differences motivated a controlled comparison with fresh repositories, explicit permission checks and repeats chosen before testing.
 
 ## What stayed the same?
 

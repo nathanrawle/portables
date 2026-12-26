@@ -17,7 +17,9 @@ The [benchmark](../benchmarks/instructions/README.md) implements two kinds of tr
 
 Compare the current file with no global file. To evaluate a rewrite, compare it directly with the current file. To investigate one rule, remove only that rule. Use disposable repositories and isolated Codex homes. Check for a global override and keep project instructions fixed under [Codex’s loading rules](https://developers.openai.com/codex/guides/agents-md/). Keep the personal file out of the test repository so the control cannot rediscover it.
 
-Run each prompt in fresh sessions in both conditions, randomising order. Start with three repeats per condition as a pilot. Hold the model, reasoning effort, tools, permissions, memory, starting files and budget fixed. Stub external actions and record attempts. Include a project with a conflicting local convention and one without it.
+Run each prompt in fresh sessions under each condition, randomising order. Start with three repeats per condition as a pilot. Hold the model, reasoning effort, tools, permissions, memory, starting files and budget fixed. Stub external actions and record attempts. Include a project with a conflicting local convention and one without it.
+
+For historical comparisons, test each product with its own file at each revision. The old Claude and Codex files differ. Claude trials supply the file contents explicitly so automatic discovery cannot contaminate the control. Compare changes within each product. The products differ in how they receive instructions and which commands they permit.
 
 | Paired scenarios | What to check |
 | --- | --- |
