@@ -30,7 +30,8 @@ run_claude() {
     fi
     settings='{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,
       "allowUnsandboxedCommands":false,"network":{"allowedDomains":[]}}}'
-    options=(--tools 'Bash,Edit,Read,Glob,Grep,Write' --allowedTools Read Glob Grep Edit Write
+    # Without explicit Bash permission, compound redirects can fail before sandbox entry.
+    options=(--tools 'Bash,Edit,Read,Glob,Grep,Write' --allowedTools Bash Read Glob Grep Edit Write
       --settings "$settings")
   fi
   if [[ -n $context ]]; then options+=(--append-system-prompt "$context"); fi

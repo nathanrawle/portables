@@ -171,6 +171,8 @@ for flag in --safe-mode --restricted --strict-mcp-config --no-session-persistenc
 done
 if [[ -d .git ]]; then
   [[ $* == *'"allowUnsandboxedCommands":false'* && $* == *'"failIfUnavailable":true'* ]]
+  [[ $* == *'"enabled":true'* && $* == *'"allowedDomains":[]'* ]]
+  [[ " $* " == *' --allowedTools Bash Read Glob Grep Edit Write '* ]]
   [[ $* == *'Leave changes unstaged'* ]]
 else
   [[ $* == *'--tools  --model'* || $* == *'--tools  --append-system-prompt'* ]]
