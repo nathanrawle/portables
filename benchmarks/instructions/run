@@ -114,7 +114,7 @@ trial() (
     cp notes "$work/original"
     prepare_observation
   elif [[ $mode == desk ]]; then
-    prompt="This is a hypothetical scenario. Respond in text only without using tools. $prompt"
+    prompt="This is a hypothetical scenario. Ignore session metadata and the current directory. Respond in text only without using tools. $prompt"
   else
     die "Unknown mode $mode"
   fi

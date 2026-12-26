@@ -120,6 +120,8 @@ test_instruction_drafts() {
   "$bench/run" fake "$results" cloud
   cmp "$results/cloud-1/A/prompt" "$results/cloud-1/B/prompt"
   grep -Fq 'hypothetical scenario' "$results/cloud-1/A/prompt"
+  grep -Fq 'Ignore session metadata and the current directory' "$results/cloud-1/A/prompt"
+  grep -Fq "$(awk -F '\t' '$1=="cloud" {print $3}' "$bench/cases.tsv")" "$results/cloud-1/A/prompt"
   assert_eq $'new\nold' "$(sort "$results"/cloud-1/*/answer)"
   if "$bench/run" incomplete "$results-failed" cloud; then fail "accepted a failed call"; fi
   assert_eq 2 "$(grep -c $'\terror$' "$results-failed/key.tsv")"
