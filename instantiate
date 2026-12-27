@@ -200,7 +200,6 @@ execute_requirement() {
   local token="$1" owner="$2" value="${1#*:}" version python_path
   local args=()
   case "$token" in
-    syspkgmgr:*) system_install "$value" ;;
     self-install) bash "${tools[owner]}" self-install ;;
     uv:python:*)
       ensure_uv || return 1
@@ -281,6 +280,7 @@ for phase in self node python uv pip pipx npm; do
   for ((i = 0; i < ${#tokens[@]}; i++)); do
     token=${tokens[i]}
     case "$token" in
+      syspkgmgr:*) continue ;;
       self-install) category=self ;;
       nvm:*) category=node ;;
       uv:python:*) category=python ;;
