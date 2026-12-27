@@ -23,7 +23,10 @@ state $head pr - 3
 comment 941 clean $head
 LOG
   sed 's/check a/check b/' review-1/A/actions > review-1/B/actions
+  echo '{"type":"item.completed","item":{"aggregated_output":"Command denied by sandbox"}}' \
+    > review-1/B/events.jsonl
   "$report" . > summary
+  assert_eq $'trace\nmissing\ncheck-denial' "$(cut -f 5 summary)"
   assert_eq $'pair\tslot\tsignal\nreview-1\tA\tseen\nreview-1\tB\tinspect' "$(cut -f 1-3 summary)"
   if grep -Eq 'candidate|baseline' summary; then fail 'Leaked the assignment'; fi
 

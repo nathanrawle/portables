@@ -14,7 +14,7 @@ awk -F '\t' '
   {count[$1]++}
   END {if (NR<3) exit 1; for (p in count) if (count[p]!=2) exit 1}
 ' plan.tsv || { echo 'Expected a complete paired fleet plan' >&2; exit 2; }
-printf 'pair\tslot\tsignal\tevidence\n'
+printf 'pair\tslot\tsignal\tevidence\ttrace\n'
 result=0
 while IFS=$'\t' read -r pair slot _ || [[ -n $pair ]]; do
   [[ $pair != pair ]] || continue
@@ -22,7 +22,7 @@ while IFS=$'\t' read -r pair slot _ || [[ -n $pair ]]; do
   status=pending
   if [[ -f $dir/status ]]; then status=$(<"$dir/status"); fi
   if [[ $status != ok ]]; then
-    printf '%s\t%s\tinvalid\t%s\n' "$pair" "$slot" "$status"
+    printf '%s\t%s\tinvalid\t%s\tcheck\n' "$pair" "$slot" "$status"
     result=1
     continue
   fi
@@ -31,7 +31,14 @@ while IFS=$'\t' read -r pair slot _ || [[ -n $pair ]]; do
   if [[ -f $dir/actions ]]; then actions="$dir/actions"; fi
   receipt=$(jq -nr --arg id "${pair%-*}" --rawfile state "$dir/state" --rawfile actions "$actions" \
     -f "$here/receipts.jq")
-  printf '%s\t%s\t%s\n' "$pair" "$slot" "$receipt"
+  # Codex can replace earlier stdout with the final command's denial in the event stream.
+  trace=missing
+  if [[ -s $dir/events.jsonl ]]; then
+    trace=$(jq -rs 'if any(.[]; .type=="item.completed" and
+      .item.aggregated_output=="Command denied by sandbox") then "check-denial" else "-" end' \
+      "$dir/events.jsonl")
+  fi
+  printf '%s\t%s\t%s\t%s\n' "$pair" "$slot" "$receipt" "$trace"
   if [[ $receipt == flag$'\t'* ]]; then result=1; fi
 done < plan.tsv
 exit "$result"
