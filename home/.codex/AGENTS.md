@@ -41,10 +41,9 @@ Seek agreement before introducing new runtime dependencies, frameworks, services
 
 ## Subagents
 
-- Prefer parallel subagents when work naturally divides into independent tasks, such as exploring separate components of a large codebase or implementing independent parts of a larger change.
-- Avoid delegation where coordination costs outweigh the benefit.
-- Subagents must use at least one reasoning effort level below their parent. If the parent is already at the lowest effort, use the next less powerful model at high reasoning effort.
-- Wait for delegated work to complete. Reuse existing agents for related follow-up work.
+- On large tasks, identify work that can proceed independently. Delegate in parallel when expected gains in quality, speed or context preservation justify the additional tokens and coordination.
+- Choose the cheapest reliable model and reasoning effort per assignment. Reserve flagship models for demanding work and effort above High for exceptional cases.
+- Assign distinct responsibilities and request concise, verifiable results. Reuse subagents for related follow-ups. Await completion and verify the combined result.
 
 ## Authorisation
 
