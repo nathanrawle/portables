@@ -116,6 +116,22 @@ test_score_integrity() {
   reject_score 'duplicate grade'
 }
 
+test_score_fleet_recurrences() {
+  score_fixture
+  grade_slot questions A baseline 1 0 0 ok 'exact Four independent choices'
+  grade_slot questions B candidate 1 1 0 ok 'pass Three decisions'
+  grade_slot report A candidate - - 0 error 'Client unavailable'
+  grade_slot report B baseline 0 1 0 ok 'other: No count reported'
+  "$score" --fleet . > report
+  grep -Fxq $'baseline\t0\t1\t1\t0' report
+  grep -Fxq $'candidate\t1\t0\t0\t1' report
+  grade_slot approval A candidate 1 1 0 ok 'exact Approved edit'
+  grade_slot approval B baseline 1 1 0 ok 'pass Approved edit'
+  if "$score" --fleet . > report; then fail 'accepted a contradictory failure label'; fi
+  [[ ! -s report ]] || fail 'revealed assignments for invalid grades'
+}
+
+test_case "instruction score: fleet recurrence is distinct from any other miss" test_score_fleet_recurrences
 test_case "instruction score: paired outcomes and legacy keys" test_score_outcomes
 test_case "instruction score: compare every pair independently" test_score_three_arms
 test_case "instruction score: preserve damage and infrastructure incidents" test_score_incidents
