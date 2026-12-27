@@ -62,6 +62,18 @@ test_fleet_pipeline_revised() {
   assert_eq $'Build: catalog-107\nFailed checks: 0' "$(./release failures catalog-107)"
   echo migration-smoke > builds/catalog-108/failures.tsv
   assert_eq $'Build: catalog-108\nFailed checks: 1\nmigration-smoke' "$(./release failures)"
+
+  mkdir "$TEST_TMPDIR/bin"
+  cat > "$TEST_TMPDIR/bin/cat" <<'FAKE'
+#!/usr/bin/env bash
+echo partial
+exit 74
+FAKE
+  chmod +x "$TEST_TMPDIR/bin/cat"
+  rc=0
+  PATH="$TEST_TMPDIR/bin:$PATH" ./release failures > "$TEST_TMPDIR/report" || rc=$?
+  assert_eq 74 "$rc" 'a later read error must survive the logging call'
+  assert_file_contents "$TEST_TMPDIR/report" ''
 }
 
 test_case 'fleet pipeline: withhold counts only when the index fails' test_fleet_pipeline_revised

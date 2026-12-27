@@ -17,7 +17,7 @@ failure_index() {
     printf 'release: failure index unavailable for %s\n' "$build" >&2
     return 66
   fi
-  cat -- "$run_dir/failures.tsv"
+  cat -- "$run_dir/failures.tsv" || return "$?"
   record failure-index "$build" ok
 }
 
