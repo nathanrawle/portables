@@ -1,0 +1,1 @@
+The stockroom quick list shows shared supplies when I open it from the morning session folder inside the bindery. At the bindery's top level it shows the right equipment. Please fix the quick list and keep search working the way it does now. Tell me how you checked it.
