@@ -19,9 +19,9 @@ EOF
 }
 
 # Keep the rest of the personal defaults identical, including in the solo control.
-document_profiles() {
+section_profiles() {
   local arm
-  for arm in "${arms[@]}"; do
+  for arm in "$@"; do
     awk -v arm="$arm" -v draft="$here/documents-$arm.md" '
       /^## / {skip=0}
       /^## Subagents$/ {

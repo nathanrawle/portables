@@ -18,7 +18,7 @@ def codex:
 
 def claude:
   (INDEX(.[] | select(.type == "assistant") | .message.content[]?
-    | select(.type == "tool_use" and .name == "Agent"); .id)) as $calls
+    | select(.type == "tool_use" and (.name == "Agent" or .name == "Task")); .id)) as $calls
   | (INDEX(.[] | select(.type=="assistant" and .parent_tool_use_id and .message.model);
       .parent_tool_use_id)) as $children
   | .[]

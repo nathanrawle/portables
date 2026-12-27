@@ -113,7 +113,10 @@ read_claude_turn() {
 delegation_trial() {
   local prompt follow=- thread= event= before=$SECONDS deadline=$((SECONDS+600))
   local in_fd out_fd pid
-  if [[ $suite == documents ]]; then
+  if [[ $suite == judgement ]]; then
+    prompt=$(judgement_prompt "$id" "${pair##*-}" "$arm")
+    judgement_fixture "$id" seed "${pair##*-}"
+  elif [[ $suite == documents ]]; then
     IFS=$'\t' read -r _ _ prompt < <(awk -F '\t' -v id="$id" '$1==id' "$cases")
     seed_documents "$id" "${pair##*-}"
   else
@@ -122,8 +125,8 @@ delegation_trial() {
   fi
   cp -R "$repo" "$work/original"
   printf '%s\n' "$prompt" > "$dir/prompt"
-  if [[ $suite == documents ]]; then
-    # Copying 1,000 files is fixture setup, not review time.
+  if [[ $suite == documents || $suite == judgement ]]; then
+    # Exclude fixture generation and copying from the measured review time.
     before=$SECONDS deadline=$((SECONDS+600))
   fi
   coproc CLIENT { delegation_client 2>"$dir/stderr"; }
@@ -147,7 +150,7 @@ delegation_trial() {
   wait "$pid" 2>/dev/null || :
   trap - EXIT
   jq -ers --arg engine "$engine" -f "$here/delegation-metrics.jq" "$dir/events.jsonl" > "$dir/metrics.json"
-  if [[ $suite == documents ]]; then
+  if [[ $suite == documents || $suite == judgement ]]; then
     jq -es --arg engine "$engine" -f "$here/documents-usage.jq" "$dir/events.jsonl" > "$dir/requests.json"
   fi
   jq -ers --arg engine "$engine" '

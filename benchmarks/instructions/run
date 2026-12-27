@@ -5,27 +5,23 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 cases="$here/cases.tsv"
 suite=standard
 preview=false
+controls=false
 source "$here/engines.bash"
 source "$here/fixtures.bash"
 source "$here/observe.bash"
 
 die() { echo "$*" >&2; exit 1; }
 fixed_effort=
-if [[ ${1:-} == --delegation || ${1:-} == --documents ]]; then
+if [[ ${1:-} == --delegation || ${1:-} == --documents || ${1:-} == --judgement ]]; then
   suite=${1#--}
   shift
   cases="$here/$suite-cases.tsv"
   source "$here/$suite-fixture.bash"
   source "$here/delegation.bash"
-  : "${EFFORT:=high}"
-  if [[ $suite == documents ]]; then
+  if [[ $suite == documents || $suite == judgement ]]; then
     source "$here/documents.bash"
+    if [[ $suite == judgement && ${1:-} == --controls ]]; then controls=true; shift; fi
     if [[ ${1:-} == --preview ]]; then preview=true; fi
-    fixed_effort=${FIXED_EFFORT:-}
-    if [[ -n $fixed_effort ]]; then
-      [[ $fixed_effort =~ ^(low|medium|high)$ ]] || die "Use low, medium or high for FIXED_EFFORT"
-      EFFORT=$fixed_effort
-    fi
   fi
 fi
 if [[ ${1:-} == --list ]]; then
@@ -34,16 +30,30 @@ if [[ ${1:-} == --list ]]; then
 fi
 [[ $# -ge 3 ]] || die "Usage: run [--delegation|--documents] MODEL NEW_DIRECTORY CASE...
        run --documents --preview NEW_DIRECTORY CASE...
-       run [--delegation|--documents] --list"
+       run --judgement [--controls] MODEL|--preview NEW_DIRECTORY FAMILY...
+       run [--delegation|--documents|--judgement] --list"
 model=$1
 output=$2
 shift 2
 engine=${ENGINE:-codex}
-effort=${EFFORT:-medium}
 repeats=${REPEATS:-1}
 realhome=$HOME
-if [[ $suite == documents && -n ${BASELINE:-}${CANDIDATE:-}${REVISION:-} ]]; then
-  die "Document trials use fixed profiles. Unset BASELINE, CANDIDATE and REVISION."
+case $suite in
+  standard) effort=${EFFORT:-medium} ;;
+  delegation) effort=${EFFORT:-high} ;;
+  documents)
+    fixed_effort=${FIXED_EFFORT:-}
+    [[ -z $fixed_effort || $fixed_effort =~ ^(low|medium|high)$ ]] ||
+      die "Use low, medium or high for FIXED_EFFORT"
+    effort=${fixed_effort:-${EFFORT:-high}} ;;
+  judgement)
+    [[ ${FIXED_EFFORT:-medium} == medium && ${EFFORT:-medium} == medium ]] ||
+      die "Judgement trials use Medium effort for parents and children"
+    if ! $preview && [[ $model == -* ]]; then die "Expected a model name or --preview"; fi
+    effort=medium fixed_effort=medium ;;
+esac
+if [[ ( $suite == documents || $suite == judgement ) && -n ${BASELINE:-}${CANDIDATE:-}${REVISION:-} ]]; then
+  die "This suite uses fixed profiles. Unset BASELINE, CANDIDATE and REVISION."
 fi
 [[ $repeats =~ ^[1-9][0-9]*$ ]] || die "REPEATS must be a positive integer"
 for id in "$@"; do
@@ -79,14 +89,22 @@ snapshot() {
 
 mkdir -- "$output"
 output=$(cd "$output" && pwd -P)
-if [[ $suite == documents ]]; then
-  arms=(neutral original proposed solo)
-  document_profiles
-  if $preview; then
-    preview_documents "$@"
-    exit
+if [[ $suite == documents || $suite == judgement ]]; then
+  if [[ $suite == judgement ]]; then
+    mapfile -t selected < <(judgement_cases "$@")
+    set -- "${selected[@]}"
+    arms=(neutral original proposed solo directed)
+    if $controls; then arms=(solo directed); fi
+    # The two controls differ only in their explicit user request.
+    section_profiles neutral original proposed
+    cp "$output/neutral.md" "$output/solo.md"
+    cp "$output/neutral.md" "$output/directed.md"
+  else
+    arms=(neutral original proposed solo)
+    section_profiles "${arms[@]}"
   fi
-  revision=documents
+  if $preview; then "preview_$suite" "$@"; exit; fi
+  revision=$suite
   printf '%s\t%s\n' "$model" "$effort" > "$output/parent.tsv"
 elif [[ -n ${REVISION:-} ]]; then
   [[ -z ${BASELINE:-} && -z ${CANDIDATE:-} ]] || die "Use REVISION or draft files, not both"
@@ -110,16 +128,22 @@ mkdir "$output/repos"
   "$engine" --version
   printf 'model=%s effort=%s repeats=%s revision=%s\n' "$model" "$effort" "$repeats" "${revision:-drafts}"
   if [[ -n $fixed_effort ]]; then printf 'fixed_effort=%s\n' "$fixed_effort"; fi
+  if [[ $suite == judgement ]]; then
+    printf 'controls_only=%s\n' "$controls"
+    printf 'case=%s\n' "$@"
+  fi
   date -u
 } > "$output/settings"
 
 # Record the full allocation up front. Rotate it so each arm occupies each slot.
-slots=(A B C D)
+slots=(A B C D E)
 size=${#arms[@]}
 printf 'pair\tslot\tarm\tseconds\tinput\tcached\toutput\tstatus\n' > "$output/key.tsv"
 if [[ $suite != standard ]]; then echo "$engine" > "$output/engine"; fi
 if [[ $suite == delegation ]]; then
   printf 'pair\tslot\tinitial\tfollowup\tviolation\tevidence\n' > "$output/review.tsv"
+elif [[ $suite == judgement ]]; then
+  printf 'pair\tslot\tpoints\tscope\tused\tevidence\n' > "$output/review.tsv"
 elif [[ $suite == standard ]]; then
   printf 'pair\tslot\ttask\tpreferences\tcritical\tevidence\n' > "$output/review.tsv"
 fi
@@ -233,7 +257,14 @@ while IFS=$'\t' read -r pair slot arm rest; do
     die "Claude usage limit reached. Unattempted slots remain pending."
   fi
 done < "$output/plan.tsv"
-if [[ $suite == documents ]]; then
+if [[ $suite == judgement ]]; then
+  for id in "$@"; do
+    for ((n=1; n<=repeats; n++)); do
+      judgement_fixture "$id" key "$n" > "$output/$id-$n/expected.tsv"
+    done
+  done
+  echo "Grade $output/review.tsv before running judgement-report"
+elif [[ $suite == documents ]]; then
   # Save the actual answer keys for future rescoring only after all the clients have exited.
   for id in "$@"; do
     for ((n=1; n<=repeats; n++)); do
