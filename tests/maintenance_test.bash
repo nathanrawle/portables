@@ -726,6 +726,19 @@ test_maintenance_hook_protocol() {
   done
 }
 
+test_maintenance_bash_requires_framework_file() {
+  maintenance_fixture
+  cp "$REPO_ROOT/machine-tools/bash.sh" "$FIXTURE/machine-tools/"
+  local framework="$HOME/.oh-my-bash/oh-my-bash.sh"
+  mkdir -p "$framework"
+  if bash "$FIXTURE/configure" bash; then fail 'accepted a directory as the Bash framework'; fi
+
+  rmdir "$framework"
+  printf '# framework\n' >"$HOME/framework.sh"
+  ln -s "$HOME/framework.sh" "$framework"
+  bash "$FIXTURE/configure" bash
+}
+
 test_maintenance_configs_do_not_upgrade_or_rewrite_payload() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/python.sh" "$REPO_ROOT/machine-tools/bash.sh" "$FIXTURE/machine-tools/"
@@ -795,6 +808,7 @@ test_case 'maintenance: language backends preserve requests and configure last' 
 test_case 'maintenance: NVM activates Node for the npm phase' test_maintenance_nvm_activates_node_for_npm
 test_case 'maintenance: bootstrap runs with system Bash' test_maintenance_bash32_bootstrap
 test_case 'maintenance: every hook validates actions and supports help' test_maintenance_hook_protocol
+test_case 'maintenance: Bash requires a framework file and accepts a symlink' test_maintenance_bash_requires_framework_file
 test_case 'maintenance: configuration completes missing setup without upgrades' test_maintenance_configs_do_not_upgrade_or_rewrite_payload
 test_case 'maintenance: failed Go install removes partial tree before restore' test_maintenance_go_removes_partial_tree_before_restore
 

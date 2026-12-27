@@ -73,7 +73,7 @@ require_git_version() {
 require_files() {
   local file missing=0
   for file in "$@"; do
-    if [[ ! -r "$file" ]]; then
+    if [[ ! -f "$file" || ! -r "$file" ]]; then
       log -e "required file unavailable: $file"
       missing=1
     fi
