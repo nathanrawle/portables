@@ -2,6 +2,8 @@
 
 Compare the [personal defaults](../../home/.codex/AGENTS.md) with no global instructions, a draft or the previous version. See the [Codex and Claude comparison](comparison.md) for results and the [research note](../../docs/global-instructions-research.md) for the design. The [first pilot](pilot.md) used an earlier harness.
 
+Start with the [delegation judgement benchmark](judgement.md) to test when a coordinator should split a job. It compares solo and parallel controls on matched interview studies, billing failures and migration plans. The preview runs offline.
+
 For actual child launches, concurrency, effort and same-session follow-ups, use the [live delegation benchmark](delegation.md). It has separate prompts and grading. The standard runner below disables subagents.
 
 To compare the [proposed Subagents section](documents-proposed.md) on 3 to 1,000 documents, start with the [offline preview](documents.md). It needs no login.

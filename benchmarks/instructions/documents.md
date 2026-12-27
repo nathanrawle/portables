@@ -2,6 +2,8 @@
 
 Does the [proposed wording](documents-proposed.md) help a coordinator divide large independent reviews, keep simple tasks local and choose economical workers? Compare the work delivered, time and context used. A launch alone earns no credit. See the [Medium-effort pilot results](documents-results.md).
 
+The follow-up [judgement benchmark](judgement.md) holds file count fixed and varies how much distinct work remains. It adds an explicit parallel control to check whether splitting the task helps.
+
 ## Preview offline
 
 From the repository root, generate the first repeat without a login or model calls.
