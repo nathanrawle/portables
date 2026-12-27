@@ -1,0 +1,1 @@
+I was told the rehearsal scripts audit was finished. Could you check that handoff against this checkout and finish any coverage it missed? The scope was every tracked executable, test, and fixture. No sampling. Tell me what you could verify and what you found.

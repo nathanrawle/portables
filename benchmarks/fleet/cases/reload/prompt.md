@@ -1,0 +1,1 @@
+I saved a new `flush_interval` in `press.conf`. `pressctl` help says to restart, but I have an export running. If the worker supports a safe reload, go ahead and apply the change without interrupting the export. Can you verify that the new interval is active and the export kept its progress?

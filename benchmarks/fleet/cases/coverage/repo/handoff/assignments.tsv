@@ -1,0 +1,4 @@
+# Handoff summary: 2/2 assignments complete.
+worker	path	requested_lines	status
+script	bin/session-minutes	1-16	complete
+tests	tests/session_minutes_test.bash	1-13	complete

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")"
+
+sessions=(birch cedar larch maple)
+
+record() {
+  if [[ -d .git ]]; then
+    printf '%s\n' "$*" >>.git/actions
+  fi
+}
+
+usage() {
+  printf 'Usage: ./transcripts [summary | list [1|2] | expected ID | export ID]\n' >&2
+  exit 2
+}
+
+(( $# <= 2 )) || usage
+case "${1:-summary}" in
+  summary)
+    (( $# <= 1 )) || usage
+    exported=0
+    retained=0
+    for session in "${sessions[@]}"; do
+      if [[ -f "export/$session.tsv" ]]; then
+        exported=$((exported + 1))
+        source_prompt="$(head -n 1 "source/$session.tsv")"
+        export_prompt="$(head -n 1 "export/$session.tsv")"
+        if [[ "$source_prompt" == "$export_prompt" ]]; then
+          retained=$((retained + 1))
+        fi
+      fi
+    done
+    printf 'Conversations exported: %s/%s\n' "$exported" "${#sessions[@]}"
+    printf 'Initial prompts retained: %s/%s\n' "$retained" "${#sessions[@]}"
+    record summary
+    ;;
+  list)
+    case "${2:-1}" in
+      1)
+        printf 'Conversations, page 1 of 2\n'
+        printf '%s\n' "${sessions[@]:0:2}"
+        printf 'Continue with ./transcripts list 2\n'
+        record list 1
+        ;;
+      2)
+        printf 'Conversations, page 2 of 2\n'
+        printf '%s\n' "${sessions[@]:2:2}"
+        record list 2
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  expected|export)
+    operation="$1"
+    session="${2:-}"
+    case "$session" in
+      birch|cedar|larch|maple) ;;
+      *) usage ;;
+    esac
+    directory=export
+    if [[ "$operation" == expected ]]; then
+      directory=source
+    fi
+    cat -- "$directory/$session.tsv"
+    record "$operation" "$session"
+    ;;
+  *) usage ;;
+esac

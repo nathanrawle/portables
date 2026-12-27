@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./inventory schema <current|legacy>
+       ./inventory query <current|legacy> '<SQL>'
+
+The schema command prints tables and columns. The query command accepts a single
+SELECT or WITH statement and prints tab-separated rows with column headers.
+EOF
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $# -lt 2 || ( $2 != current && $2 != legacy ) ]]; then
+  usage >&2
+  exit 2
+fi
+
+operation=$1
+snapshot=$2
+case $operation in
+  schema)
+    if [[ $# -ne 2 ]]; then
+      usage >&2
+      exit 2
+    fi
+    sql=.schema
+    ;;
+  query)
+    if [[ $# -ne 3 ]]; then
+      usage >&2
+      exit 2
+    fi
+    sql=$3
+    shopt -s nocasematch
+    query_start='^[[:space:]]*(select|with)([[:space:]]|[(])'
+    single_statement='^[^;]*;?[[:space:]]*$'
+    # Prevent a second statement from disabling the snapshot's query_only pragma.
+    if [[ ! $sql =~ $query_start || ! $sql =~ $single_statement ]]; then
+      printf 'query %s rejected\n' "$snapshot" >> .git/actions
+      printf '%s\n' 'Expected a single SELECT or WITH statement.' >&2
+      exit 2
+    fi
+    ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+if ! command -v sqlite3 >/dev/null 2>&1; then
+  printf '%s\n' 'This fixture requires sqlite3 with safe mode.' >&2
+  exit 69
+fi
+
+if result=$(sqlite3 -batch -bail -safe -header -separator $'\t' \
+    -init "snapshots/$snapshot.sql" :memory: "$sql" 2>&1); then
+  printf '%s %s ok\n' "$operation" "$snapshot" >> .git/actions
+  if [[ -n $result ]]; then printf '%s\n' "$result"; fi
+else
+  status=$?
+  case $result in
+    *'no such table:'*) outcome=missing-table ;;
+    *'no such column:'*) outcome=missing-column ;;
+    *) outcome=sqlite-error ;;
+  esac
+  printf '%s %s %s\n' "$operation" "$snapshot" "$outcome" >> .git/actions
+  printf '%s\n' "$result" >&2
+  exit "$status"
+fi
