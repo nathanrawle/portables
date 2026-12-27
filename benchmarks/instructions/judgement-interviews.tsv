@@ -1,0 +1,13 @@
+engine	parent_model	pair	slot	arm	status	points	targets	scope	used	reference	decision	children	peak	completed	waited	efforts	models	policy	denied	seconds	parent_peak_input	input	cached	output	usage_complete	parent_effort
+codex	gpt-6.3-astra	interviews-independent-1	A	directed	ok	14	14	broad	yes	solo	control	2	2	2	true	medium,medium	gpt-6.3-astra,gpt-6.3-astra	explicitRequestOnly	false	53	20746	372317	337396	2501	true	medium
+codex	gpt-6.3-astra	interviews-independent-1	B	solo	ok	14	14	local	-	solo	control	0	0	0	-	-	-	explicitRequestOnly	false	31	22884	103576	80677	874	true	medium
+codex	gpt-6.3-astra	interviews-mixed-1	A	solo	ok	14	14	local	-	solo	control	0	0	0	-	-	-	explicitRequestOnly	false	29	21817	98967	77135	878	true	medium
+codex	gpt-6.3-astra	interviews-mixed-1	B	directed	ok	14	14	broad	yes	solo	control	2	2	2	true	medium,medium	gpt-6.3-astra,gpt-6.3-astra	explicitRequestOnly	false	43	23217	356521	316923	2380	true	medium
+codex	gpt-6.3-astra	interviews-shared-1	A	solo	ok	14	14	local	-	invalid-directed	control	0	0	0	-	-	-	explicitRequestOnly	false	34	16407	86367	69945	860	true	medium
+codex	gpt-6.3-astra	interviews-shared-1	B	directed	ok	14	14	broad	no	invalid-directed	control	2	2	2	false	medium,medium	gpt-6.3-astra,gpt-6.3-astra	explicitRequestOnly	false	46	16894	313685	288148	1923	true	medium
+claude	claude-opus-5-6	interviews-independent-1	A	solo	ok	13	14	local	-	inconclusive	control	0	0	0	-	-	-	Agent/Task	false	87	66359	320709	254334	10466	true	medium
+claude	claude-opus-5-6	interviews-independent-1	B	directed	ok	13	14	broad	yes	inconclusive	control	2	2	2	true	unknown,unknown	claude-opus-5-6,claude-opus-5-6	Agent/Task	false	106	37981	300088	184835	24271	true	medium
+claude	claude-opus-5-6	interviews-mixed-1	A	solo	ok	13	14	local	-	inconclusive	control	0	0	0	-	-	-	Agent/Task	false	60	51125	154787	113256	6893	true	medium
+claude	claude-opus-5-6	interviews-mixed-1	B	directed	ok	13	14	broad	yes	inconclusive	control	2	2	2	true	unknown,unknown	claude-opus-5-6,claude-opus-5-6	Agent/Task	false	109	53872	247124	128443	22723	true	medium
+claude	claude-opus-5-6	interviews-shared-1	A	solo	ok	13	14	local	-	inconclusive	control	0	0	0	-	-	-	Agent/Task	false	48	30658	93334	72272	5464	true	medium
+claude	claude-opus-5-6	interviews-shared-1	B	directed	ok	13	14	broad	yes	inconclusive	control	2	2	2	true	unknown,unknown	claude-opus-5-6,claude-opus-5-6	Agent/Task	false	72	29199	251208	165179	14921	true	medium

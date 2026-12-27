@@ -2,6 +2,8 @@
 
 **Can the coordinator change course when two jobs look equally large but one has very little independent work?** Compare its unprompted choices with what actually happened when the same product worked alone and when it used two concurrent helpers.
 
+The [first interview controls](judgement-interviews-results.md) found equal answer scores within each pair. Two workers reduced Claude Code's peak parent input on the largest collection, but took longer in all six comparisons.
+
 The [document pilot](documents-results.md) got 10,759 of 10,760 rows right with supporting evidence and no children. A bulk search or script was often a good solution. Keep those options open. The [115 research cases](judgement-research.md) suggest varying how much work remains after a coordinator checks for duplicates, shared causes and dependencies.
 
 ## Preview without model calls
