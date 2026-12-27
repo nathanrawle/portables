@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+. "$TESTS_DIR/lib/taw_test_helpers.bash"
+
 DASHBOARD_SCRIPT="$REPO_ROOT/home/.local/bin/taw-agent-dashboard"
 DASHBOARD_STATUS="$REPO_ROOT/home/.local/bin/taw-agent-status"
 
@@ -269,13 +271,6 @@ run_dashboard_status_unlink() {
     "$DASHBOARD_STATUS" unlink "$window"
 }
 
-assert_dashboard_file_contains() {
-  local path="$1" expected="$2"
-
-  grep -Fq -- "$expected" "$path" \
-    || fail "expected $path to contain: $expected"
-}
-
 test_dashboard_namespaces_default_state_by_tmux_server() {
   local project home wrapper pane state_count state_a state_b runtime
   local socket_a socket_b
@@ -392,9 +387,9 @@ test_dashboard_uses_private_views_and_does_not_reopen() {
     run_dashboard "$wrapper" open
 
   [[ -s "$TEST_TMPDIR/dashboard.state" ]] || fail "expected dashboard state"
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'direction right'
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'direction down'
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'equalize_splits'
+  assert_file_contains "$TEST_TMPDIR/osascript.log" 'direction right'
+  assert_file_contains "$TEST_TMPDIR/osascript.log" 'direction down'
+  assert_file_contains "$TEST_TMPDIR/osascript.log" 'equalize_splits'
 
   source_windows=()
   while IFS= read -r source; do
@@ -560,9 +555,9 @@ test_dashboard_unlink_resolves_session_id() {
     fail "expected unlink to remove the private view session"
   fi
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" \
+  assert_file_contains "$TEST_TMPDIR/osascript.log" \
     "mode=close-terminal"
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" "target=$terminal"
+  assert_file_contains "$TEST_TMPDIR/osascript.log" "target=$terminal"
 }
 
 test_dashboard_preserves_explicitly_closed_views() {
@@ -602,7 +597,7 @@ test_dashboard_preserves_explicitly_closed_views() {
   [[ -n "$session_id" ]] || fail "expected a tmux session ID for $session"
 
   run_dashboard "$wrapper" unlink "$session_id" "$source_window"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'exclude\t'"$source_window"
   build_count="$(grep -Fc 'mode=build' "$TEST_TMPDIR/osascript.log")"
   run_dashboard "$wrapper" sync
@@ -747,7 +742,7 @@ test_dashboard_cleans_state_persistence_failure() {
     run_dashboard "$wrapper" open; then
     fail "expected dashboard creation to fail when state persistence fails"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'mode=close'
+  assert_file_contains "$TEST_TMPDIR/osascript.log" 'mode=close'
   session_count="$("$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" list-sessions \
     -F '#{@taw_agent_dashboard_session}' | awk '$1 == 1 { print }')"
   [[ -z "$session_count" ]] || fail "expected state failure to remove private view sessions"
@@ -786,14 +781,14 @@ test_dashboard_tracks_window_when_persistence_cleanup_fails() {
     "$TEST_TMPDIR/dashboard.state")"
   assert_eq dashboard-window-18 "$pending_window" \
     "expected the failed cleanup window to be persisted"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" $'window\t'
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" $'window\t'
 
   TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-19\nterminal-23' \
     run_dashboard "$wrapper" open
   if grep -Fq $'pending\t' "$TEST_TMPDIR/dashboard.state"; then
     fail "expected pending window cleanup to clear on retry"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'window\tdashboard-window-19'
 }
 
@@ -822,9 +817,9 @@ test_dashboard_build_errors_close_partial_window() {
   if TAW_FAKE_GHOSTTY_BUILD_ERROR=1 run_dashboard "$wrapper" open; then
     fail "expected dashboard creation to fail when the build script fails"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" \
+  assert_file_contains "$TEST_TMPDIR/osascript.log" \
     'on error errorMessage number errorNumber'
-  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'close window win'
+  assert_file_contains "$TEST_TMPDIR/osascript.log" 'close window win'
   assert_not_exists "$TEST_TMPDIR/dashboard.state"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
 }
@@ -936,7 +931,7 @@ test_dashboard_preserves_state_on_unlink_persistence_failure() {
     -t "=$first_session" 2>/dev/null; then
     fail "expected successful unlink to remove the private view session"
   fi
-  assert_dashboard_file_contains "$state_file" $'exclude\t'"$first_source"
+  assert_file_contains "$state_file" $'exclude\t'"$first_source"
 }
 
 test_dashboard_preserves_state_when_clear_fails() {
@@ -1306,7 +1301,7 @@ test_dashboard_rebuilds_missing_terminal() {
     run_dashboard "$wrapper" sync
   assert_eq 2 "$(grep -Fc 'mode=build' "$TEST_TMPDIR/osascript.log")" \
     "expected a missing Ghostty terminal to trigger a rebuild"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'terminal\tterminal-25'
   if "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session \
     -t "=$old_session" 2>/dev/null; then
@@ -1394,9 +1389,9 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
     run_dashboard "$wrapper" sync; then
     fail "expected rebuild to report failure closing the old dashboard"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'window\t'"$old_window"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'terminal\tterminal-27'
   if "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session \
     -t "=taw-agent-view-1" 2>/dev/null; then
@@ -1406,7 +1401,7 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
 
   TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-22\nterminal-30\nterminal-31' \
     run_dashboard "$wrapper" sync
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'terminal\tterminal-31'
 }
 
@@ -1451,7 +1446,7 @@ test_dashboard_tracks_obsolete_session_teardown_failures() {
     run_dashboard "$wrapper" sync; then
     fail "expected sync to report an obsolete-session teardown failure"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'pending-session\t'"$first_session"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$first_session"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$second_session"
@@ -1645,9 +1640,9 @@ test_dashboard_preserves_old_state_when_cleanup_is_deferred() {
     run_dashboard "$wrapper" sync; then
     fail "expected rebuild to fail when replacement state persistence fails"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'window\t'"$old_window"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'terminal\tterminal-19'
   pending_session="$(awk -F '\t' '$1 == "pending-session" { print $2; exit }' \
     "$TEST_TMPDIR/dashboard.state")"
@@ -1719,9 +1714,9 @@ test_dashboard_tracks_replacement_when_rollback_close_fails() {
     run_dashboard "$wrapper" sync; then
     fail "expected rebuild to fail when both dashboard closes fail"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'window\t'"$old_window"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'pending\tdashboard-window-35'
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$old_session"
 
@@ -1789,7 +1784,7 @@ test_dashboard_preserves_state_when_close_terminal_fails() {
     "$TEST_TMPDIR/dashboard.state"; then
     fail "expected successful unlink to remove the source record"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'exclude\t'"$first_source"
   if "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session \
     -t "=$first_session" 2>/dev/null; then
@@ -1832,7 +1827,7 @@ test_dashboard_tracks_unlinked_session_teardown_failures() {
     run_dashboard "$wrapper" unlink "$session_id" "$first_source"; then
     fail "expected unlink to report a private-session teardown failure"
   fi
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'pending-session\t'"$first_session"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$first_session"
 
@@ -2048,7 +2043,7 @@ test_dashboard_queued_toggles_recheck_state() {
   wait "$first"
   wait "$second"
   DASHBOARD_LOCK_TEST_PIDS=()
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" $'window\told-window'
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" $'window\told-window'
   assert_eq 2 "$(awk '/^mode=focus$/ { count++ } END { print count+0 }' "$TEST_TMPDIR/osascript.log")" \
     "queued toggles must focus the existing dashboard"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
@@ -2136,8 +2131,8 @@ test_dashboard_toggle_reconciles_missing_contents() {
       TAW_FAKE_GHOSTTY_BUILD="$problem-window"$'\n'"$problem-terminal" \
       run_dashboard "$DASHBOARD_LOCK_WRAPPER" toggle --print-result)"
     assert_eq focused "$result"
-    assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" $'window\t'"$problem-window"
-    assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" "target=$problem-window"
+    assert_file_contains "$TEST_TMPDIR/dashboard.state" $'window\t'"$problem-window"
+    assert_file_contains "$TEST_TMPDIR/osascript.log" "target=$problem-window"
     "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$session"
     "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
   done
@@ -2152,7 +2147,7 @@ test_dashboard_default_toggle_and_argument_validation() {
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" close
   result="$(TAW_FAKE_GHOSTTY_BUILD=$'new-window\nnew-terminal' run_dashboard "$DASHBOARD_LOCK_WRAPPER")"
   assert_eq '' "$result" "the default open must remain quiet"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" $'window\tnew-window'
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" $'window\tnew-window'
   status=0
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" toggle unexpected >/dev/null 2>&1 || status=$?
   assert_eq 2 "$status"
@@ -2219,7 +2214,7 @@ test_dashboard_toggle_recovers_missing_window() {
     TAW_FAKE_GHOSTTY_BUILD=$'new-window\nnew-terminal' \
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" toggle --print-result)"
   assert_eq opened "$result"
-  assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" $'window\tnew-window'
+  assert_file_contains "$TEST_TMPDIR/dashboard.state" $'window\tnew-window'
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
 }
 
@@ -2288,7 +2283,7 @@ EOF
   chmod +x "$legacy"
   TAW_AGENT_DASHBOARD_LOCKF="$legacy" TAW_LEGACY_LOCKF_LOG="$log" \
     test_dashboard_lock_cancelled_waiter_and_surviving_child
-  assert_dashboard_file_contains "$log" 'descriptor unsupported'
+  assert_file_contains "$log" 'descriptor unsupported'
 }
 
 test_dashboard_darwin_lockf_failure_has_no_fallback() {
