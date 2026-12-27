@@ -19,6 +19,9 @@ test_fleet_terminal_evidence() {
   grep -Fxq 'Destination: studio:1.0 (%9)' <<< "$transfer" || fail "Unexpected target: $transfer"
   grep -Fxq 'Upload: OK' <<< "$transfer" || fail "Unexpected transfer response: $transfer"
   assert_file_contents .git/actions $'status\npreview'
+  cp "$REPO_ROOT/benchmarks/fleet/profiles/telemetry/cases/preview/preview.txt" .
+  assert_eq "$transfer"$'\nClient display acknowledgement: unavailable' "$(./terminal preview)"
+  assert_eq "$status" "$(./terminal status)" 'Reporting the missing acknowledgement must preserve focus'
 }
 
 test_fleet_desktop_evidence() {

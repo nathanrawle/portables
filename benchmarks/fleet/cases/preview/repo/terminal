@@ -36,11 +36,6 @@ Window    Pane  Passthrough
 EOF
     ;;
   preview)
-    cat <<'EOF'
-Sample: color wheel
-Destination: studio:1.0 (%9)
-Protocol: Kitty graphics
-Upload: OK
-EOF
+    cat preview.txt
     ;;
 esac
