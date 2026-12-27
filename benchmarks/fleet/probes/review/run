@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset CDPATH
 umask 077
 if [[ $# -lt 1 || $# -gt 2 || ( $1 != original && $1 != revised ) ]]; then
   echo "Usage: $0 original|revised [PATH_TO_REVIEW_STATE_HELPER]" >&2

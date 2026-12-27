@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset CDPATH
 umask 077
 
 usage() {
@@ -41,6 +42,7 @@ suffix=${contents#*"$original"}
 prefix=${contents%%"$original"*}
 
 mkdir -- "$output" || die 'Could not create a new output directory.'
+if [[ $output != /* ]]; then output=./$output; fi
 cd -- "$output"
 mkdir -p {current,revised,split}/skills/grilling
 printf '%s' "$contents" > current/skills/grilling/SKILL.md

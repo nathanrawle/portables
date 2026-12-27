@@ -140,13 +140,19 @@ test_fleet_runner_offline_preparation() {
   fleet_runner_fixture
   mv "$CODEX_HOME" "$HOME/no-login"
   echo 'exit 1' > "$TEST_TMPDIR/bin/codex"
-  "$runner" --fleet --prepare "$out" demo-2
+  chmod +x "$CANDIDATE/cases/demo-2/client"
+  cd -- "$TEST_TMPDIR"
+  CDPATH=. "$runner" --fleet --prepare "paired results" demo-2
   assert_file_contents "$out/baseline/prepared/demo-2/client" current
   assert_file_contents "$out/candidate/prepared/demo-2/client" new
+  [[ ! -x $out/baseline/prepared/demo-2/client && -x $out/candidate/prepared/demo-2/client ]] ||
+    fail 'The overlay should carry the replacement executable bit'
   assert_file_contents "$out/candidate.md" $'Codex only\n\nextra personal wording'
   grep -Fxq 'System "with quotes"' "$out/candidate/demo-2.system.md"
   assert_not_exists "$out/plan.tsv"
   assert_not_exists "$out/repos"
+  "$runner" --fleet --prepare -compare demo-2
+  assert_exists ./-compare/candidate.md
 }
 
 test_fleet_runner_preflights_overlay_collisions() {

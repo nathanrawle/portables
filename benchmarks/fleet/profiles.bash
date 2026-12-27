@@ -53,7 +53,8 @@ merge_fleet_tree() {
        ( ( -d $item && -d $existing ) || ( -f $item && -f $existing ) ) ]] ||
       die "Fixture overlay collision: $item and $existing"
   done
-  cp -R "$source/." "$destination"
+  # Keep each replacement's executable bit even when the seeded file had a different mode.
+  cp -Rp "$source/." "$destination"
 }
 
 prepare_fleet_repo() {
