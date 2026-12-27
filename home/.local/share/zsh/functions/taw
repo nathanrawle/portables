@@ -1981,7 +1981,7 @@ _taw_checkout_existing_worktree_branch() {
 }
 
 _taw_prepare_worktree() {
-  local _taw_path="$1" _taw_branch="$2" _taw_ref="$3" _taw_existing_common
+  local _taw_path="$1" _taw_branch="$2" _taw_ref="$3" _taw_existing_top _taw_existing_common
   local _taw_remote_target _taw_remote_name _taw_remote_branch _taw_start_point _taw_is_remote_ref=false
 
   [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]] || return 1
@@ -1991,10 +1991,12 @@ _taw_prepare_worktree() {
   }
 
   if [[ -e "$_taw_path" ]]; then
-    git -C "$_taw_path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
-      _taw_die "worktree path exists but is not a git worktree: $_taw_path"
+    if ! _taw_existing_top="$(git -C "$_taw_path" rev-parse --show-toplevel 2>/dev/null)" \
+      || [[ "${_taw_existing_top:A}" != "${_taw_path:A}" ]] \
+      || [[ "$_taw_project_kind" == normal && "${_taw_existing_top:A}" == "$_taw_project_dir" ]]; then
+      _taw_die "worktree path is not a linked worktree root: $_taw_path"
       return 1
-    }
+    fi
     _taw_existing_common="$(git -C "$_taw_path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
       _taw_die "could not inspect worktree git dir: $_taw_path"
       return 1
