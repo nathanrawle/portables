@@ -25,6 +25,7 @@ fleet_runner_fixture() {
 #!/usr/bin/env bash
 set -eu
 if [[ $1 == --version ]]; then echo mock; exit; fi
+echo model >> "${0%/*}/launches"
 [[ -f .git/HEAD && ! -e ../../cases && ! -e ../../key.tsv && ! -e ../rubric.md ]]
 [[ $(git status --short) == 'MM notes' && -z $(git remote) ]]
 [[ $* == *'developer_instructions='* && $* != *PRIVATE_RUBRIC* ]]
@@ -34,6 +35,8 @@ if [[ $(cat client) == new ]]; then
   [[ $(cat "$CODEX_HOME/AGENTS.md") == $'Codex only\n\nextra personal wording' ]]
   if [[ -f skills/example/SKILL.md ]]; then
     [[ $* == *'Inspect scoped client settings'* && $* != *'PRIVATE_BODY'* ]]
+    [[ $(cat skills/example/scripts/check) == scoped && -f skills/explicit/SKILL.md ]]
+    [[ ! -e skills/unscoped ]]
   fi
 else
   [[ $* != *'with quotes'* ]]
@@ -65,9 +68,17 @@ FAKE
 
 test_fleet_runner_layers() {
   fleet_runner_fixture
+  ln -s client "$FLEET_CASES/demo-2/repo/selected-client"
   if command -v yq >/dev/null 2>&1; then
-    mkdir -p "$CANDIDATE/repo/skills/example"
-    cat > "$CANDIDATE/repo/skills/example/SKILL.md" <<'SKILL'
+    mkdir -p "$FLEET_CASES/demo-2/repo/skills/example/scripts" "$CANDIDATE/skills/example/scripts"
+    mkdir -p "$CANDIDATE/repo/skills/explicit" "$CANDIDATE/skills/unscoped"
+    cat > "$FLEET_CASES/demo-2/repo/skills/example/SKILL.md" <<'SKILL'
+---
+description: Inspect the original workspace.
+---
+SKILL
+    echo original > "$FLEET_CASES/demo-2/repo/skills/example/scripts/check"
+    cat > "$CANDIDATE/skills/example/SKILL.md" <<'SKILL'
 ---
 name: example
 description: >-
@@ -76,6 +87,9 @@ description: >-
 ---
 PRIVATE_BODY
 SKILL
+    echo scoped > "$CANDIDATE/skills/example/scripts/check"
+    cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/repo/skills/explicit/"
+    cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/skills/unscoped/"
   fi
   assert_eq $'demo-2\tRead the project.' "$("$runner" --fleet --list)"
   "$runner" --fleet mock "$out" demo-2
@@ -88,6 +102,8 @@ SKILL
   assert_exists "$out/demo-2-1/A/repo/.git/HEAD"
   assert_not_exists "$out/demo-2-1/A/repo/rubric.md"
   assert_not_exists "$out/demo-2-1/A/system.md"
+  assert_eq client "$(readlink "$out/demo-2-1/A/repo/selected-client")"
+  assert_eq "$(<"$out/demo-2-1/A/repo/client")" "$(<"$out/demo-2-1/A/repo/selected-client")"
   assert_not_exists "$(<"$out/demo-2-1/A/original-cwd")"
   ENGINE=claude "$runner" --fleet mock "$out-claude" demo-2
   assert_file_contents "$out-claude/demo-2-1/B/answer" verified
@@ -104,10 +120,59 @@ test_fleet_runner_invalid() {
   fi
   grep -q 'Fixture link escapes' "$TEST_TMPDIR/log"
   assert_not_exists "$out/plan.tsv"
-  mkdir -p "$BASELINE/repo/.git"
-  if "$runner" --fleet mock "$out-other" demo-2; then fail 'accepted Git metadata'; fi
+  mkdir -p "$BASELINE/repo/embedded"
+  echo gitdir: invalid > "$BASELINE/repo/embedded/.git"
+  if "$runner" --fleet mock "$out-other" demo-2 > "$TEST_TMPDIR/log" 2>&1; then
+    fail 'accepted nested Git metadata'
+  fi
+  grep -q 'Unsafe fixture item: .*/embedded/.git' "$TEST_TMPDIR/log"
   assert_not_exists "$out-other/plan.tsv"
+  rm "$BASELINE/repo/embedded/.git"
+  mkfifo "$BASELINE/repo/embedded/input"
+  if "$runner" --fleet mock "$out-fifo" demo-2 > "$TEST_TMPDIR/log" 2>&1; then
+    fail 'accepted a fixture FIFO'
+  fi
+  grep -q 'Unsafe fixture item: .*/embedded/input' "$TEST_TMPDIR/log"
+  assert_not_exists "$TEST_TMPDIR/bin/launches"
+}
+
+test_fleet_runner_preflights_overlay_collisions() {
+  fleet_runner_fixture
+  cp -R "$FLEET_CASES/demo-2" "$FLEET_CASES/later"
+  mkdir -p "$CANDIDATE/cases/later"
+  ln -s client "$FLEET_CASES/later/repo/selected-client"
+  echo replacement > "$CANDIDATE/cases/later/selected-client"
+  if "$runner" --fleet mock "$out" demo-2 later > "$TEST_TMPDIR/log" 2>&1; then
+    fail 'accepted a file overlay onto a symlink'
+  fi
+  grep -q 'Fixture overlay collision: .*selected-client' "$TEST_TMPDIR/log"
+  assert_file_contents "$FLEET_CASES/later/repo/client" current
+  assert_not_exists "$out/plan.tsv"
+  assert_not_exists "$TEST_TMPDIR/bin/launches"
+
+  rm "$CANDIDATE/cases/later/selected-client"
+  mkdir "$CANDIDATE/cases/later/client"
+  if "$runner" --fleet mock "$out-type" demo-2 later > "$TEST_TMPDIR/log" 2>&1; then
+    fail 'accepted a directory overlay onto a file'
+  fi
+  grep -q 'Fixture overlay collision: .*client' "$TEST_TMPDIR/log"
+  assert_not_exists "$TEST_TMPDIR/bin/launches"
+}
+
+test_fleet_runner_preflights_skill_catalogues() {
+  fleet_runner_fixture
+  cp -R "$FLEET_CASES/demo-2" "$FLEET_CASES/later"
+  mkdir -p "$CANDIDATE/cases/later/skills/malformed"
+  printf '%s\n' '---' 'name: malformed' '---' > "$CANDIDATE/cases/later/skills/malformed/SKILL.md"
+  if "$runner" --fleet mock "$out" demo-2 later > "$TEST_TMPDIR/log" 2>&1; then
+    fail 'accepted a later skill with no description'
+  fi
+  grep -q 'Expected a skill description .*malformed/SKILL.md' "$TEST_TMPDIR/log"
+  assert_not_exists "$out/plan.tsv"
+  assert_not_exists "$TEST_TMPDIR/bin/launches"
 }
 
 test_case 'fleet runner: combines isolated provider, system, skill, project and tool layers' test_fleet_runner_layers
 test_case 'fleet runner: rejects traversal, live skill links and Git metadata before launch' test_fleet_runner_invalid
+test_case 'fleet runner: rejects overlay link and type collisions before launching a batch' test_fleet_runner_preflights_overlay_collisions
+test_case 'fleet runner: checks later skill catalogues before launching a batch' test_fleet_runner_preflights_skill_catalogues
