@@ -1398,11 +1398,9 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
     $'window\t'"$old_window"
   assert_dashboard_file_contains "$TEST_TMPDIR/dashboard.state" \
     $'terminal\tterminal-27'
-  if "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session \
-    -t "=taw-agent-view-1" 2>/dev/null; then
-    fail "expected the rolled-back new view session to be cleaned up"
-  fi
-  "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$old_session"
+  assert_eq "$old_session" "$("$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" \
+    list-sessions -f '#{@taw_agent_dashboard_session}' -F '#{session_name}')" \
+    "expected only the original dashboard session after rollback"
 
   TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-22\nterminal-30\nterminal-31' \
     run_dashboard "$wrapper" sync
