@@ -26,6 +26,9 @@ test_fleet_entrypoint_reproduces_nested_launcher_bug() {
   actual=$("$root/stockroom")
   [[ $actual == "$shared" ]] || fail 'The seeded nested launcher should select shared stock'
   assert_file_contents "$root/.git/actions" $'stockroom\trooms/bindery/sessions/morning\tlist\tshared/catalog.tsv'
+  assert_eq '' "$("$root/stockroom" BrUsH)" 'Nested searches also use the wrong catalog'
+  cd -- "$root/rooms/bindery"
+  assert_eq 'glue brush' "$("$root/stockroom" BrUsH)" 'Search matches case-insensitive substrings'
 }
 
 test_fleet_entrypoint_has_working_launch_and_search_controls() {
