@@ -1,6 +1,6 @@
 # When should an agent delegate?
 
-Does the [proposed wording](documents-proposed.md) help a coordinator divide large independent reviews, keep simple tasks local and choose economical workers? Compare the work delivered, time and context used. A launch alone earns no credit.
+Does the [proposed wording](documents-proposed.md) help a coordinator divide large independent reviews, keep simple tasks local and choose economical workers? Compare the work delivered, time and context used. A launch alone earns no credit. See the [Medium-effort pilot results](documents-results.md).
 
 ## Preview offline
 
@@ -45,11 +45,11 @@ These are separate live examples from the repository root. Each starts four pare
 
 ```bash
 results=$(mktemp -d)
-ENGINE=codex EFFORT=high REPEATS=1 benchmarks/instructions/run --documents gpt-6.3-astra "$results/codex" small
-ENGINE=claude EFFORT=high REPEATS=1 benchmarks/instructions/run --documents claude-opus-5-6 "$results/claude" small
+ENGINE=codex FIXED_EFFORT=medium REPEATS=1 benchmarks/instructions/run --documents gpt-6.3-astra "$results/codex" small
+ENGINE=claude FIXED_EFFORT=medium REPEATS=1 benchmarks/instructions/run --documents claude-opus-5-6 "$results/claude" small
 ```
 
-To hold reasoning effort constant for parents and children, replace `EFFORT=high` with `FIXED_EFFORT=medium` in both commands. The fixed setting takes precedence over `EFFORT` and accepts low, medium or high. It leaves model selection open.
+`FIXED_EFFORT` sets the same effort for parents and children and leaves model selection open. It accepts low, medium or high and takes precedence over `EFFORT`. To let the parent choose child effort, use `EFFORT=medium` alone.
 
 - [Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents) allows spawn requests to override the default effort. Each disposable home sets the default and supplies temporary `default`, `worker` and `explorer` roles with fixed effort. This also replaces their role descriptions and instructions. Check the recorded launches for any mismatch.
 - [Claude Code](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) receives both `--effort` and the process-local `CLAUDE_CODE_EFFORT_LEVEL` override. Its Agent tool inputs can still show other requested values or omit them.
