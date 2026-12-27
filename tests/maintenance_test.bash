@@ -1090,6 +1090,27 @@ EOF
   assert_eq '1:1:0' "$output"
 }
 
+test_maintenance_zsh_plugins_clean_failed_clones() {
+  maintenance_fixture
+  export OS=Linux ID=ubuntu XDG_DATA_HOME="$HOME/.local/share"
+  local root="$XDG_DATA_HOME/portables/zsh" attempt rc
+  cp "$REPO_ROOT/machine-tools/zsh-plugins.sh" "$FIXTURE/machine-tools/"
+  mkdir -p "$root/.zsh-autosuggestions.abcdef"
+  cat >"$TEST_TMPDIR/bin/git" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "${!#}"
+exit 7
+EOF
+  chmod +x "$TEST_TMPDIR/bin/git"
+
+  for attempt in 1 2; do
+    rc=0
+    bash "$FIXTURE/machine-tools/zsh-plugins.sh" self-install || rc=$?
+    assert_eq 7 "$rc"
+    assert_eq "$root/.zsh-autosuggestions.abcdef" "$(find "$root" -mindepth 1 -maxdepth 1)"
+  done
+}
+
 test_maintenance_zsh_plugins_install_and_load_from_xdg() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/zsh-plugins.sh" "$FIXTURE/machine-tools/"
@@ -1113,6 +1134,7 @@ esac
 EOF
   chmod +x "$TEST_TMPDIR/bin/git"
   bash "$tool" self-install
+  assert_eq '' "$(find "$XDG_DATA_HOME/portables/zsh" -maxdepth 1 -name '.*')"
   assert_exists "$XDG_DATA_HOME/portables/zsh/zsh-autosuggestions/zsh-autosuggestions.zsh"
   assert_exists "$XDG_DATA_HOME/portables/zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
   assert_exists "$XDG_DATA_HOME/portables/zsh/zsh-completions/src/_git"
@@ -1185,6 +1207,7 @@ test_case 'maintenance: Zsh preserves unmanaged function links' test_maintenance
 test_case 'maintenance: zsh-autocomplete selects supported installers' test_maintenance_zsh_autocomplete_install_matrix
 test_case 'maintenance: zsh-autocomplete pins Linux self-install' test_maintenance_zsh_autocomplete_pins_linux_clone
 test_case 'maintenance: zsh-autocomplete loads XDG source before compinit' test_maintenance_zsh_autocomplete_loads_xdg_source
+test_case 'maintenance: managed Zsh plugins clean failed clones' test_maintenance_zsh_plugins_clean_failed_clones
 test_case 'maintenance: managed Zsh plugins install and load from XDG' test_maintenance_zsh_plugins_install_and_load_from_xdg
 test_case 'maintenance: Terraform completion registers only when available' test_maintenance_terraform_completion_registers_only_when_available
 
