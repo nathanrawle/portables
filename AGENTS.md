@@ -16,7 +16,7 @@ This repository is a personal machine bootstrap and dotfiles kit.
 - `tests/run --list tests/<script>_test.bash` lists focused test names.
 - `tests/run --filter '<behavior>' tests/<script>_test.bash` runs focused tests.
 - `tests/run` runs the full suite in parallel across the available logical cores.
-- `bash -n symlinks instantiate configure machine-tools/*.sh` performs shell syntax checks.
+- `printf '%s\0' instantiate configure symlinks lib/*.bash machine-tools/*.sh | xargs -0 -n 1 bash -n` checks each script separately.
 - `bash ./configure <tool>` runs config for one tool, for example `bash ./configure git`.
 - `bash ./instantiate` bootstraps the current machine. Treat this as side-effectful: it can install packages and modify home-directory config.
 
