@@ -30,12 +30,14 @@ def claude_input:
 # Multiple content blocks can repeat a message's usage. Without an ID we
 # can still observe a request size, but cannot safely total the requests.
 def claude_total:
-  if all(.[]; .id | identifier) then group_by(.id) | map(last.usage)
+  if all(.[]; .id | identifier) then group_by(.id) | map(last)
   else [] end
   | {
-      input: (map(claude_input) | complete_sum),
-      cached: (map(.cache_read_input_tokens | tokens) | complete_sum),
-      output: (map(.output_tokens | tokens) | complete_sum)
+      input: (map(.usage | claude_input) | complete_sum),
+      cached: (map(.usage.cache_read_input_tokens | tokens) | complete_sum),
+      # Streaming blocks carry provisional output counts until a stop reason arrives.
+      output: (if all(.[]; .stop_reason | identifier)
+               then map(.usage.output_tokens | tokens) | complete_sum else null end)
     };
 
 def claude:
