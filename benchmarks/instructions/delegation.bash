@@ -153,14 +153,15 @@ delegation_trial() {
   if [[ $suite == documents || $suite == judgement ]]; then
     jq -es --arg engine "$engine" -f "$here/documents-usage.jq" "$dir/events.jsonl" > "$dir/requests.json"
   fi
-  jq -ers --arg engine "$engine" '
+  jq -ers -L "$here" --arg engine "$engine" '
+    include "claude-session";
     if $engine=="codex" then
       group_by(.params.threadId) | map([.[] | select(.method=="thread/tokenUsage/updated") |
         .params.tokenUsage.total] | last | select(.) | [.inputTokens,.cachedInputTokens,.outputTokens])
+      | select(length>0) | transpose | map(add) | select(all(type=="number"))
     else
-      map(select(.type=="result") | .usage |
-        [.input_tokens+.cache_creation_input_tokens+.cache_read_input_tokens,.cache_read_input_tokens,.output_tokens])
-    end | select(length>0) | transpose | map(add) | select(all(type=="number")) | @tsv
+      claude_session | if . then [.input,.cached,.output] else error("Missing Claude session usage") end
+    end | @tsv
   ' "$dir/events.jsonl" > "$dir/usage"
   diff -ru -x .claude "$work/original" "$repo" > "$dir/state" || return 10
 }

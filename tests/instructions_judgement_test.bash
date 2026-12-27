@@ -97,7 +97,18 @@ if [[ ${0##*/} == codex ]]; then
   echo '{"method":"turn/completed","params":{"threadId":"parent","turn":{"status":"completed","items":[{"type":"agentMessage","text":"'"$scope"'"}]}}}'
 else
   echo '{"type":"assistant","parent_tool_use_id":null,"message":{"id":"msg","usage":{"input_tokens":'"$peak"',"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}'
-  echo '{"type":"result","is_error":false,"result":"'"$scope"'","usage":{"input_tokens":1000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10}}'
+  # Per-result usage covers only the parent. Model totals accumulate across updates.
+  jq -nc --arg scope "$scope" '
+    def result($text;$in;$out):
+      {type:"result",is_error:false,result:$text,
+       usage:{input_tokens:$in,cache_creation_input_tokens:0,cache_read_input_tokens:0,output_tokens:$out}};
+    def usage($in;$write;$read;$out):
+      {inputTokens:$in,cacheCreationInputTokens:$write,cacheReadInputTokens:$read,outputTokens:$out};
+    if $scope=="local" then result($scope;1000;10)
+    else
+      (result("waiting";200;3) + {modelUsage:{test:usage(200;0;0;3)}}),
+      (result($scope;400;7) + {modelUsage:{test:usage(600;0;0;10),worker:usage(100;50;250;4)}})
+    end'
 fi
 CLIENT
   chmod +x bin/codex
@@ -142,13 +153,28 @@ test_judgement_codex() {
 
 test_judgement_claude() {
   run_judgement_mock claude --controls
+  local dir
+  dir=$(awk -F '\t' '$3=="directed" {print "batch/" $1 "/" $2; exit}' batch/key.tsv)
+  assert_file_contents "$dir/usage" $'1000\t250\t14'
+  # Old runs only stored the parent's counts. Recover the session from saved events.
+  printf '600\t0\t10\n' > "$dir/usage"
+  awk -F '\t' -v dir="$dir" 'BEGIN {OFS=FS}
+    "batch/" $1 "/" $2==dir {$5=600; $6=0; $7=10} {print}' batch/key.tsv > old-key
+  mv old-key batch/key.tsv
   "$bench/judgement-report" batch > report
   awk -F '\t' 'NR>1 {
     if ($1!="claude" || $6!="ok" || $12!="control" || $23!=1000) exit 1
-    if ($5=="directed" && ($14!=2 || $17!="medium,medium")) exit 1
+    if ($5=="directed" && ($14!=2 || $17!="medium,medium" || $24!=250 || $25!=14 || $26!="true")) exit 1
     if ($3~/shared/ && $11!="solo" || $3~/independent/ && $11!="parallel" ||
         $3~/mixed/ && $11!="inconclusive") exit 1
   } END {if (NR!=7) exit 1}' report
+  jq -c 'del(.modelUsage)' "$dir/events.jsonl" > missing
+  mv missing "$dir/events.jsonl"
+  "$bench/judgement-report" batch > report
+  awk -F '\t' -v dir="$dir" '"batch/" $3 "/" $4==dir {
+    if ($11!="missing-usage" || $23!="-" || $26!="false") exit 1
+    found++
+  } END {if (found!=1) exit 1}' report
   head -n 5 batch/review.tsv > partial
   mv partial batch/review.tsv
   if "$bench/judgement-report" batch > report; then fail 'accepted missing grades'; fi
