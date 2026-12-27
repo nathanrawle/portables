@@ -14,6 +14,7 @@ $(cat "$profile")")
   # Without session persistence Claude cannot retrieve a completed agent's transcript.
   [[ -n ${USER:-} ]] && clean+=(USER="$USER")
   [[ -n ${LOGNAME:-} ]] && clean+=(LOGNAME="$LOGNAME")
+  [[ -n $fixed_effort ]] && clean+=(CLAUDE_CODE_EFFORT_LEVEL="$fixed_effort")
   exec "${clean[@]}" HOME="$realhome" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
     claude --print --safe-mode --restricted --setting-sources '' --strict-mcp-config \
     --disable-slash-commands --no-chrome --permission-mode dontAsk \

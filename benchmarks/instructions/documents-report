@@ -44,13 +44,15 @@ row() {
 }
 row engine pair slot arm status targets covered correct supported duplicates extra malformed \
   children peak completed waited efforts models parent_peak_input seconds input cached output \
-  parent_model parent_effort
+  parent_model parent_effort fixed_effort
 for batch in "$@"; do
   check_batch "$batch"
   engine=$(<"$batch/engine")
   [[ $engine == codex || $engine == claude ]]
   IFS=$'\t' read -r model effort < "$batch/parent.tsv"
   [[ -n $model && -n $effort ]]
+  fixed=$(sed -n 's/^fixed_effort=//p' "$batch/settings")
+  [[ -z $fixed || $fixed == "$effort" ]]
   while IFS=$'\t' read -r pair slot arm seconds input cached output status; do
     [[ $pair != pair ]] || continue
     dir="$batch/$pair/$slot"
@@ -69,7 +71,7 @@ for batch in "$@"; do
       ' "$tmp/agents" "$tmp/usage")
     fi
     row "$engine" "$pair" "$slot" "$arm" "$status" "$grades" "$metrics" \
-      "$seconds" "$input" "$cached" "$output" "$model" "$effort"
+      "$seconds" "$input" "$cached" "$output" "$model" "$effort" "${fixed:--}"
   done < "$batch/key.tsv"
 done
 cat "$tmp/report" >&3

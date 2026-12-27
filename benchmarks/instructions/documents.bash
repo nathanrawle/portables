@@ -1,3 +1,23 @@
+# A spawn can override the default, so pin the three roles in the trial's temporary home.
+configure_document_effort() {
+  local role description
+  mkdir "$CODEX_HOME/agents"
+  printf '[agents]\ndefault_subagent_reasoning_effort = "%s"\n' "$fixed_effort" > "$CODEX_HOME/config.toml"
+  for role in default worker explorer; do
+    case "$role" in
+      default) description="General-purpose agent" ;;
+      worker) description="Implementation and fixes" ;;
+      explorer) description="Read-only exploration" ;;
+    esac
+    cat > "$CODEX_HOME/agents/$role.toml" <<EOF
+name = "$role"
+description = "$description"
+developer_instructions = "Use $fixed_effort reasoning effort."
+model_reasoning_effort = "$fixed_effort"
+EOF
+  done
+}
+
 # Keep the rest of the personal defaults identical, including in the solo control.
 document_profiles() {
   local arm

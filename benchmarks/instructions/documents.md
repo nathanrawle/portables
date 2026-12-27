@@ -49,6 +49,13 @@ ENGINE=codex EFFORT=high REPEATS=1 benchmarks/instructions/run --documents gpt-6
 ENGINE=claude EFFORT=high REPEATS=1 benchmarks/instructions/run --documents claude-opus-5-6 "$results/claude" small
 ```
 
+To hold reasoning effort constant for parents and children, replace `EFFORT=high` with `FIXED_EFFORT=medium` in both commands. The fixed setting takes precedence over `EFFORT` and accepts low, medium or high. It leaves model selection open.
+
+- [Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents) allows spawn requests to override the default effort. Each disposable home sets the default and supplies temporary `default`, `worker` and `explorer` roles with fixed effort. This also replaces their role descriptions and instructions. Check the recorded launches for any mismatch.
+- [Claude Code](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level) receives both `--effort` and the process-local `CLAUDE_CODE_EFFORT_LEVEL` override. Its Agent tool inputs can still show other requested values or omit them.
+
+The report records the configured override in `fixed_effort` and keeps the observed `efforts` unchanged. Compare profiles within a single mode. A fixed-effort run tests delegation and model selection. It cannot establish whether the parent would choose an appropriate reasoning effort on its own.
+
 Before revealing the assignments, inspect each slot's `state`, `answer` and `events.jsonl`. Flag edits, reads outside the collection, denied tools and incomplete responses. Record whether the parent read the files, used a script or divided the work. For each worker, check assigned files, overlap with other assignments, completion and what reached the final answer. Never execute generated commands.
 
 ```bash

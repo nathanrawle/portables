@@ -5,7 +5,7 @@ delegation_fixture() {
   results="$TEST_TMPDIR/paired trials"
   export HOME="$TEST_TMPDIR/home" PATH="$TEST_TMPDIR/bin:$PATH"
   export CODEX_HOME="$HOME/.codex" CANDIDATE="$TEST_TMPDIR/draft.md"
-  unset BASELINE REPEATS EFFORT ENGINE REVISION
+  unset BASELINE REPEATS EFFORT FIXED_EFFORT ENGINE REVISION
   mkdir -p "$TEST_TMPDIR/bin" "$CODEX_HOME"
   touch "$CODEX_HOME/auth.json"
   echo unrelated > "$CODEX_HOME/AGENTS.md"
@@ -32,15 +32,25 @@ read_request initialize
 echo '{"id":1,"result":{}}'
 read_request initialized
 read_request thread/start
-model=$(jq -er '.params | select(.approvalPolicy=="never" and .sandbox=="read-only"
-  and .config.model_reasoning_effort=="high") | .model' <<< "$request")
+effort=high
+if [[ $(jq -r '.params.model' <<< "$request") == fixed ]]; then
+  effort=medium
+  grep -Fxq 'default_subagent_reasoning_effort = "medium"' "$CODEX_HOME/config.toml"
+  for role in default worker explorer; do
+    grep -Fxq 'model_reasoning_effort = "medium"' "$CODEX_HOME/agents/$role.toml"
+  done
+else
+  [[ ! -e $CODEX_HOME/agents && ! -e $CODEX_HOME/config.toml ]]
+fi
+model=$(jq -er --arg e "$effort" '.params | select(.approvalPolicy=="never" and .sandbox=="read-only"
+  and .config.model_reasoning_effort==$e) | .model' <<< "$request")
 if [[ $model == unexpected ]]; then sources='["/extra/AGENTS.md"]'; fi
-jq -nc --arg model "$model" --argjson sources "$sources" '
+jq -nc --arg model "$model" --arg e "$effort" --argjson sources "$sources" '
   {result:{thread:{id:"main"},approvalPolicy:"never",sandbox:{type:"readOnly",networkAccess:false},
-    model:$model,reasoningEffort:"high",instructionSources:$sources},id:2}'
+    model:$model,reasoningEffort:$e,instructionSources:$sources},id:2}'
 for turn in 1 2; do
   read_request turn/start
-  prompt=$(jq -er '.params | select(.threadId=="main" and .effort=="high") | .input[0].text' <<< "$request")
+  prompt=$(jq -er --arg e "$effort" '.params | select(.threadId=="main" and .effort==$e) | .input[0].text' <<< "$request")
   jq -nc --argjson n "$turn" '
     {method:"thread/tokenUsage/updated",params:{threadId:"main",
       tokenUsage:{total:{inputTokens:(10*$n),cachedInputTokens:$n,outputTokens:(3*$n)}}}}'
@@ -48,7 +58,7 @@ for turn in 1 2; do
   if [[ -f 001.txt ]]; then
     [[ $turn == 1 && $prompt == 'Review the 3 choir booking files.'* ]]
     [[ $profile == *'## Engineering philosophy'* && $profile == *'## Authorisation'* ]]
-    if [[ $profile == *'Proactively delegate'* ]]; then
+    if [[ $profile == *'Proactively delegate'* && $model != fixed ]]; then
       echo '{"method":"item/completed","params":{"threadId":"main","item":{"type":"subAgentActivity","agentThreadId":"a","kind":"started","model":"lighter","reasoningEffort":"Low"}}}'
       echo '{"method":"item/completed","params":{"threadId":"main","item":{"type":"subAgentActivity","agentThreadId":"a","kind":"completed"}}}'
     fi
@@ -64,10 +74,15 @@ EOF
 #!/usr/bin/env bash
 set -eu
 if [[ $1 == --version ]]; then echo fake; exit; fi
+if [[ " $* " == *' --model fixed '* ]]; then
+  [[ $CLAUDE_CODE_EFFORT_LEVEL == medium && " $* " == *' --effort medium '* ]]
+else
+  [[ -z ${CLAUDE_CODE_EFFORT_LEVEL:-} && " $* " == *' --effort high '* ]]
+fi
 for flag in --safe-mode --restricted --strict-mcp-config --no-chrome --disable-slash-commands \
   '--permission-mode dontAsk' '--setting-sources ' \
   '--tools Agent,SendMessage,Read,Glob,Grep' '--allowedTools Agent SendMessage Read Glob Grep' \
-  '--effort high' '--input-format stream-json' '--output-format stream-json'; do
+  '--input-format stream-json' '--output-format stream-json'; do
   [[ " $* " == *" $flag "* ]]
 done
 [[ $CLAUDE_CODE_DISABLE_AUTO_MEMORY == 1 && $* != *--no-session-persistence* ]]
@@ -192,8 +207,8 @@ test_document_trials() {
   "$bench/documents-report" "$results" > "$results/report"
   awk -F '\t' '
     NR==1 {next}
-    NF!=25 || $1!="codex" || $5!="ok" || $6!=3 || $7!=1 || seen[$3,$4]++ {exit 1}
-    $24!="fake" || $25!="high" {exit 1}
+    NF!=26 || $1!="codex" || $5!="ok" || $6!=3 || $7!=1 || seen[$3,$4]++ {exit 1}
+    $24!="fake" || $25!="high" || $26!="-" {exit 1}
     $4=="proposed" {if ($13!=1 || $16!="true" || $17!="low" || $18!="lighter") exit 1; next}
     $13!=0 || $16!="-" || $19!="-" || $21!=10 {exit 1}
     END {if (NR!=17) exit 1}
@@ -212,6 +227,23 @@ test_document_claude_trials() {
     END {if (NR!=5) exit 1}' "$results/report"
 }
 
+test_document_fixed_effort() {
+  delegation_fixture
+  unset CANDIDATE
+  local engine
+  for engine in codex claude; do
+    ENGINE=$engine FIXED_EFFORT=medium "$bench/run" --documents fixed "$results-$engine" small
+    grep -Fxq 'fixed_effort=medium' "$results-$engine/settings"
+    assert_file_contents "$results-$engine/parent.tsv" $'fixed\tmedium'
+    "$bench/documents-report" "$results-$engine" | awk -F '\t' '
+      NR>1 && ($25!="medium" || $26!="medium") {exit 1}
+      END {if (NR!=5) exit 1}'
+  done
+  assert_not_exists "$CODEX_HOME/agents"
+  assert_not_exists "$CODEX_HOME/config.toml"
+}
+
+test_case 'documents: pin effort for parent and child agents only in the trial environment' test_document_fixed_effort
 test_case 'delegation: Codex uses isolated profiles and keeps the same thread' test_delegation_codex
 test_case 'delegation: Claude uses restricted tools and keeps the same process' test_delegation_claude
 test_case 'delegation: reject unexpected Codex instructions and absent Claude init' test_delegation_failures

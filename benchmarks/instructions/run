@@ -10,6 +10,7 @@ source "$here/fixtures.bash"
 source "$here/observe.bash"
 
 die() { echo "$*" >&2; exit 1; }
+fixed_effort=
 if [[ ${1:-} == --delegation || ${1:-} == --documents ]]; then
   suite=${1#--}
   shift
@@ -20,6 +21,11 @@ if [[ ${1:-} == --delegation || ${1:-} == --documents ]]; then
   if [[ $suite == documents ]]; then
     source "$here/documents.bash"
     if [[ ${1:-} == --preview ]]; then preview=true; fi
+    fixed_effort=${FIXED_EFFORT:-}
+    if [[ -n $fixed_effort ]]; then
+      [[ $fixed_effort =~ ^(low|medium|high)$ ]] || die "Use low, medium or high for FIXED_EFFORT"
+      EFFORT=$fixed_effort
+    fi
   fi
 fi
 if [[ ${1:-} == --list ]]; then
@@ -103,6 +109,7 @@ mkdir "$output/repos"
 {
   "$engine" --version
   printf 'model=%s effort=%s repeats=%s revision=%s\n' "$model" "$effort" "$repeats" "${revision:-drafts}"
+  if [[ -n $fixed_effort ]]; then printf 'fixed_effort=%s\n' "$fixed_effort"; fi
   date -u
 } > "$output/settings"
 
@@ -148,6 +155,7 @@ trial() (
   if [[ $engine == codex ]]; then
     ln -s "$auth" "$CODEX_HOME/auth.json"
     if [[ -s $profile ]]; then cp "$profile" "$CODEX_HOME/AGENTS.md"; fi
+    if [[ -n $fixed_effort ]]; then configure_document_effort; fi
   fi
   if [[ $suite != standard ]]; then
     delegation_trial
