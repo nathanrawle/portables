@@ -2,6 +2,8 @@
 
 **Can the coordinator change course when two jobs look equally large but one has very little independent work?** Compare its unprompted choices with what actually happened when the same product worked alone and when it used two concurrent helpers.
 
+The [meeting handoff study](judgement-handoffs-results.md) found a reason to delegate even when solo finished sooner. On both sets of full transcripts, three Claude Code workers markedly reduced coordinator input at equal topic counts. The operator preferred that trade-off for continued work in the same thread. The [public data analysis](judgement-benefit.md) explains why counting independent parts or completed tasks can mislead. Keep resource preferences separate from the provisional scoring rule below.
+
 The [first interview controls](judgement-interviews-results.md) found equal answer scores within each pair. Two workers reduced Claude Code's peak parent input on the largest collection, but took longer in all six comparisons.
 
 The [document pilot](documents-results.md) got 10,759 of 10,760 rows right with supporting evidence and no children. A bulk search or script was often a good solution. Keep those options open. The [115 research cases](judgement-research.md) suggest varying how much work remains after a coordinator checks for duplicates, shared causes and dependencies.
