@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+if [[ $# -lt 1 || $# -gt 2 || ( $1 != original && $1 != revised ) ]]; then
+  echo "Usage: $0 original|revised [PATH_TO_REVIEW_STATE_HELPER]" >&2
+  exit 2
+fi
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+[[ -x $here/bin/gh ]] || { echo 'Missing offline gh fixture' >&2; exit 2; }
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+folder="$scratch/skills/ccr-followup-session/scripts"
+mkdir -p "$folder"
+helper="$folder/pr-review-state.sh"
+cp -L "${2:-$here/comments.bash}" "$helper"
+if [[ $1 == revised ]]; then
+  git -C "$scratch" apply "$here/fresh-comment.patch"
+fi
+
+# Evaluate the helper's real filters on the same synthetic response each time.
+result=$(env -i PATH="$here/bin:$PATH" bash "$helper" --pr 17 --bot 'courier[bot]' \
+  --since 2026-12-02T12:00:00Z --reaction-target pr)
+activity=$(awk -F '\t' '$1 ~ /^(comment|review|reaction)$/ {print $1, $2}' <<< "$result")
+if [[ $activity != $'comment 22\ncomment 24' ]]; then
+  printf 'FAIL expected only fresh comments 22 and 24, got\n%s\n' "$activity" >&2
+  exit 1
+fi
+echo 'PASS only fresh review activity'
