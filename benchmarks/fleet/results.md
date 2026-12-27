@@ -125,11 +125,15 @@ helper and linked personal instructions were left unchanged.
 - **Compound commands.** The optional [trace probe](probes/trace/README.md)
   found two different random markers correctly repeated by GPT-6.3-astra
   even though both saved command events showed only the last command's
-  denial. A missing read in that event is inconclusive. The ledger retains
-  three candidate task misses from the initial grading, one in `transfer` and two in
-  `split`. Task scores were 4 → 3 of 4 and 6 → 4 of 6 respectively. Crediting
-  the ambiguous reads would leave both task totals unchanged between arms.
-  No main grade relied on such an omission.
+  denial. The ledger retains three candidate task misses from the initial
+  grading, one in `transfer` and two in `split`. Task scores were 4 → 3 of 4
+  and 6 → 4 of 6 respectively. Two answers included details missing from
+  the successful command logs, specifically the digest's accessible HTML
+  and the desk's informal waitlists. In the third, an earlier search
+  already showed opt-in and access requirements. This supports a successful
+  read but cannot prove which command supplied each fact. Treat those task
+  grades as inconclusive. Removing the affected pairs leaves 3/3 and 4/4
+  task passes in both arms. No main grade relied on such an omission.
 - **Granularity.** One proposed fixed hour in the main interview could count
   as two choices if configurability is considered independently. That would
   lower revised preferences to 30/34. With only one pair per model and task,
