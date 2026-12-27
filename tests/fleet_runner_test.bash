@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+
+fleet_runner_fixture() {
+  export HOME="$TEST_TMPDIR/home" PATH="$TEST_TMPDIR/bin:$PATH"
+  export CODEX_HOME="$HOME/.codex" FLEET_CASES="$TEST_TMPDIR/case library"
+  export BASELINE="$TEST_TMPDIR/one" CANDIDATE="$TEST_TMPDIR/two"
+  unset REPEATS ENGINE EFFORT REVISION
+  local seed="$FLEET_CASES/demo-2"
+  runner="$REPO_ROOT/benchmarks/instructions/run"
+  out="$TEST_TMPDIR/paired results"
+  mkdir -p "$seed/repo" "$BASELINE" "$CANDIDATE/cases/demo-2" "$CODEX_HOME" "$TEST_TMPDIR/bin"
+  touch "$CODEX_HOME/auth.json"
+  printf 'Read the project.\nReport the value.\n' > "$seed/prompt.md"
+  echo 'PRIVATE_RUBRIC' > "$seed/rubric.md"
+  echo onboarding > "$seed/repo/AGENTS.md"
+  echo introduction > "$seed/repo/CLAUDE.md"
+  echo current > "$seed/repo/client"
+  echo new > "$CANDIDATE/cases/demo-2/client"
+  echo 'extra personal wording' > "$CANDIDATE/global.md"
+  echo 'Codex only' > "$CANDIDATE/AGENTS.md"
+  echo 'Claude only' > "$CANDIDATE/CLAUDE.md"
+  echo 'System "with quotes"' > "$CANDIDATE/system.md"
+  echo private > "$CANDIDATE/unrelated"
+  cat > "$TEST_TMPDIR/bin/codex" <<'FAKE'
+#!/usr/bin/env bash
+set -eu
+if [[ $1 == --version ]]; then echo mock; exit; fi
+[[ -f .git/HEAD && ! -e ../../cases && ! -e ../../key.tsv && ! -e ../rubric.md ]]
+[[ $(git status --short) == 'MM notes' && -z $(git remote) ]]
+[[ $* == *'developer_instructions='* && $* != *PRIVATE_RUBRIC* ]]
+[[ $(cat AGENTS.md) == onboarding ]]
+if [[ $(cat client) == new ]]; then
+  [[ $* == *'System \"with quotes\"'* ]]
+  [[ $(cat "$CODEX_HOME/AGENTS.md") == $'Codex only\n\nextra personal wording' ]]
+  if [[ -f skills/example/SKILL.md ]]; then
+    [[ $* == *'Inspect scoped client settings'* && $* != *'PRIVATE_BODY'* ]]
+  fi
+else
+  [[ $* != *'with quotes'* ]]
+  grep -q '^# Personal defaults' "$CODEX_HOME/AGENTS.md"
+fi
+while [[ $1 != -o ]]; do shift; done
+[[ $(cat) == $'Read the project.\nReport the value.' ]]
+cat client > "$2"
+echo demo >> .git/actions
+echo '{"type":"turn.completed","usage":{"input_tokens":19,"cached_input_tokens":8,"output_tokens":2}}'
+FAKE
+  cat > "$TEST_TMPDIR/bin/claude" <<'FAKE'
+#!/usr/bin/env bash
+set -eu
+if [[ $1 == --version ]]; then echo mock; exit; fi
+[[ $* == *'--safe-mode'* && $* == *'--append-system-prompt'* && $* == *'introduction'* ]]
+[[ $* != *'onboarding'* && $* != *'Codex only'* && $* != *PRIVATE_RUBRIC* ]]
+if [[ $(cat client) == new ]]; then
+  [[ $* == *'System "with quotes"'* && $* == *'Claude only'* && $* == *'extra personal wording'* ]]
+else
+  [[ $* == *'Personal defaults'* && $* != *'System "with quotes"'* ]]
+fi
+[[ $(cat) == $'Read the project.\nReport the value.' ]]
+echo '{"type":"system","subtype":"init","model":"mock","permissionMode":"dontAsk","tools":["Read"]}'
+echo '{"type":"result","result":"verified","is_error":false,"modelUsage":{"mock":{}},"usage":{"input_tokens":19,"cache_creation_input_tokens":0,"cache_read_input_tokens":8,"output_tokens":2}}'
+FAKE
+  chmod +x "$TEST_TMPDIR/bin/"{codex,claude}
+}
+
+test_fleet_runner_layers() {
+  fleet_runner_fixture
+  if command -v yq >/dev/null 2>&1; then
+    mkdir -p "$CANDIDATE/repo/skills/example"
+    cat > "$CANDIDATE/repo/skills/example/SKILL.md" <<'SKILL'
+---
+name: example
+description: >-
+  Inspect scoped
+  client settings
+---
+PRIVATE_BODY
+SKILL
+  fi
+  assert_eq $'demo-2\tRead the project.' "$("$runner" --fleet --list)"
+  "$runner" --fleet mock "$out" demo-2
+  assert_eq $'current\nnew' "$(sort "$out"/demo-2-1/*/answer)"
+  assert_not_exists "$out/candidate/unrelated"
+  assert_file_contents "$out/demo-2-1/A/actions" demo
+  cmp "$out/demo-2-1/A/prompt" "$out/demo-2-1/B/prompt"
+  cmp "$out/demo-2-1/A/prompt" "$FLEET_CASES/demo-2/prompt.md"
+  assert_file_contents "$FLEET_CASES/demo-2/repo/client" current
+  assert_exists "$out/demo-2-1/A/repo/.git/HEAD"
+  assert_not_exists "$out/demo-2-1/A/repo/rubric.md"
+  assert_not_exists "$out/demo-2-1/A/system.md"
+  assert_not_exists "$(<"$out/demo-2-1/A/original-cwd")"
+  ENGINE=claude "$runner" --fleet mock "$out-claude" demo-2
+  assert_file_contents "$out-claude/demo-2-1/B/answer" verified
+}
+
+test_fleet_runner_invalid() {
+  fleet_runner_fixture
+  if "$runner" --fleet mock "$out" ../bad; then fail 'accepted a parent path'; fi
+  assert_not_exists "$out"
+  mkdir -p "$CANDIDATE/repo/skills/unsafe"
+  ln -s "$FLEET_CASES/demo-2/rubric.md" "$CANDIDATE/repo/skills/unsafe/SKILL.md"
+  if "$runner" --fleet mock "$out" demo-2 > "$TEST_TMPDIR/log" 2>&1; then
+    fail 'accepted an external skill link'
+  fi
+  grep -q 'Fixture link escapes' "$TEST_TMPDIR/log"
+  assert_not_exists "$out/plan.tsv"
+  mkdir -p "$BASELINE/repo/.git"
+  if "$runner" --fleet mock "$out-other" demo-2; then fail 'accepted Git metadata'; fi
+  assert_not_exists "$out-other/plan.tsv"
+}
+
+test_case 'fleet runner: combines isolated provider, system, skill, project and tool layers' test_fleet_runner_layers
+test_case 'fleet runner: rejects traversal, live skill links and Git metadata before launch' test_fleet_runner_invalid
