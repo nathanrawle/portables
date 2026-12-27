@@ -275,8 +275,23 @@ test_agent_link_session_clears_respawned_pane() {
   fi
 }
 
+assert_agent_link_confirmations() {
+  local key="$1" binding="$2" predicate results
+  local count=0
+
+  while IFS= read -r predicate; do
+    ((count += 1))
+    results="$(
+      "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
+        -p "${predicate//%1/y} ${predicate//%1/Y} ${predicate//%1/n}"
+    )"
+    assert_eq '1 1 0' "$results" "expected $key $predicate to accept y and Y and reject n"
+  done < <(grep -oE 'if-shell -F "[^"]*%1[^"]*"' <<<"$binding" | cut -d '"' -f 2)
+  assert_eq 2 "$count" "expected two confirmation predicates for $key"
+}
+
 test_agent_link_bindings_load() {
-  local home root_binding prefix_binding lower upper rejected dashboard_binding
+  local home root_binding prefix_binding dashboard_binding
 
   AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
@@ -303,18 +318,6 @@ test_agent_link_bindings_load() {
     >/dev/null 2>&1; then
     fail "expected the old C-M-g dashboard binding to be removed"
   fi
-  lower="$(
-    "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
-      -p '#{m/r:^[Yy],y}'
-  )"
-  upper="$(
-    "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
-      -p '#{m/r:^[Yy],Y}'
-  )"
-  rejected="$(
-    "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
-      -p '#{m/r:^[Yy],n}'
-  )"
   [[ "$root_binding" = *'command-prompt -1'* && "$root_binding" = *'unlink #{window_id}'* ]] \
     || fail "expected C-q to protect windows in agents: $root_binding"
   [[ "$prefix_binding" = *'command-prompt -1'* && "$prefix_binding" = *'confirm-before'* ]] \
@@ -326,9 +329,8 @@ test_agent_link_bindings_load() {
     && "$prefix_binding" = *taw-agent-dashboard*unlink*'#{q:session_id}'*window_id* \
     && "$root_binding" = *taw-agent-dashboard*unlink*'#{q:session_id}'*window_id* ]] \
     || fail "expected dashboard views to use safe unlink handling"
-  assert_eq 1 "$lower" "expected lowercase confirmation"
-  assert_eq 1 "$upper" "expected uppercase confirmation"
-  assert_eq 0 "$rejected" "expected other confirmation keys to be rejected"
+  assert_agent_link_confirmations C-q "$root_binding"
+  assert_agent_link_confirmations 'prefix-&' "$prefix_binding"
 }
 
 test_case "agent link session: reconciles direct agent panes" \
