@@ -102,7 +102,8 @@ run_workers() {
       done
     fi
     discovery_args+=( -- "${test_files[@]}" )
-    if ! TESTS_PROGRESS_MANIFEST="$results_dir/manifest" TESTS_WORKER=1 \
+    # Listing rejects job counts, so discovery must not inherit the caller's override.
+    if ! TEST_JOBS= TESTS_PROGRESS_MANIFEST="$results_dir/manifest" TESTS_WORKER=1 \
       "$TESTS_DIR/run" "${discovery_args[@]}" </dev/null >"$results_dir/discovery.log" 2>&1; then
       cat "$results_dir/discovery.log" >&2
       return 1
