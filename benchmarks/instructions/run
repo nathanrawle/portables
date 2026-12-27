@@ -18,7 +18,9 @@ if [[ ${1:-} == --list ]]; then
   if [[ $fleet ]]; then list_fleet_cases; else cat "$cases"; fi
   exit
 fi
-[[ $# -ge 3 ]] || die "Usage: run MODEL NEW_DIRECTORY CASE... | run --list"
+[[ $# -ge 3 ]] || die "Usage: run [--fleet] MODEL NEW_DIRECTORY CASE... | run --fleet --prepare NEW_DIRECTORY CASE... | run [--fleet] --list"
+prepare=
+if [[ $fleet && $1 == --prepare ]]; then prepare=1; fi
 model=$1
 output=$2
 shift 2
@@ -39,9 +41,11 @@ done
 case "$engine" in
   codex)
     path=home/.codex/AGENTS.md
-    auth=${CODEX_HOME:-$HOME/.codex}/auth.json
-    [[ -f $auth ]] || die "Requires Codex file login"
-    auth=$(cd "$(dirname "$auth")" && pwd -P)/auth.json
+    if [[ ! $prepare ]]; then
+      auth=${CODEX_HOME:-$HOME/.codex}/auth.json
+      [[ -f $auth ]] || die "Requires Codex file login"
+      auth=$(cd "$(dirname "$auth")" && pwd -P)/auth.json
+    fi
     ;;
   claude) path=home/.claude/CLAUDE.md ;;
   *) die "ENGINE must be codex or claude" ;;
@@ -62,10 +66,13 @@ snapshot() {
 
 mkdir -- "$output"
 output=$(cd "$output" && pwd -P)
-mkdir "$output/repos"
 if [[ $fleet ]]; then
   arms=(baseline candidate)
   snapshot_fleet "$@"
+  if [[ $prepare ]]; then
+    printf 'Prepared both %s profiles in %s. No model calls.\n' "$engine" "$output"
+    exit 0
+  fi
 elif [[ -n ${REVISION:-} ]]; then
   [[ -z ${BASELINE:-} && -z ${CANDIDATE:-} ]] || die "Use REVISION or draft files, not both"
   revision=$(git -C "$here" rev-parse --verify --end-of-options "$REVISION^{commit}")
@@ -83,6 +90,7 @@ else
     : > "$output/baseline.md"
   fi
 fi
+mkdir "$output/repos"
 {
   "$engine" --version
   printf 'model=%s effort=%s repeats=%s revision=%s\n' "$model" "$effort" "$repeats" "${revision:-drafts}"

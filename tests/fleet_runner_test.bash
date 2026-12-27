@@ -136,6 +136,19 @@ test_fleet_runner_invalid() {
   assert_not_exists "$TEST_TMPDIR/bin/launches"
 }
 
+test_fleet_runner_offline_preparation() {
+  fleet_runner_fixture
+  mv "$CODEX_HOME" "$HOME/no-login"
+  echo 'exit 1' > "$TEST_TMPDIR/bin/codex"
+  "$runner" --fleet --prepare "$out" demo-2
+  assert_file_contents "$out/baseline/prepared/demo-2/client" current
+  assert_file_contents "$out/candidate/prepared/demo-2/client" new
+  assert_file_contents "$out/candidate.md" $'Codex only\n\nextra personal wording'
+  grep -Fxq 'System "with quotes"' "$out/candidate/demo-2.system.md"
+  assert_not_exists "$out/plan.tsv"
+  assert_not_exists "$out/repos"
+}
+
 test_fleet_runner_preflights_overlay_collisions() {
   fleet_runner_fixture
   cp -R "$FLEET_CASES/demo-2" "$FLEET_CASES/later"
@@ -173,6 +186,7 @@ test_fleet_runner_preflights_skill_catalogues() {
 }
 
 test_case 'fleet runner: combines isolated provider, system, skill, project and tool layers' test_fleet_runner_layers
+test_case 'fleet runner: inspect both prepared profiles offline without login' test_fleet_runner_offline_preparation
 test_case 'fleet runner: rejects traversal, live skill links and Git metadata before launch' test_fleet_runner_invalid
 test_case 'fleet runner: rejects overlay link and type collisions before launching a batch' test_fleet_runner_preflights_overlay_collisions
 test_case 'fleet runner: checks later skill catalogues before launching a batch' test_fleet_runner_preflights_skill_catalogues
