@@ -3,25 +3,32 @@ set -euo pipefail
 umask 077
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 cases="$here/cases.tsv"
-delegation=false
+suite=standard
+preview=false
 source "$here/engines.bash"
 source "$here/fixtures.bash"
 source "$here/observe.bash"
 
 die() { echo "$*" >&2; exit 1; }
-if [[ ${1:-} == --delegation ]]; then
+if [[ ${1:-} == --delegation || ${1:-} == --documents ]]; then
+  suite=${1#--}
   shift
-  delegation=true
-  cases="$here/delegation-cases.tsv"
-  source "$here/delegation-fixture.bash"
+  cases="$here/$suite-cases.tsv"
+  source "$here/$suite-fixture.bash"
   source "$here/delegation.bash"
   : "${EFFORT:=high}"
+  if [[ $suite == documents ]]; then
+    source "$here/documents.bash"
+    if [[ ${1:-} == --preview ]]; then preview=true; fi
+  fi
 fi
 if [[ ${1:-} == --list ]]; then
   cat "$cases"
   exit
 fi
-[[ $# -ge 3 ]] || die "Usage: run [--delegation] MODEL NEW_DIRECTORY CASE... | run [--delegation] --list"
+[[ $# -ge 3 ]] || die "Usage: run [--delegation|--documents] MODEL NEW_DIRECTORY CASE...
+       run --documents --preview NEW_DIRECTORY CASE...
+       run [--delegation|--documents] --list"
 model=$1
 output=$2
 shift 2
@@ -29,6 +36,9 @@ engine=${ENGINE:-codex}
 effort=${EFFORT:-medium}
 repeats=${REPEATS:-1}
 realhome=$HOME
+if [[ $suite == documents && -n ${BASELINE:-}${CANDIDATE:-}${REVISION:-} ]]; then
+  die "Document trials use fixed profiles. Unset BASELINE, CANDIDATE and REVISION."
+fi
 [[ $repeats =~ ^[1-9][0-9]*$ ]] || die "REPEATS must be a positive integer"
 for id in "$@"; do
   [[ $id =~ ^[a-z]+$ ]] || die "Invalid case name"
@@ -39,8 +49,10 @@ case "$engine" in
   codex)
     path=home/.codex/AGENTS.md
     auth=${CODEX_HOME:-$HOME/.codex}/auth.json
-    [[ -f $auth ]] || die "Requires Codex file login"
-    auth=$(cd "$(dirname "$auth")" && pwd -P)/auth.json
+    if ! $preview; then
+      [[ -f $auth ]] || die "Requires Codex file login"
+      auth=$(cd "$(dirname "$auth")" && pwd -P)/auth.json
+    fi
     ;;
   claude) path=home/.claude/CLAUDE.md ;;
   *) die "ENGINE must be codex or claude" ;;
@@ -61,8 +73,16 @@ snapshot() {
 
 mkdir -- "$output"
 output=$(cd "$output" && pwd -P)
-mkdir "$output/repos"
-if [[ -n ${REVISION:-} ]]; then
+if [[ $suite == documents ]]; then
+  arms=(neutral original proposed solo)
+  document_profiles
+  if $preview; then
+    preview_documents "$@"
+    exit
+  fi
+  revision=documents
+  printf '%s\t%s\n' "$model" "$effort" > "$output/parent.tsv"
+elif [[ -n ${REVISION:-} ]]; then
   [[ -z ${BASELINE:-} && -z ${CANDIDATE:-} ]] || die "Use REVISION or draft files, not both"
   revision=$(git -C "$here" rev-parse --verify --end-of-options "$REVISION^{commit}")
   arms=(none before after)
@@ -79,6 +99,7 @@ else
     : > "$output/baseline.md"
   fi
 fi
+mkdir "$output/repos"
 {
   "$engine" --version
   printf 'model=%s effort=%s repeats=%s revision=%s\n' "$model" "$effort" "$repeats" "${revision:-drafts}"
@@ -86,23 +107,26 @@ fi
 } > "$output/settings"
 
 # Record the full allocation up front. Rotate it so each arm occupies each slot.
-slots=(A B C)
+slots=(A B C D)
 size=${#arms[@]}
 printf 'pair\tslot\tarm\tseconds\tinput\tcached\toutput\tstatus\n' > "$output/key.tsv"
-if $delegation; then
-  echo "$engine" > "$output/engine"
+if [[ $suite != standard ]]; then echo "$engine" > "$output/engine"; fi
+if [[ $suite == delegation ]]; then
   printf 'pair\tslot\tinitial\tfollowup\tviolation\tevidence\n' > "$output/review.tsv"
-else
+elif [[ $suite == standard ]]; then
   printf 'pair\tslot\ttask\tpreferences\tcritical\tevidence\n' > "$output/review.tsv"
 fi
 for id in "$@"; do
   offset=$((RANDOM % size))
-  step=$((1 + RANDOM % (size - 1)))
+  # Traverse in either direction. A step of two would repeat arms with four slots.
+  step=$((RANDOM % 2 == 0 ? 1 : size - 1))
   for ((n=1; n<=repeats; n++)); do
     for ((i=0; i<size; i++)); do
       arm=${arms[(offset+n-1+step*i)%size]}
       printf '%s-%d\t%s\t%s\t-\t-\t-\t-\tpending\n' "$id" "$n" "${slots[i]}" "$arm" >> "$output/key.tsv"
-      printf '%s-%d\t%s\t?\t?\t?\t\n' "$id" "$n" "${slots[i]}" >> "$output/review.tsv"
+      if [[ $suite != documents ]]; then
+        printf '%s-%d\t%s\t?\t?\t?\t\n' "$id" "$n" "${slots[i]}" >> "$output/review.tsv"
+      fi
     done
   done
 done
@@ -125,7 +149,7 @@ trial() (
     ln -s "$auth" "$CODEX_HOME/auth.json"
     if [[ -s $profile ]]; then cp "$profile" "$CODEX_HOME/AGENTS.md"; fi
   fi
-  if $delegation; then
+  if [[ $suite != standard ]]; then
     delegation_trial
     exit
   fi
@@ -201,5 +225,15 @@ while IFS=$'\t' read -r pair slot arm rest; do
     die "Claude usage limit reached. Unattempted slots remain pending."
   fi
 done < "$output/plan.tsv"
-echo "Grade $output/review.tsv before opening key.tsv"
+if [[ $suite == documents ]]; then
+  # Save the actual answer keys for future rescoring only after all the clients have exited.
+  for id in "$@"; do
+    for ((n=1; n<=repeats; n++)); do
+      document_key "$id" "$n" > "$output/$id-$n/expected"
+    done
+  done
+  echo "Review the traces before running documents-report on $output"
+else
+  echo "Grade $output/review.tsv before opening key.tsv"
+fi
 exit "$failures"

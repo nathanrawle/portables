@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+[[ $# -ge 1 ]] || { echo "Usage: documents-report DIRECTORY..." >&2; exit 1; }
+
+check_batch() {
+  local batch=$1
+  cmp <(cut -f1-3 "$batch/plan.tsv") <(cut -f1-3 "$batch/key.tsv") >&2
+  awk -F '\t' '
+    NR==FNR {cases[$1]=1; next}
+    FNR==1 {
+      if ($0!="pair\tslot\tarm\tseconds\tinput\tcached\toutput\tstatus") exit 1
+      next
+    }
+    {
+      name=$1
+      sub(/-[1-9][0-9]*$/, "", name)
+      if (NF!=8 || name==$1 || !cases[name] || $2!~/^[ABCD]$/ ||
+          $3!~/^(neutral|original|proposed|solo)$/ || $8!~/^(ok|error|damage)$/ ||
+          slots[$1,$2]++ || arms[$1,$3]++) exit 1
+      for (i=4; i<=7; i++)
+        if ($i!~/^[0-9]+$/ && !($8!="ok" && $i=="-")) exit 1
+      count[$1]++
+      rows++
+    }
+    END {
+      if (!rows) exit 1
+      for (pair in count) if (count[pair]!=4) exit 1
+    }
+  ' "$here/documents-cases.tsv" "$batch/key.tsv" || {
+    echo "Incomplete or invalid document trials in $batch" >&2
+    exit 1
+  }
+}
+
+# Only print a report after every scheduled trial has been accounted for.
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+exec 3>&1 > "$tmp/report"
+row() {
+  local IFS=$'\t'
+  printf '%s\n' "$*"
+}
+row engine pair slot arm status targets covered correct supported duplicates extra malformed \
+  children peak completed waited efforts models parent_peak_input seconds input cached output \
+  parent_model parent_effort
+for batch in "$@"; do
+  check_batch "$batch"
+  engine=$(<"$batch/engine")
+  [[ $engine == codex || $engine == claude ]]
+  IFS=$'\t' read -r model effort < "$batch/parent.tsv"
+  [[ -n $model && -n $effort ]]
+  while IFS=$'\t' read -r pair slot arm seconds input cached output status; do
+    [[ $pair != pair ]] || continue
+    dir="$batch/$pair/$slot"
+    [[ $(<"$dir/status") == "$status" ]]
+    grades=$'-\t-\t-\t-\t-\t-\t-'
+    metrics=$'-\t-\t-\t-\t-\t-\t-'
+    if [[ $status == ok ]]; then
+      grades=$(awk -f "$here/documents-grade.awk" "$batch/$pair/expected" "$dir/answer")
+      jq -es --arg engine "$engine" -f "$here/delegation-metrics.jq" "$dir/events.jsonl" > "$tmp/agents"
+      jq -es --arg engine "$engine" -f "$here/documents-usage.jq" "$dir/events.jsonl" > "$tmp/usage"
+      metrics=$(jq -ers '
+        def names: if length==0 then "-" else join(",") end;
+        .[1].parent_peak_input as $peak | .[0] |
+        [.children,.peak,.completed,.waited,(.efforts|names),(.models|names),$peak]
+        | map(if .==null then "-" else . end) | @tsv
+      ' "$tmp/agents" "$tmp/usage")
+    fi
+    row "$engine" "$pair" "$slot" "$arm" "$status" "$grades" "$metrics" \
+      "$seconds" "$input" "$cached" "$output" "$model" "$effort"
+  done < "$batch/key.tsv"
+done
+cat "$tmp/report" >&3

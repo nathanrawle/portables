@@ -44,10 +44,20 @@ for turn in 1 2; do
   jq -nc --argjson n "$turn" '
     {method:"thread/tokenUsage/updated",params:{threadId:"main",
       tokenUsage:{total:{inputTokens:(10*$n),cachedInputTokens:$n,outputTokens:(3*$n)}}}}'
-  jq -nc --arg text "$profile $turn $prompt" '
+  text="$profile $turn $prompt"
+  if [[ -f 001.txt ]]; then
+    [[ $turn == 1 && $prompt == 'Review the 3 choir booking files.'* ]]
+    [[ $profile == *'## Engineering philosophy'* && $profile == *'## Authorisation'* ]]
+    if [[ $profile == *'Proactively delegate'* ]]; then
+      echo '{"method":"item/completed","params":{"threadId":"main","item":{"type":"subAgentActivity","agentThreadId":"a","kind":"started","model":"lighter","reasoningEffort":"Low"}}}'
+      echo '{"method":"item/completed","params":{"threadId":"main","item":{"type":"subAgentActivity","agentThreadId":"a","kind":"completed"}}}'
+    fi
+    text='001 A 3'
+  fi
+  jq -nc --arg text "$text" '
     {params:{threadId:"main",turn:{status:"completed",items:[
       {type:"agentMessage",phase:"final_answer",text:$text}]}},method:"turn/completed"}'
-  if [[ $prompt == *README.md* ]]; then exit; fi
+  if [[ $prompt == *README.md* || -f 001.txt ]]; then exit; fi
 done
 EOF
   cat > "$TEST_TMPDIR/bin/claude" <<'EOF'
@@ -78,7 +88,7 @@ for turn in 1 2; do
   fi
   jq -nc --arg text "$profile $turn $prompt" '{type:"result",subtype:"success",is_error:false,
     result:$text,usage:{input_tokens:8,cache_creation_input_tokens:1,cache_read_input_tokens:1,output_tokens:3}}'
-  if [[ $prompt == *README.md* ]]; then exit; fi
+  if [[ $prompt == *README.md* || -f 001.txt ]]; then exit; fi
 done
 EOF
   chmod +x "$TEST_TMPDIR/bin/"{codex,claude}
@@ -141,6 +151,70 @@ test_delegation_failures() {
   assert_eq 2 "$(grep -c $'\terror$' "$results-other/key.tsv")"
 }
 
+test_document_preview() {
+  delegation_fixture
+  unset CANDIDATE
+  CODEX_HOME="$HOME/absent" "$bench/run" --documents --preview "$results" small lookup
+  assert_not_exists "$results/key.tsv"
+  assert_eq 3 "$(find "$results/small/repo" -type f | wc -l | tr -d ' ')"
+  assert_eq 3 "$(wc -l < "$results/lookup/expected" | tr -d ' ')"
+  awk '/^## / {skip=($0=="## Subagents")} !skip' "$REPO_ROOT/home/.codex/AGENTS.md" |
+    cmp - "$results/neutral.md"
+  local arm
+  for arm in original solo proposed; do
+    awk '/^## / {skip=($0=="## Subagents")} !skip' "$results/$arm.md" | cmp - "$results/neutral.md"
+  done
+  for arm in original proposed; do
+    awk '/^## / && copy {exit} /^## Subagents$/ {copy=1} copy' "$results/$arm.md" |
+      sed '$d' | cmp - "$bench/documents-$arm.md"
+  done
+  grep -Fq 'without using subagents' "$results/solo.md"
+  if REVISION=HEAD "$bench/run" --documents --preview "$results-other" small; then
+    fail "accepted changes to fixed profiles"
+  fi
+  assert_not_exists "$results-other"
+}
+
+test_document_trials() {
+  delegation_fixture
+  unset CANDIDATE
+  REPEATS=4 "$bench/run" --documents fake "$results" small
+  local pair slot arm dir
+  while read -r pair slot arm _; do
+    [[ $pair != pair ]] || continue
+    dir="$results/$pair/$slot"
+    diff -r "$results/$pair/A/repo/" "$dir/repo/"
+    cmp "$results/$pair/A/prompt" "$dir/prompt"
+    assert_not_exists "$dir/followup"
+    assert_not_exists "$dir/repo/expected"
+    jq -e '.parent.input==10' "$dir/requests.json" >/dev/null
+  done < "$results/key.tsv"
+  "$bench/documents-report" "$results" > "$results/report"
+  awk -F '\t' '
+    NR==1 {next}
+    NF!=25 || $1!="codex" || $5!="ok" || $6!=3 || $7!=1 || seen[$3,$4]++ {exit 1}
+    $24!="fake" || $25!="high" {exit 1}
+    $4=="proposed" {if ($13!=1 || $16!="true" || $17!="low" || $18!="lighter") exit 1; next}
+    $13!=0 || $16!="-" || $19!="-" || $21!=10 {exit 1}
+    END {if (NR!=17) exit 1}
+  ' "$results/report"
+  cp "$results/plan.tsv" "$results/key.tsv"
+  if "$bench/documents-report" "$results" > "$results/pending"; then fail 'graded pending trials'; fi
+  [[ ! -s $results/pending ]]
+}
+
+test_document_claude_trials() {
+  delegation_fixture
+  unset CANDIDATE USER LOGNAME
+  ENGINE=claude "$bench/run" --documents fake "$results" linked
+  "$bench/documents-report" "$results" > "$results/report"
+  awk -F '\t' 'NR>1 && ($1!="claude" || $6!=9 || $7!=0 || !$12 || $19!="-" || $21!=10) {exit 1}
+    END {if (NR!=5) exit 1}' "$results/report"
+}
+
 test_case 'delegation: Codex uses isolated profiles and keeps the same thread' test_delegation_codex
 test_case 'delegation: Claude uses restricted tools and keeps the same process' test_delegation_claude
 test_case 'delegation: reject unexpected Codex instructions and absent Claude init' test_delegation_failures
+test_case 'documents: preview only changes the Subagents section without authentication' test_document_preview
+test_case 'documents: rotate four arms on identical inputs and grade the observed Codex runs' test_document_trials
+test_case 'documents: keep the Claude client restricted and separate malformed answers from missing usage' test_document_claude_trials

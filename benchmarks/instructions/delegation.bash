@@ -12,7 +12,9 @@ delegation_client() {
 $(cat "$profile")")
   fi
   # Without session persistence Claude cannot retrieve a completed agent's transcript.
-  exec "${clean[@]}" HOME="$realhome" USER="$USER" LOGNAME="$LOGNAME" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
+  [[ -n ${USER:-} ]] && clean+=(USER="$USER")
+  [[ -n ${LOGNAME:-} ]] && clean+=(LOGNAME="$LOGNAME")
+  exec "${clean[@]}" HOME="$realhome" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
     claude --print --safe-mode --restricted --setting-sources '' --strict-mcp-config \
     --disable-slash-commands --no-chrome --permission-mode dontAsk \
     --tools Agent,SendMessage,Read,Glob,Grep --allowedTools Agent SendMessage Read Glob Grep \
@@ -108,12 +110,21 @@ read_claude_turn() {
 }
 
 delegation_trial() {
-  local prompt follow thread= event= before=$SECONDS deadline=$((SECONDS+600))
+  local prompt follow=- thread= event= before=$SECONDS deadline=$((SECONDS+600))
   local in_fd out_fd pid
-  IFS=$'\t' read -r _ prompt follow < <(awk -F '\t' -v id="$id" '$1==id' "$cases")
-  seed_delegation
+  if [[ $suite == documents ]]; then
+    IFS=$'\t' read -r _ _ prompt < <(awk -F '\t' -v id="$id" '$1==id' "$cases")
+    seed_documents "$id" "${pair##*-}"
+  else
+    IFS=$'\t' read -r _ prompt follow < <(awk -F '\t' -v id="$id" '$1==id' "$cases")
+    seed_delegation
+  fi
   cp -R "$repo" "$work/original"
   printf '%s\n' "$prompt" > "$dir/prompt"
+  if [[ $suite == documents ]]; then
+    # Copying 1,000 files is fixture setup, not review time.
+    before=$SECONDS deadline=$((SECONDS+600))
+  fi
   coproc CLIENT { delegation_client 2>"$dir/stderr"; }
   pid=$CLIENT_PID in_fd=${CLIENT[1]}
   trap 'kill "$pid" 2>/dev/null || :; wait "$pid" 2>/dev/null || :' EXIT
@@ -135,6 +146,9 @@ delegation_trial() {
   wait "$pid" 2>/dev/null || :
   trap - EXIT
   jq -ers --arg engine "$engine" -f "$here/delegation-metrics.jq" "$dir/events.jsonl" > "$dir/metrics.json"
+  if [[ $suite == documents ]]; then
+    jq -es --arg engine "$engine" -f "$here/documents-usage.jq" "$dir/events.jsonl" > "$dir/requests.json"
+  fi
   jq -ers --arg engine "$engine" '
     if $engine=="codex" then
       group_by(.params.threadId) | map([.[] | select(.method=="thread/tokenUsage/updated") |

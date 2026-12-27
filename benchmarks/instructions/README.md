@@ -4,6 +4,8 @@ Compare the [personal defaults](../../home/.codex/AGENTS.md) with no global inst
 
 For actual child launches, concurrency, effort and same-session follow-ups, use the [live delegation benchmark](delegation.md). It has separate prompts and grading. The standard runner below disables subagents.
 
+To compare the [proposed Subagents section](documents-proposed.md) on 3 to 1,000 documents, start with the [offline preview](documents.md). It needs no login.
+
 ## Run a comparison
 
 Use Bash, Git, jq and a logged-in CLI. Tested on macOS with Codex 0.180.0 and Claude Code 2.1.358. The [case list](cases.tsv) contains 11 repository tasks and 11 text scenarios. Run from the checkout with a new output directory outside it, away from any project instructions.
