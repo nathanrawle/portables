@@ -19,7 +19,17 @@ IGNORE_PATHS=()
 shopt -s nullglob dotglob
 
 usage() {
-  printf 'Usage: symlinks [--force] [--no-ignore] [--] [path...]\n'
+  cat <<'EOF'
+Usage: symlinks [--no-clobber] [--no-ignore] [--] [path...]
+
+Conflicting destination files and directories are deleted and replaced by default.
+  --no-clobber  Leave conflicting destinations unchanged.
+  --no-ignore   Link paths excluded by ignore rules.
+  --help        Show this help.
+
+LINK_CONFLICT_MODE=force|skip|backup sets the conflict mode (default: force).
+--no-clobber overrides it.
+EOF
 }
 
 while [[ $# -gt 0 ]]; do
