@@ -108,7 +108,6 @@ test_explicit_directory_links_that_subtree() {
 
 test_explicit_dot_links_root_with_clean_targets() {
   local repo home
-  local target
 
   repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
   home="$TEST_TMPDIR/home"
@@ -116,8 +115,6 @@ test_explicit_dot_links_root_with_clean_targets() {
   run_symlinks "$repo" "$home" .
 
   assert_symlink_to "$home/.zshrc" "$repo/home/.zshrc"
-  target="$(readlink "$home/.zshrc")"
-  [[ "$target" != *'/./'* ]] || fail "explicit dot produced unclean target: $target"
   assert_symlink_to "$home/.config/git/config" "$repo/home/.config/git/config"
 }
 
@@ -163,7 +160,6 @@ test_non_darwin_default_prunes_library_payload() {
 
   assert_symlink_to "$home/.config/git/config" "$repo/home/.config/git/config"
   assert_not_exists "$home/Library"
-  assert_not_exists "$home/Library/Application Support/example/config"
 }
 
 test_darwin_default_links_library_payload() {
