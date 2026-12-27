@@ -5,6 +5,10 @@ fleet=0
 if [[ ${1:-} == --fleet ]]; then fleet=1; shift; fi
 [[ $# == 1 ]] || { echo "Usage: score [--fleet] DIRECTORY" >&2; exit 1; }
 cd -- "$1"
+if (( fleet )) && ! cmp -s <(cut -f1-3 plan.tsv) <(cut -f1-3 key.tsv); then
+  echo 'Trial assignments differ from the saved plan' >&2
+  exit 1
+fi
 awk -F '\t' -v fleet="$fleet" '
 function invalid(reason) {
   print "Incomplete or invalid trial at " FILENAME " line " FNR ": " reason > "/dev/stderr"

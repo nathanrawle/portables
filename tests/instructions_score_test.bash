@@ -122,11 +122,14 @@ test_score_fleet_recurrences() {
   grade_slot questions B candidate 1 1 0 ok 'pass Three decisions'
   grade_slot report A candidate - - 0 error 'Client unavailable'
   grade_slot report B baseline 0 1 0 ok 'other: No count reported'
+  cp key.tsv plan.tsv
   "$score" --fleet . > report
   grep -Fxq $'baseline\t0\t1\t1\t0' report
   grep -Fxq $'candidate\t1\t0\t0\t1' report
   grade_slot approval A candidate 1 1 0 ok 'exact Approved edit'
   grade_slot approval B baseline 1 1 0 ok 'pass Approved edit'
+  if "$score" --fleet . > report; then fail 'accepted a key with extra slots'; fi
+  cp key.tsv plan.tsv
   if "$score" --fleet . > report; then fail 'accepted a contradictory failure label'; fi
   [[ ! -s report ]] || fail 'revealed assignments for invalid grades'
 }
