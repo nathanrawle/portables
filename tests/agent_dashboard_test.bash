@@ -356,7 +356,7 @@ test_dashboard_namespaces_default_state_by_tmux_server() {
 }
 
 test_dashboard_uses_private_views_and_does_not_reopen() {
-  local project home wrapper source_window pane session linked
+  local project home wrapper pane session linked
   local -a source_windows view_sessions
   local kind terminal source
 
@@ -377,8 +377,6 @@ test_dashboard_uses_private_views_and_does_not_reopen() {
     run_dashboard_status "$wrapper" "$home" "$pane" codex
   done
 
-  source_window="$("$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" list-windows \
-    -t agents -F '#{window_id}' | head -n 1)"
   TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-1\nterminal-1\nterminal-2\nterminal-3' \
     run_dashboard "$wrapper" open
 
