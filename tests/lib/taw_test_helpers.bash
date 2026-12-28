@@ -128,7 +128,7 @@ case "${1:-}" in
     [[ -n "${TAW_FAKE_TMUX_SESSIONS+x}" ]] || exit 1
     sessions="$TAW_FAKE_TMUX_SESSIONS"
     if [[ -n "${TAW_FAKE_TMUX_SESSIONS_AFTER_FIRST+x}" ]]; then
-      count_file="${TAW_FAKE_TMUX_LIST_SESSIONS_COUNT_FILE:-$TAW_TMUX_LOG.sessions.count}"
+      count_file="$TAW_TMUX_LOG.sessions.count"
       count=0
       if [[ -f "$count_file" ]]; then
         count="$(<"$count_file")"
@@ -237,7 +237,7 @@ case "${1:-}" in
     printf '@1 %%1\n'
     ;;
   split-window)
-    count_file="${TAW_TMUX_COUNT_FILE:-$TAW_TMUX_LOG.count}"
+    count_file="$TAW_TMUX_LOG.count"
     count=1
     if [[ -f "$count_file" ]]; then
       count="$(<"$count_file")"
