@@ -618,7 +618,8 @@ create_agent_session() {
     temp_template="${temp_parent%/}/XXX"
   fi
   temp_dir="$(mktemp -d "$temp_template")" || return 1
-  created="$(tmux new-session -d -P \
+  # A queued sync must not restart a server that exited after we listed its panes.
+  created="$(tmux -N new-session -d -P \
     -F $'#{session_id}\t#{window_index}' -s "$AGENT_SESSION_NAME" \
     -c "$temp_dir")" || {
     rmdir "$temp_dir" >/dev/null 2>&1 || true
