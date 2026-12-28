@@ -425,6 +425,33 @@ test_runner_terminal_suppression_and_small_panel() {
   assert_eq 1 "$(grep -c QUEUED "$log")" 'the same file must form one group'
 }
 
+test_runner_terminal_honors_job_override() {
+  local test_file="$TEST_TMPDIR/jobs_test.bash" log="$TEST_TMPDIR/terminal.log"
+  local shards="$TEST_TMPDIR/shards" output rc=0
+  command -v script >/dev/null 2>&1 || return 0
+  cat >"$test_file" <<'EOF'
+[[ -z "${TESTS_SHARD_COUNT:-}" ]] || printf '%s\n' "$TESTS_SHARD_COUNT" >>"$RUNNER_SHARDS"
+test_fixture_pass() { return 0; }
+test_case 'fixture: only case' test_fixture_pass
+EOF
+  export RUNNER_SHARDS="$shards"
+  TEST_JOBS=2 run_runner_terminal "$log" 24 "$test_file" >"$TEST_TMPDIR/script.log" 2>&1 || rc=$?
+  output="$(cat "$log")"
+  assert_eq 0 "$rc" "terminal run failed: $output"
+  assert_runner_output_contains "$output" 'jobs test (1/1) PASS'
+  assert_runner_output_contains "$output" '1 test(s), 0 failure(s)'
+  assert_eq $'2\n2' "$(cat "$shards")" 'TEST_JOBS must set the worker count'
+
+  rm "$shards"
+  TEST_JOBS=2 run_runner_terminal "$log" 24 --jobs 1 "$test_file" >"$TEST_TMPDIR/script.log" 2>&1
+  assert_eq 1 "$(cat "$shards")" '--jobs must override TEST_JOBS'
+
+  rc=0
+  output="$(TEST_JOBS=2 "$RUNNER_UNDER_TEST" --list "$test_file" 2>&1)" || rc=$?
+  assert_eq 2 "$rc"
+  assert_runner_output_contains "$output" '--jobs cannot be used with --list'
+}
+
 test_runner_terminal_worker_crash_finishes_groups() {
   local test_file="$TEST_TMPDIR/crash_test.bash" log="$TEST_TMPDIR/terminal.log" output
   command -v script >/dev/null 2>&1 || return 0
@@ -601,6 +628,8 @@ test_case 'test runner: terminal groups publish before completion' \
   test_runner_terminal_groups_publish_before_completion
 test_case 'test runner: terminal suppression and small panel' \
   test_runner_terminal_suppression_and_small_panel
+test_case 'test runner: terminal honors job override' \
+  test_runner_terminal_honors_job_override
 test_case 'test runner: terminal worker crash finishes groups' \
   test_runner_terminal_worker_crash_finishes_groups
 test_case 'test runner: progress resize and cancellation' \
