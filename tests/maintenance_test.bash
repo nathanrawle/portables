@@ -90,6 +90,13 @@ EOF
 
 test_maintenance_install_failure_blocks_only_owner() {
   maintenance_fixture
+  local output="$TEST_TMPDIR/output"
+  cat >"$FIXTURE/machine-tools/00-self.sh" <<'EOF'
+case "$1" in
+  install) echo self-install ;;
+  self-install) echo installed-self >>"$TRACE" ;;
+esac
+EOF
   cat >"$FIXTURE/machine-tools/a.sh" <<'EOF'
 case "$1" in
   install) echo syspkgmgr:broken ;;
@@ -102,7 +109,10 @@ case "$1" in
   config) echo independent >>"$TRACE" ;;
 esac
 EOF
-  if bash "$FIXTURE/instantiate"; then fail 'installation failure hidden'; fi
+  if bash "$FIXTURE/instantiate" >"$output" 2>&1; then fail 'installation failure hidden'; fi
+  assert_eq 1 "$(grep -c '^installed-self$' "$TRACE")"
+  assert_eq 1 "$(grep -c 'ensuring syspkgmgr:good ' "$output")"
+  assert_eq 1 "$(sed -n '/failed or blocked step(s):/,$p' "$output" | grep -Fc 'syspkgmgr:broken for a.sh')"
   grep -q '^independent$' "$TRACE" || fail 'independent config skipped'
   if grep -q BAD "$TRACE"; then fail 'failed owner configured'; fi
 }
