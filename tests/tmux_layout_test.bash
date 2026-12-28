@@ -402,6 +402,7 @@ layout_window_state() {
 
 test_layout_unsupported_json_is_rejected_without_mutation() {
   local before socket real_tmux status fixture
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal unsupported-json
   layout_tmux select-pane -t "$FOUR"
@@ -438,6 +439,7 @@ floating_layout_state() {
 
 test_layout_mixed_floating_windows() {
   local floating other before identities tiled socket status zoomed
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal mixed
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -x 40 -y 15 -X 10 -Y 5 -P -F '#{pane_id}' 'sleep 120')"
@@ -466,6 +468,7 @@ test_layout_mixed_floating_windows() {
 
 test_layout_floating_controls_preserve_tiles() {
   local floating before x y width height expanded
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal floating-controls
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -B single -x 45 -y 15 -X 20 -Y 10 -P -F '#{pane_id}' 'sleep 120')"
@@ -493,6 +496,7 @@ test_layout_floating_controls_preserve_tiles() {
 
 test_layout_floating_terminal_binding_and_toggle() {
   local pane floating before bindings path
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   start_tmux_test_client "$TMUX_LAYOUT_SOCKET" layout
   trap 'layout_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
@@ -518,6 +522,7 @@ test_layout_floating_terminal_binding_and_toggle() {
 
 test_layout_local_equalization_keeps_nested_geometry_valid() {
   local before after pane
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal equalize
   before="$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}:#{pane_index}')"
