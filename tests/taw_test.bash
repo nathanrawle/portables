@@ -2478,6 +2478,14 @@ test_existing_worktree_branch_switch_prompts() {
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
+  if printf 'n\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$project" feature-x develop; then
+    fail "expected taw to fail when the branch switch is declined"
+  fi
+  branch="$(git -C "$project/.worktrees/feature-x" branch --show-current)"
+  assert_eq "other" "$branch" "expected existing worktree to stay on its original branch"
+  assert_not_exists "$log"
+
   printf 'y\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR" -p "$project" feature-x develop
 
