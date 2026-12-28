@@ -323,8 +323,6 @@ new_layout="$(jq -cn --argjson original "$original_layout" --argjson tiled "$bod
       else .c |= map(metadata) end;
   ($tiled | metadata) as $tree
   | {V: 2, L: (if ($floating | length) == 0 then $tree
-      elif $tree.t == "p" then
-        {t: "h", w: $tree.w, h: $tree.h, x: 0, y: 0, c: ([$tree] + $floating)}
       else $tree | .c += $floating end)}
 ')"
 if [[ "$(tmux display-message -p -t "$pane" '#{window_layout}')" != "$original_layout" ]]; then
