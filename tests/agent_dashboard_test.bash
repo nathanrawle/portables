@@ -135,8 +135,6 @@ case "$mode" in
     [[ "${TAW_FAKE_GHOSTTY_BUILD_ERROR:-0}" = 1 ]] && exit 1
     if [[ -n "${TAW_FAKE_GHOSTTY_UNLINK_SOURCE:-}" ]]; then
       TMUX=/tmp HOME="${TAW_FAKE_GHOSTTY_UNLINK_HOME:?}" \
-        TAW_AGENT_LINK_REAL_TMUX="$TAW_DASHBOARD_REAL_TMUX" \
-        TAW_AGENT_LINK_SOCKET="$TAW_DASHBOARD_SOCKET" \
         "$TAW_FAKE_GHOSTTY_UNLINK_HOME/.local/bin/taw-agent-status" unlink \
         "$TAW_FAKE_GHOSTTY_UNLINK_SOURCE"
     fi
@@ -255,8 +253,6 @@ run_dashboard_status() {
     TAW_DASHBOARD_OSASCRIPT_LOG="$TEST_TMPDIR/osascript.log" \
     TAW_AGENT_DASHBOARD_STATE_FILE="$state_file" \
     TAW_AGENT_DASHBOARD_OSASCRIPT="$bin/osascript" \
-    TAW_AGENT_LINK_REAL_TMUX="$DASHBOARD_REAL_TMUX" \
-    TAW_AGENT_LINK_SOCKET="$DASHBOARD_SOCKET" \
     "$DASHBOARD_STATUS" start "$agent" "$pane"
 }
 
@@ -270,8 +266,6 @@ run_dashboard_status_unlink() {
     TAW_DASHBOARD_OSASCRIPT_LOG="$TEST_TMPDIR/osascript.log" \
     TAW_AGENT_DASHBOARD_STATE_FILE="$TEST_TMPDIR/dashboard.state" \
     TAW_AGENT_DASHBOARD_OSASCRIPT="$bin/osascript" \
-    TAW_AGENT_LINK_REAL_TMUX="$DASHBOARD_REAL_TMUX" \
-    TAW_AGENT_LINK_SOCKET="$DASHBOARD_SOCKET" \
     "$DASHBOARD_STATUS" unlink "$window"
 }
 
