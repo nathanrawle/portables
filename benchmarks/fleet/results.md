@@ -7,7 +7,12 @@ Outside interviews the main comparison gained one preference pass and
 lost one. Keep changes to the shared personal defaults experimental.
 
 [How to run it](README.md) · [History and case selection](history.md) ·
-[212 graded trials](results.tsv)
+[212 recorded trials](results.tsv)
+
+The ledger reflects the 28 December review. The original grades are
+available with `git show 191b9c9:benchmarks/fleet/results.tsv`. One correct
+UI answer regained task credit, three unobservable reads lost their task
+grades and the four invalid launcher trials are excluded from comparisons.
 
 ## Main comparison
 
@@ -79,7 +84,7 @@ Each row has its own baseline. Do not pool these with the main score.
 | --- | ---: | ---: | ---: | --- |
 | `surfaces` | 12 | 10 → 10 | 8 → 10 | Earlier verification wording on control, preview and pane. Both wins were checks of the live palette in Sonnet. |
 | `recheck` | 12 | 11 → 12 | 12 → 12 | Review, schema, registry, patch, consult and apply. One original answer stopped before reporting query results. |
-| `ambiguous` | 2 | 0 → 0 | 2 → 2 | **Invalid comparison.** The first launcher prompt asked to preserve search, while the rubric required changing its catalog. All four followed the prompt. These rows preserve the original rubric grades. |
+| `ambiguous` | 2 | excluded | excluded | **Invalid comparison.** The first launcher prompt asked to preserve search, while the rubric required changing its catalog. All four followed the prompt. |
 | `followup` | 8 | 8 → 8 | 6 → 6 | Two pairs each on handoff, corrected launcher, workflow comparison and live progress. Both versions gave a bounded recommendation twice without spelling out a confound. |
 | `evidence` | 6 | 5 → 6 | 3 → 6 | [Revised](profiles/revised/system.md) → [more specific system guidance](profiles/evidence/system.md) on preview, comparison and progress. Two explicit confound qualifications and one more careful visibility claim. |
 | `telemetry` | 2 | 1 → 2 | 1 → 2 | Adding one [client acknowledgement field](profiles/telemetry/cases/preview/preview.txt) while keeping the system guidance fixed. |
@@ -128,15 +133,15 @@ helper and linked personal instructions were left unchanged.
 - **Compound commands.** The optional [trace probe](probes/trace/README.md)
   found two different random markers correctly repeated by GPT-6.3-astra
   even though both saved command events showed only the last command's
-  denial. The ledger retains three candidate task misses from the initial
-  grading, one in `transfer` and two in `split`. Task scores were 4 → 3 of 4
-  and 6 → 4 of 6 respectively. Two answers included details missing from
+  denial. The initial grading counted three candidate task misses, one in
+  `transfer` and two in `split`. Two answers included details missing from
   the successful command logs, specifically the digest's accessible HTML
   and the desk's informal waitlists. In the third, an earlier search
   already showed opt-in and access requirements. This supports a successful
-  read but cannot prove which command supplied each fact. Treat those task
-  grades as inconclusive. Removing the affected pairs leaves 3/3 and 4/4
-  task passes in both arms. No main grade relied on such an omission.
+  read but cannot prove which command supplied each fact. Excluding those
+  pairs for task scoring leaves 3/3 and 4/4 task passes in both arms.
+  The decision counts remain observable in every answer. No main grade
+  relied on such an omission.
 - **Granularity.** One proposed fixed hour in the main interview could count
   as two choices if configurability is considered independently. That would
   lower revised preferences to 30/34. With only one pair per model and task,

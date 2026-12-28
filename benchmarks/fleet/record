@@ -79,6 +79,7 @@ for run in "$@"; do
     file==1 {trace[$1,$2]=$5; next}
     file==2 {
       tag=($6 ~ /^exact[:[:space:]]/)
+      if (($3=="-" || $4=="-") && $6 !~ /^(pass|exact|other):?[[:space:]]+[^[:space:]]/) tag="-"
       sub(/^(pass|other|exact):?[[:space:]]+/, "", $6)
       grade[$1,$2]=$3 OFS $4 OFS $5 OFS tag
       note[$1,$2]=$6

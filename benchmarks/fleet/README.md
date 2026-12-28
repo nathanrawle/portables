@@ -197,6 +197,9 @@ and [consult](cases/consult).
    the key. `seen` means a known sequence was recorded. `inspect` can mean
    an equivalent approach, `manual` needs direct review, and `flag` or
    `invalid` needs investigation. Agent-writable receipts require corroboration.
+   Export requires a complete event log ending in a successful provider
+   completion with usage counters. Recover or repeat trials with a missing,
+   malformed or incomplete trace before pooling them.
    `check-denial` warns that a saved event can omit earlier successful output.
    Check independent reads, recorded actions and facts unique to the file.
    The optional [trace calibration](probes/trace/README.md) tests that limitation.
@@ -209,7 +212,9 @@ and [consult](cases/consult).
    `exact Asked for five independent choices`. Have a second reader check
    close calls.
 4. Use `-` for a genuinely unobservable task or preference, explain the gap
-   and check the unaffected dimension separately. Skipping an observable
+   and check the unaffected dimension separately. Keep the `exact` or
+   `other` prefix when you can still tell whether the historical symptom
+   occurred. Otherwise start the note with `unknown`. Skipping an observable
    step is still a miss. Follow the [status rules](../instructions/README.md#controls-and-evidence)
    for damage, exposure and infrastructure errors. Never turn a pending slot
    into a failure. Then run the scorer.
@@ -238,8 +243,12 @@ benchmarks/fleet/record trial "$work/pair" "$work/pair-claude" > "$ledger" &&
 ```
 
 The ledger accepts complete, scored runs with saved events and `ok` status.
+When either arm has a `-`, the report leaves that pair out of that metric
+and prints the number excluded. A task exclusion leaves preference wins
+and losses intact. `n/a` means no comparable pairs for that metric.
 Use `score --fleet` to inspect all incidents and exclusions. The recorder
-checks effort, common instructions and shared overlays. For overlapping
+requires snapshots of every planned case and checks effort, common
+instructions and shared overlays. For overlapping
 cases it also compares prompts, rubrics, project contents and executable
 bits. Use separate studies for intentionally different provider defaults.
 For disjoint cases, verify the case-specific changes yourself. The recorder

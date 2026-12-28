@@ -4,6 +4,8 @@ test_fleet_result_summary() {
   local report="$REPO_ROOT/benchmarks/fleet/report" summary
   summary=$("$report")
   grep -Fxq $'main\t34\t33->33\t27->31\t5\t1\t4->0\t0->0' <<< "$summary"
+  grep -Fxq $'transfer\t4\t3->3 [1 excluded]\t0->3\t3\t0\t4->1\t0->0' <<< "$summary"
+  grep -Fxq $'split\t6\t4->4 [2 excluded]\t6->6\t0\t0\t0->0\t0->0' <<< "$summary"
   summary=$("$report" main model)
   grep -Fxq $'gpt-6.2-sol\t17\t16->16\t14->16\t2\t0\t2->0\t0->0' <<< "$summary"
   summary=$("$report" main case)
@@ -130,3 +132,22 @@ test_case 'fleet results: require snapshots for each case named in the plan' \
   test_fleet_result_requires_planned_snapshots
 test_case 'fleet results: reject damaged traces after successful completion' \
   test_fleet_result_rechecks_saved_trace
+
+test_fleet_result_excludes_only_affected_dimensions() {
+  local src="$REPO_ROOT/benchmarks/fleet"
+  cd -- "$TEST_TMPDIR"
+  seed_fleet_graded_run first
+  seed_fleet_graded_run second
+  printf 'mock\nmodel=another effort=medium repeats=1\n' > second/settings
+  sed -i.tmp $'s/A\t1\t1\t0\tpass/A\t-\t1\t0\tother/' first/review.tsv
+  sed -i.tmp $'s/B\t1\t0\t0\texact Four choices/B\t0\t-\t0\tMissing answer/' second/review.tsv
+  "$src/record" pilot first second > ledger
+  "$src/report" --file ledger > summary
+  grep -Fxq $'pilot\t2\t0->1 [1 excluded]\t0->1 [1 excluded]\t1\t0\t1->0 [1 excluded]\t0->0' summary
+  "$src/report" --file ledger pilot model > models
+  grep -Fxq $'sample\t1\tn/a [1 excluded]\t0->1\t1\t0\t1->0\t0->0' models
+  grep -Fxq $'another\t1\t0->1\tn/a [1 excluded]\t0\t0\tn/a [1 excluded]\t0->0' models
+}
+
+test_case 'fleet results: exclude pairs per metric while retaining observable preferences' \
+  test_fleet_result_excludes_only_affected_dimensions
