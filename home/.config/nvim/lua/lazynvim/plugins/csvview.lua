@@ -92,7 +92,7 @@ return {
     })
 
     if vim.bo.filetype == "csv" or vim.bo.filetype == "tsv" then
-      enable(0)
+      enable(vim.api.nvim_get_current_buf())
     end
   end,
 }
