@@ -752,7 +752,7 @@ test_normal_repo_picker_lists_deduped_branches() {
   remote_count="$(grep -F $'remote-only\e[0m\tbranch' "$fzf_log" | wc -l | tr -d ' ')"
   assert_eq "1" "$remote_count" "expected duplicate remote branches to dedupe to one picker row"
   assert_file_contains "$fzf_log" \
-    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\torigin/remote-only\t'
+    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\trefs/remotes/origin/remote-only\t'
   assert_file_not_contains "$fzf_log" $'\tbranch\tmain\t'
   assert_file_not_contains "$fzf_log" $'origin/main'
   assert_file_not_contains "$fzf_log" $'upstream/remote-only'
@@ -884,6 +884,34 @@ test_explicit_normal_origin_topic_local_branch_wins_over_remote() {
   assert_eq "main" "$(git -C "$repo" branch --show-current)" \
     "expected the primary worktree branch to remain unchanged"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\trepo\t-n\t🏡 repo'
+}
+
+check_remote_topic_collision() {
+  local repo="$TEST_TMPDIR/repo" fake_bin worktree
+  worktree="$repo/.worktrees/topic"
+  make_git_repo "$repo"
+  git -C "$repo" branch origin/topic main
+  git -C "$repo" remote add origin "$TEST_TMPDIR/origin.git"
+  git -C "$repo" update-ref refs/remotes/origin/topic refs/heads/develop
+  if [[ "$1" == existing ]]; then
+    git -C "$repo" worktree add -q --detach "$worktree" main
+  fi
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  printf 'y\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+    run_taw "$repo" -p "$repo" -b topic
+
+  assert_eq "refs/heads/topic" "$(git -C "$worktree" symbolic-ref HEAD)"
+  assert_eq "$(git -C "$repo" rev-parse refs/heads/develop)" "$(git -C "$worktree" rev-parse HEAD)"
+  assert_eq "refs/remotes/origin/topic" "$(git -C "$worktree" rev-parse --symbolic-full-name '@{u}')"
+}
+
+test_remote_topic_collision_new_worktree() {
+  check_remote_topic_collision new
+}
+
+test_remote_topic_collision_existing_worktree() {
+  check_remote_topic_collision existing
 }
 
 test_explicit_normal_longest_remote_prefix_resolves_to_nested_remote_branch() {
@@ -1742,7 +1770,7 @@ test_bare_default_worktree_window_is_reused() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR" -p "$project"
 
-  display="$(grep -F $'\tbranch\tmain\tmain\t' "$fzf_log" | cut -f1)"
+  display="$(grep -F $'\tbranch\tmain\trefs/heads/main\t' "$fzf_log" | cut -f1)"
   assert_eq $'\e[36m+ main\e[0m' "$display" \
     "expected fzf to mark a branch assigned to a worktree"
   branch="$(git -C "$project/.worktrees/main" branch --show-current)"
@@ -1856,12 +1884,12 @@ test_bare_picker_lists_deduped_branches() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR" -p "$project"
 
-  main_count="$(grep -F $'\tbranch\tmain\tmain\t' "$fzf_log" | wc -l | tr -d ' ')"
+  main_count="$(grep -F $'\tbranch\tmain\trefs/heads/main\t' "$fzf_log" | wc -l | tr -d ' ')"
   remote_count="$(grep -F $'remote-only\e[0m\tbranch' "$fzf_log" | wc -l | tr -d ' ')"
   assert_eq "1" "$main_count" "expected assigned local main to suppress remote duplicates"
   assert_eq "1" "$remote_count" "expected duplicate remote branches to dedupe to one picker row"
   assert_file_contains "$fzf_log" \
-    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\torigin/remote-only\t'
+    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\trefs/remotes/origin/remote-only\t'
   assert_file_not_contains "$fzf_log" $'origin/main'
   assert_file_not_contains "$fzf_log" $'fork/remote-only'
 }
@@ -2498,6 +2526,21 @@ test_normal_repo_positional_rejects_refs_remotes_prefix() {
     fail "expected no local branch for refs/remotes positional input"
   fi
   [[ ! -f "$log" ]] || fail "expected tmux not to run after rejected remote syntax"
+}
+
+test_positional_branch_uses_local_head_named_like_remote_ref() {
+  local repo="$TEST_TMPDIR/repo" fake_bin worktree
+  worktree="$repo/.worktrees/new-topic"
+  make_git_repo "$repo"
+  git -C "$repo" checkout -qb refs/remotes/origin/topic main
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+    run_taw "$repo" -p "$repo" new-topic
+
+  assert_eq "refs/heads/new-topic" "$(git -C "$worktree" symbolic-ref HEAD)"
+  assert_eq "$(git -C "$repo" rev-parse HEAD)" "$(git -C "$worktree" rev-parse HEAD)"
+  assert_eq "" "$(git -C "$worktree" for-each-ref --format='%(upstream)' refs/heads/new-topic)"
 }
 
 test_normal_repo_positional_unresolved_slash_branch_uses_head() {
@@ -4158,7 +4201,7 @@ test_explicit_picker_mode_aliases_are_accepted() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$repo" --mode="$mode"
 
-  assert_file_contains "$fzf_log" $'\tbranch\tdevelop\tdevelop\t'
+  assert_file_contains "$fzf_log" $'\tbranch\tdevelop\trefs/heads/develop\t'
   assert_file_contains "$log" $'-c\t'"$(cd "$repo/.worktrees/develop" && pwd -P)"$'\tvim'
 }
 
@@ -4208,7 +4251,7 @@ test_branch_picker_marks_assigned_and_omits_current_worktree() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$repo" --mode=branch
 
-  assert_file_contains "$fzf_log" $'\e[36m+ develop\e[0m\tbranch\tdevelop\tdevelop\t'"$linked_real"
+  assert_file_contains "$fzf_log" $'\e[36m+ develop\e[0m\tbranch\tdevelop\trefs/heads/develop\t'"$linked_real"
   assert_file_not_contains "$fzf_log" $'\tbranch\tmain\t'
   assert_file_not_contains "$fzf_log" detached-worktree
   assert_file_contains "$args_log" '--ansi'
@@ -4223,7 +4266,7 @@ test_branch_picker_marks_assigned_and_omits_current_worktree() {
   EDITOR=vim TAW_FAKE_FZF_MATCH=main TAW_FZF_INPUT_LOG="$fzf_log" \
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$linked" --mode=branch
-  assert_file_contains "$fzf_log" $'\e[36m+ main\e[0m\tbranch\tmain\tmain\t'"$repo_real"
+  assert_file_contains "$fzf_log" $'\e[36m+ main\e[0m\tbranch\tmain\trefs/heads/main\t'"$repo_real"
   assert_file_not_contains "$fzf_log" $'\tbranch\tdevelop\t'
   assert_file_contains "$log" $'-c\t'"$repo_real"$'\tvim'
 }
@@ -4245,7 +4288,7 @@ test_branch_picker_skips_control_characters_in_worktree_paths() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$repo" --mode=branch
 
-  assert_file_contains "$fzf_log" $'  develop\tbranch\tdevelop\tdevelop\t'
+  assert_file_contains "$fzf_log" $'  develop\tbranch\tdevelop\trefs/heads/develop\t'
   assert_file_not_contains "$fzf_log" unsafe
   assert_file_contains "$log" $'-c\t'"$(cd "$repo/.worktrees/develop" && pwd -P)"$'\tvim'
 }
@@ -4291,7 +4334,7 @@ test_branch_mode_opens_existing_worktree_without_checkout() {
     TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" run_taw "$repo" --mode=b
 
   assert_file_contains "$fzf_log" \
-    $'\e[36m+ develop\e[0m\tbranch\tdevelop\tdevelop\t'"$linked_real"
+    $'\e[36m+ develop\e[0m\tbranch\tdevelop\trefs/heads/develop\t'"$linked_real"
   assert_file_contains "$log" $'new-window\t-d\t-P\t-F\t#{window_id} #{pane_id}'
   assert_file_contains "$log" $'-c\t'"$linked_real"$'\tvim'
   assert_file_not_contains "$log" $'new-session\t'
@@ -4683,7 +4726,25 @@ test_explicit_branch_picker_creates_new_bare_worktree_from_default_branch() {
   assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
 }
 
-test_picker_creation_from_remote_default_does_not_track_default() {
+test_picker_creation_honors_local_auto_setup_merge() {
+  local repo="$TEST_TMPDIR/repo" fake_bin no_fzf_path
+  make_git_repo "$repo"
+  git -C "$repo" config branch.autoSetupMerge always
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_fake_fzf "$fake_bin"
+  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+
+  EDITOR=vim TAW_FAKE_FZF_NO_MATCH_QUERY=feature/from-main \
+    TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" TAW_RUN_PATH="$no_fzf_path" \
+    run_taw "$repo" --mode=branch
+
+  assert_eq "refs/heads/main" \
+    "$(git -C "$repo" for-each-ref --format='%(upstream)' refs/heads/feature/from-main)" \
+    "expected branch.autoSetupMerge=always to track the local default"
+}
+
+check_picker_creation_from_remote_default() {
+  local collision_tag="${1:-}"
   local project worktree default_commit fake_bin no_fzf_path log upstream
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
@@ -4692,6 +4753,9 @@ test_picker_creation_from_remote_default_does_not_track_default() {
   git --git-dir "$project/.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   git --git-dir "$project/.git" symbolic-ref HEAD refs/heads/missing
   git --git-dir "$project/.git" update-ref -d refs/heads/main
+  if [[ -n "$collision_tag" ]]; then
+    git --git-dir "$project/.git" tag "$collision_tag" refs/heads/develop
+  fi
   worktree="$project/.worktrees/feature/from-remote-default"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -4708,21 +4772,33 @@ test_picker_creation_from_remote_default_does_not_track_default() {
   assert_eq "" "$upstream" "expected picker creation not to track the default remote"
 }
 
-test_bare_picker_preserves_detached_head_branch_default() {
+test_picker_creation_from_remote_default_does_not_track_default() {
+  check_picker_creation_from_remote_default
+}
+
+test_picker_creation_from_remote_default_wins_over_tag() {
+  check_picker_creation_from_remote_default origin/main
+}
+
+check_bare_picker_detached_head_default() {
+  local source_branch="$1" collision_tag="${2:-}"
   local project temp_worktree trunk_commit worktree default_commit fake_bin no_fzf_path log
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   temp_worktree="$TEST_TMPDIR/trunk-source"
-  git --git-dir "$project/.git" worktree add -q -b trunk "$temp_worktree" main
+  git --git-dir "$project/.git" worktree add -q -b "$source_branch" "$temp_worktree" main
   git -C "$temp_worktree" config user.name Test
   git -C "$temp_worktree" config user.email test@example.com
   printf 'trunk\n' >"$temp_worktree/TRUNK"
   git -C "$temp_worktree" add TRUNK
   git -C "$temp_worktree" commit -qm 'trunk commit'
   git --git-dir "$project/.git" worktree remove -f "$temp_worktree"
-  trunk_commit="$(git --git-dir "$project/.git" rev-parse trunk)"
-  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
+  trunk_commit="$(git --git-dir "$project/.git" rev-parse "refs/heads/$source_branch")"
+  default_commit="$(git --git-dir "$project/.git" rev-parse refs/heads/main)"
   [[ "$trunk_commit" != "$default_commit" ]] || fail "expected trunk to differ from main"
+  if [[ -n "$collision_tag" ]]; then
+    git --git-dir "$project/.git" tag "$collision_tag" "$default_commit"
+  fi
   git --git-dir "$project/.git" update-ref --no-deref HEAD "$trunk_commit"
   worktree="$project/.worktrees/feature/from-detached-head"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -4736,6 +4812,18 @@ test_bare_picker_preserves_detached_head_branch_default() {
 
   assert_eq "$trunk_commit" "$(git -C "$worktree" rev-parse HEAD)" \
     "expected picker creation to use the detached HEAD branch history"
+}
+
+test_bare_picker_preserves_detached_head_branch_default() {
+  check_bare_picker_detached_head_default trunk
+}
+
+test_bare_picker_detached_head_branch_wins_over_tag() {
+  check_bare_picker_detached_head_default trunk trunk
+}
+
+test_bare_picker_detached_head_keeps_heads_prefixed_branch() {
+  check_bare_picker_detached_head_default heads/trunk
 }
 
 test_branch_picker_rejects_invalid_new_branch_before_mutation() {
@@ -4881,7 +4969,7 @@ exercise_picker_worktree_removal() {
   fi
   assert_file_contains "$args_log" 'Removed worktree:'
   assert_file_not_contains "$args_log" $'--query=develop\t'
-  assert_file_contains "$rows_log" $'  develop\tbranch\tdevelop\tdevelop\t'
+  assert_file_contains "$rows_log" $'  develop\tbranch\tdevelop\trefs/heads/develop\t'
   assert_no_tmux_work_window "$log"
   assert_file_not_contains "$log" 'kill-window'
   assert_file_not_contains "$log" 'kill-pane'
@@ -5000,12 +5088,12 @@ exercise_picker_worktree_removal_refusal() {
     primary)
       invoke_dir="$worktree"
       panes=$'%7\t'"$TEST_TMPDIR"
-      selection=$'main\tbranch\tmain\tmain\t'"$(cd "$repo" && pwd -P)"
+      selection=$'main\tbranch\tmain\trefs/heads/main\t'"$(cd "$repo" && pwd -P)"
       expected='Removal failed:'
       ;;
     invoking)
       invoke_dir="$worktree"
-      selection=$'develop\tbranch\tdevelop\tdevelop\t'"$(cd "$worktree" && pwd -P)"
+      selection=$'develop\tbranch\tdevelop\trefs/heads/develop\t'"$(cd "$worktree" && pwd -P)"
       ;;
     stale)
       hook="$TEST_TMPDIR/change-assignment.sh"
@@ -6136,6 +6224,8 @@ test_case "taw: normal repo picker error fails" \
   test_normal_repo_picker_error_fails_without_tmux
 test_case "taw: explicit normal origin/topic local branch wins" \
   test_explicit_normal_origin_topic_local_branch_wins_over_remote
+test_case "taw: remote topic collision in new worktree" test_remote_topic_collision_new_worktree
+test_case "taw: remote topic collision in existing worktree" test_remote_topic_collision_existing_worktree
 test_case "taw: explicit normal longest remote prefix resolves" \
   test_explicit_normal_longest_remote_prefix_resolves_to_nested_remote_branch
 test_case "taw: explicit normal remote-only branch tracks upstream" \
@@ -6296,6 +6386,8 @@ test_case "taw: normal repo positional missing configured remote ref fails" \
   test_normal_repo_positional_missing_configured_remote_ref_fails
 test_case "taw: normal repo positional rejects refs/remotes prefix" \
   test_normal_repo_positional_rejects_refs_remotes_prefix
+test_case "taw: positional branch uses local HEAD named like a remote ref" \
+  test_positional_branch_uses_local_head_named_like_remote_ref
 test_case "taw: normal repo positional unresolved slash branch uses HEAD" \
   test_normal_repo_positional_unresolved_slash_branch_uses_head
 test_case "taw: normal repo accepts worktree path and base ref" \
@@ -6441,10 +6533,18 @@ test_case "taw: legacy empty branch picker falls back to primary worktree" \
   test_legacy_empty_branch_picker_falls_back_to_primary_worktree
 test_case "taw: explicit branch picker creates new bare worktree from default branch" \
   test_explicit_branch_picker_creates_new_bare_worktree_from_default_branch
+test_case "taw: picker creation honors local autoSetupMerge" \
+  test_picker_creation_honors_local_auto_setup_merge
 test_case "taw: picker creation from remote default does not track default" \
   test_picker_creation_from_remote_default_does_not_track_default
+test_case "taw: picker creation from remote default wins over tag" \
+  test_picker_creation_from_remote_default_wins_over_tag
 test_case "taw: bare picker preserves detached HEAD branch default" \
   test_bare_picker_preserves_detached_head_branch_default
+test_case "taw: bare picker detached HEAD branch wins over tag" \
+  test_bare_picker_detached_head_branch_wins_over_tag
+test_case "taw: bare picker detached HEAD keeps heads-prefixed branch" \
+  test_bare_picker_detached_head_keeps_heads_prefixed_branch
 test_case "taw: branch picker rejects invalid new branch before mutation" \
   test_branch_picker_rejects_invalid_new_branch_before_mutation
 test_case "taw: branch mode tolerates dirty primary checkout" \
