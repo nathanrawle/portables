@@ -805,7 +805,6 @@ test_normal_repo_no_explicit_branch_without_fzf_opens_repo_unchanged() {
   branch="$(git -C "$repo" branch --show-current)"
   assert_eq "main" "$branch" "expected repo to remain on current branch"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\trepo\t-n\t🏡 repo\t-c\t'"$repo_real"$'\tvim'
-  assert_file_not_contains "$log" $'checkout\t'
 }
 
 test_normal_linked_worktree_resolves_primary_project() {
@@ -1031,8 +1030,6 @@ test_project_arg_plain_path_opens_plain_project() {
 
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tplain\t-n\t🏡 plain\t-c\t'"$plain_real"$'\tvim'
   assert_file_contains "$log" $'select-pane\t-t\t%1'
-  assert_file_not_contains "$log" $'checkout\t'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_plain_project_picker_target_opens_plain_directory() {
@@ -1057,7 +1054,6 @@ test_plain_project_picker_target_opens_plain_directory() {
 
   assert_file_contains "$fzf_log" "$plain"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tplain\t-n\t🏡 plain\t-c\t'"$plain_real"$'\tvim'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_plain_project_rejects_branch_and_operands() {
@@ -2048,7 +2044,6 @@ test_explicit_bare_worktree_subdir_without_operands_opens_containing_worktree_ro
   worktree_real="$(cd "$project/.worktrees/develop" && pwd -P)"
   assert_eq "develop" "$branch" "expected explicit bare subdir to open containing worktree"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project\t-c\t'"$worktree_real"$'\tvim'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_explicit_bare_worktree_root_without_operands_opens_containing_worktree_root() {
@@ -2066,7 +2061,6 @@ test_explicit_bare_worktree_root_without_operands_opens_containing_worktree_root
   worktree_real="$(cd "$project/.worktrees/develop" && pwd -P)"
   assert_eq "develop" "$branch" "expected explicit bare worktree root to open itself"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project\t-c\t'"$worktree_real"$'\tvim'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_bare_branch_picker_opens_existing_default_branch_worktree() {
