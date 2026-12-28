@@ -873,9 +873,10 @@ _taw_start_picker_producer() {
     _taw_producer_status=$?
     [[ ! -f "$_taw_picker_cache_dir/cancelled" ]] || return 0
     print -r -- "$_taw_producer_status" 2>/dev/null >"$_taw_status_tmp" || return 0
-    command mv -f -- "$_taw_status_tmp" "$_taw_status" 2>/dev/null || return 0
+    # Keep the final rename under the PID that refresh and cancellation stop.
+    exec command mv -f -- "$_taw_status_tmp" "$_taw_status" 2>/dev/null
   ) &
-  _taw_picker_producer_pids[$_taw_mode]=$!
+  _taw_picker_producer_pids[$_taw_mode]="$!"
 }
 
 _taw_init_picker_cache() {
@@ -971,7 +972,7 @@ _taw_cleanup_picker_cache() {
   : >"$_taw_picker_cache_dir/cancelled" 2>/dev/null || true
   for _taw_mode in "${_taw_picker_modes[@]}"; do
     _taw_pid="${_taw_picker_producer_pids[$_taw_mode]-}"
-    [[ -n "$_taw_pid" ]] || continue
+    [[ -n "$_taw_pid" && ! -f "$_taw_picker_cache_dir/$_taw_mode.status" ]] || continue
     kill "$_taw_pid" 2>/dev/null || true
   done
   for _taw_mode in "${_taw_picker_modes[@]}"; do
@@ -987,7 +988,9 @@ _taw_refresh_branch_picker_cache() {
   local _taw_pid="${_taw_picker_producer_pids[branch]-}"
 
   if [[ -n "$_taw_pid" ]]; then
-    kill "$_taw_pid" 2>/dev/null || true
+    if [[ ! -f "$_taw_picker_cache_dir/branch.status" ]]; then
+      kill "$_taw_pid" 2>/dev/null || true
+    fi
     wait "$_taw_pid" 2>/dev/null || true
   fi
   command rm -f -- "$_taw_picker_cache_dir/branch.status" \
