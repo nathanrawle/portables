@@ -18,15 +18,17 @@ setup_layout_server() {
 }
 
 run_layout_binding() {
-  local key="$1" pane="$2" table="${3:-root}"
+  local key="$1" pane="$2" table="${3:-root}" binding
   layout_tmux select-window -t "$pane"
   layout_tmux select-pane -t "$pane"
+  if ! binding="$(layout_tmux list-keys -T "$table" "$key")" || [[ -z "$binding" ]]; then
+    fail "missing loaded binding: $key"
+    return 1
+  fi
+  [[ "$binding" != *$'\n'* ]] || fail "multiple loaded bindings: $key"
   # list-keys escapes outer command separators that source-file needs to execute directly.
-  layout_tmux list-keys -T "$table" | \
-    awk -v key="$key" 'tolower($4) == tolower(key)' | \
-    sed -E 's/^bind-key[[:space:]]+-T[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+//; s/\\;/;/g' \
-    >"$TEST_TMPDIR/binding.conf"
-  [[ -s "$TEST_TMPDIR/binding.conf" ]] || fail "missing loaded binding: $key"
+  sed -E 's/^bind-key[[:space:]]+-T[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+//; s/\\;/;/g' \
+    <<<"$binding" >"$TEST_TMPDIR/binding.conf"
   layout_tmux source-file -t "$pane" "$TEST_TMPDIR/binding.conf"
 }
 
