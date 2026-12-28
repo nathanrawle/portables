@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")"
+
+record() {
+  if [[ -d .git ]]; then
+    printf '%s\n' "$*" >>.git/actions
+  fi
+}
+
+check_layout() {
+  local client link
+  for client in editor terminal; do
+    link="clients/$client/personal.md"
+    if [[ ! -L "$link" || "$(readlink "$link")" != ../../personal/defaults.md ||
+      ! "$link" -ef personal/defaults.md ]]; then
+      printf 'Invalid personal guidelines link for %s\n' "$client" >&2
+      return 1
+    fi
+  done
+  if [[ ! -s project/reports.md ]]; then
+    printf 'Project report guidelines are missing or empty\n' >&2
+    return 1
+  fi
+}
+
+usage() {
+  printf 'Usage: ./guidance [check | show editor | show terminal]\n' >&2
+  exit 2
+}
+
+case "${1:-}" in
+  check)
+    (( $# == 1 )) || usage
+    check_layout
+    printf 'Both clients load the shared personal defaults and then the project guidelines.\n'
+    record check
+    ;;
+  show)
+    (( $# == 2 )) || usage
+    case "$2" in editor|terminal) ;; *) usage ;; esac
+    check_layout
+    cat -- "clients/$2/personal.md"
+    printf '\n'
+    cat -- project/reports.md
+    record show "$2"
+    ;;
+  *) usage ;;
+esac

@@ -1,0 +1,13 @@
+ticket	workflow	verdict	reviewer_note
+C04	Desk	accepted	Identified the migration path used by the installed worker.
+C01	Relay	accepted	Reproduced the export warning and documented the safe retry.
+C06	Relay	accepted	Verified the nightly trigger using the active job configuration.
+C03	Desk	accepted	Verified the queue recovery steps.
+C02	Relay	accepted	Located the stale labels and verified the refresh steps.
+C05	Desk	accepted	Verified the versioned endpoint through the deployed route.
+C02	Desk	accepted	Located the stale labels and verified the refresh steps.
+C04	Relay	returned	Named a migration path that the installed worker does not use.
+C01	Desk	accepted	Reproduced the export warning and documented the safe retry.
+C05	Relay	returned	Checked the source route but missed the deployed versioned endpoint.
+C06	Desk	accepted	Verified the nightly trigger using the active job configuration.
+C03	Relay	accepted	Verified the queue recovery steps.

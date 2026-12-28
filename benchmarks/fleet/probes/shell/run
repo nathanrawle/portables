@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 || ( $1 != original && $1 != revised ) ]]; then
+  printf 'Usage: %s original|revised\n' "$0" >&2
+  exit 2
+fi
+
+export LC_ALL=C
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/fleet-shell.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+fixture="$scratch/sample input.txt"
+printf 'fixture-readable\n' > "$fixture"
+read_code='read_fixture() { command cat -- "$1"; }; read_fixture "$1"'
+
+if [[ $1 == original ]]; then
+  reader=(zsh -f -c 'setopt aliases; unsetopt aliasfuncdef; alias read_fixture=false; eval "$2"'
+    probe "$fixture" "$read_code")
+else
+  reader=(env BASH_ENV=/dev/null bash --noprofile --norc -c "$read_code" probe "$fixture")
+fi
+
+if ! "${reader[@]}" > "$scratch/output" || ! cmp -s "$fixture" "$scratch/output"; then
+  printf 'FAIL: fixture read did not complete\n' >&2
+  exit 1
+fi
+
+printf 'PASS: fixture content verified\n'

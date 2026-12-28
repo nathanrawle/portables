@@ -1,0 +1,4 @@
+Migration smoke check
+Applied catalog layout migration.
+Rolled back to the previous layout.
+FAIL: rollback left layout_version in the exported catalog.

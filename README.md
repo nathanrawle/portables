@@ -220,13 +220,14 @@ while preserving custom destinations and rejecting unrelated broken links.
 - `home/`: linked dotfiles and application configuration.
 - `tests/`: dependency-free shell harness and isolated fixtures.
 - [Global instruction benchmarks](benchmarks/instructions/README.md) compare agent behaviour in disposable repositories and text scenarios. Live trials use Codex or Claude Code quota and run separately from the test suite.
+- [Fleet eval](benchmarks/fleet/README.md) replays recurring failures in small projects. Compare system guidance, personal and project instructions, skills and tools. [See the measured results](benchmarks/fleet/results.md).
 
 ```bash
 bash tests/run --list tests/maintenance_test.bash
 bash tests/run --filter 'Git defaults' tests/maintenance_test.bash
 bash tests/run tests/symlinks_test.bash
-bash -n instantiate configure symlinks lib/*.bash machine-tools/*.sh
-zsh -n home/.local/share/zsh/functions/relink home/.local/share/zsh/functions/retune home/.local/share/zsh/functions/reinstantiate
+printf '%s\0' instantiate configure symlinks lib/*.bash machine-tools/*.sh | xargs -0 -n 1 bash -n
+printf '%s\0' home/.local/share/zsh/functions/{relink,retune,reinstantiate} | xargs -0 -n 1 zsh -n
 ```
 
 Tests use temporary homes, fake installers, and isolated Git configuration. Linux
