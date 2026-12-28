@@ -7,7 +7,7 @@ return {
 
   {
     "folke/todo-comments.nvim",
-    enable = false,
+    enabled = false,
     event = "VimEnter",
     dependencies = { "nvim-lua/plenary.nvim" },
     opts = { signs = false },
