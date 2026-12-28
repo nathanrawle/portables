@@ -474,7 +474,7 @@ _taw_prompt_create_project() {
       fi
       if [[ -n "$_taw_repo_branch" ]]; then
         _taw_validate_relative_bare_worktree_input "$_taw_repo_branch" || return 1
-        git check-ref-format --branch "$_taw_repo_branch" >/dev/null 2>&1 || {
+        _taw_valid_branch_name "$_taw_repo_branch" || {
           _taw_die "invalid repo branch: $_taw_repo_branch"
           return 1
         }
@@ -506,7 +506,7 @@ _taw_prompt_create_project() {
         _taw_worktree_branch="$_taw_worktree_input"
       fi
       if [[ -n "$_taw_worktree_branch" ]]; then
-        git check-ref-format --branch "$_taw_worktree_branch" >/dev/null 2>&1 || {
+        _taw_valid_branch_name "$_taw_worktree_branch" || {
           _taw_die "invalid bare worktree branch: $_taw_worktree_branch"
           return 1
         }
