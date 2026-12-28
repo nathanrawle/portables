@@ -2570,7 +2570,7 @@ test_rejects_empty_project_and_branch_values() {
 test_prompts_for_existing_repo_when_not_inside_git() {
   local repo fake_bin log no_fzf_path
 
-  repo="$TEST_TMPDIR/repo"
+  repo="$TEST_TMPDIR/a path\with spaces/repo"
   make_git_repo "$repo"
   mkdir -p "$TEST_TMPDIR/elsewhere"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -3659,6 +3659,61 @@ test_project_picker_flag_error_fails_without_tmux_window() {
   [[ $rc -ne 0 ]] || fail "expected project picker fzf error to fail"
   assert_no_tmux_work_window "$log"
 }
+
+run_project_prompt_pty() {
+  zsh -fc '
+    zmodload zsh/zpty || exit 1
+    worker() {
+      [[ -t 0 && -t 1 ]] || exit 1
+      fpath=("$TAW_FUNC_DIR" $fpath)
+      autoload -U taw
+      taw
+      print "RESULT:${?}:end"
+    }
+    wait_for() {
+      local chunk output
+      repeat 200; do
+        chunk=
+        zpty -r prompt chunk
+        output+=$chunk
+        [[ "$output" == *"$1"* ]] && return 0
+        sleep 0.025
+      done
+      print -ru2 -- "Expected $1, saw: $output"
+      return 1
+    }
+    zpty -b prompt worker || exit 1
+    {
+      wait_for "empty opens fzf" && zpty -w -n prompt "$1" && wait_for "RESULT:0:end"
+    } always {
+      zpty -d prompt
+    }
+  ' taw "$1"
+}
+
+test_project_prompt_terminal() (
+  local fake_bin project
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_fake_fzf "$fake_bin"
+  export HOME="$TEST_TMPDIR/home" XDG_CONFIG_HOME="$TEST_TMPDIR/xdg"
+  export TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions"
+  export PATH="$fake_bin:$PATH" TMUX="" EDITOR=vim TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log"
+  export TAW_FZF_INPUT_LOG="$TEST_TMPDIR/fzf.log" TAW_FAKE_FZF_CANCEL=1
+  project="$HOME/projects/a path\with spaces"
+  mkdir -p "$project" "$XDG_CONFIG_HOME/tmux-sessionizer"
+  printf 'TS_SEARCH_PATHS=("%s")\n' "$HOME/projects" >"$XDG_CONFIG_HOME/tmux-sessionizer/tmux-sessionizer.conf"
+  cd "$HOME" || exit 1
+
+  run_project_prompt_pty $'\e' || fail "Escape alone should cancel"
+  [[ ! -f "$TAW_TMUX_LOG" && ! -f "$TAW_FZF_INPUT_LOG" ]] || fail "Escape invoked tmux or fzf"
+
+  run_project_prompt_pty $'\r' || fail "Enter should open the picker"
+  assert_file_contains "$TAW_FZF_INPUT_LOG" "$project"
+  assert_no_tmux_work_window "$TAW_TMUX_LOG"
+
+  run_project_prompt_pty "$project"$'\r' || fail "typed path failed"
+  assert_file_contains "$TAW_TMUX_LOG" $'\t-c\t'"$(cd "$project" && pwd -P)"$'\tvim'
+)
 
 test_project_prompt_escape_returns_without_tmux_window() {
   local elsewhere fake_bin log rc
@@ -6140,6 +6195,7 @@ test_case "taw: project picker tmux row rejects replacement after revalidation" 
   test_project_picker_tmux_row_rejects_replacement_after_revalidation
 test_case "taw: empty project prompt picker cancel returns without tmux window" \
   test_empty_prompt_project_picker_cancel_returns_without_tmux_window
+test_case "taw: project prompt terminal input" test_project_prompt_terminal
 test_case "taw: project prompt escape returns without tmux window" \
   test_project_prompt_escape_returns_without_tmux_window
 test_case "taw: project picker flag bypasses current repo detection" \

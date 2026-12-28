@@ -63,10 +63,10 @@ _taw_prompt() {
 }
 
 _taw_prompt_project() {
-  local _taw_prompt_text="$1" _taw_key _taw_rest _taw_reply
+  local _taw_key
 
   if [[ -t 0 && -t 1 ]]; then
-    IFS= read -r -k 1 "_taw_key?$_taw_prompt_text" || return 1
+    IFS= read -r -k 1 "_taw_key?$1" || return 1
     case "$_taw_key" in
       $'\e')
         print
@@ -74,20 +74,18 @@ _taw_prompt_project() {
         ;;
       $'\n'|$'\r')
         print
+        REPLY=
         return 0
         ;;
-      *)
-        print -n -- "$_taw_key"
-        IFS= read -r _taw_rest || return 1
-        print -r -- "$_taw_key$_taw_rest"
-        ;;
     esac
-    return
+    print -rn -- "$_taw_key"
+    IFS= read -r REPLY || return 1
+    REPLY="$_taw_key$REPLY"
+  else
+    IFS= read -r "REPLY?$1" || return 1
+    [[ "$REPLY" == $'\e' ]] && return 130
   fi
-
-  _taw_reply="$(_taw_prompt "$_taw_prompt_text")" || return 1
-  [[ "$_taw_reply" == $'\e' ]] && return 130
-  print -r -- "$_taw_reply"
+  return 0
 }
 
 _taw_confirm() {
@@ -1263,7 +1261,7 @@ _taw_resolve_explicit_picker() {
 }
 
 _taw_resolve_project() {
-  local _taw_input _taw_status
+  local REPLY
 
   if [[ "$_taw_explicit_picker_requested" == true ]]; then
     if [[ -n "$_taw_project_arg" || -n "$_taw_named_branch" || ${#_taw_positionals[@]} -gt 0 ]]; then
@@ -1305,21 +1303,15 @@ _taw_resolve_project() {
 
     case "${#_taw_positionals[@]}" in
       0)
-        _taw_input="$(_taw_prompt_project "Project, GitHub URL, or git repository directory (empty opens fzf): ")"
-        _taw_status=$?
-        case "$_taw_status" in
-          0) ;;
-          130) return 130 ;;
-          *) return 1 ;;
-        esac
+        _taw_prompt_project "Project, GitHub URL, or git repository directory (empty opens fzf): " || return
 
-        if [[ -z "$_taw_input" ]]; then
+        if [[ -z "$REPLY" ]]; then
           _taw_project_picker_requested=true
           _taw_resolve_project_from_picker
           return
         fi
 
-        _taw_project_arg="$_taw_input"
+        _taw_project_arg="$REPLY"
         ;;
       1)
         _taw_project_arg="${_taw_positionals[1]}"
