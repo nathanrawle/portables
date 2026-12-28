@@ -230,7 +230,6 @@ local function focus_buffer(buffer, line, column)
   column = math.max(1, math.min(tonumber(column) or 1, #text + 1))
   vim.api.nvim_win_set_cursor(0, { line, column - 1 })
   vim.cmd("normal! zv")
-  return buffer
 end
 
 function M.open(path_hex, line, column)
