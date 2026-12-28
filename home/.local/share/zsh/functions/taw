@@ -1690,6 +1690,14 @@ _taw_bare_worktree_count() {
   print -r -- "$_taw_count"
 }
 
+_taw_local_head_branch() {
+  local _taw_ref
+
+  _taw_ref="$(_taw_git symbolic-ref --quiet HEAD 2>/dev/null)" || return 1
+  [[ "$_taw_ref" == refs/heads/* ]] || return 1
+  print -r -- "${_taw_ref#refs/heads/}"
+}
+
 _taw_default_bare_target() {
   local _taw_head_branch _taw_refs
 
@@ -1700,7 +1708,7 @@ _taw_default_bare_target() {
   _taw_refs="$(_taw_git for-each-ref --count=1 --format='%(refname)' 2>/dev/null)" || return 1
   [[ -n "$_taw_refs" ]] && return 1
 
-  if _taw_head_branch="$(_taw_git symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
+  if _taw_head_branch="$(_taw_local_head_branch)"; then
     _taw_default_branch_result="$_taw_head_branch"
     _taw_default_base_ref=
     return 0
@@ -1715,10 +1723,7 @@ _taw_default_branch() {
   _taw_default_branch_result=
   _taw_default_base_ref=
 
-  if _taw_branch="$(_taw_git symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
-    _taw_branch="${_taw_branch#refs/heads/}"
-    _taw_branch="${_taw_branch#heads/}"
-    _taw_branch="${_taw_branch#origin/}"
+  if _taw_branch="$(_taw_local_head_branch)"; then
     _taw_current_branch="$_taw_branch"
     if [[ "$_taw_is_bare" == true ]] && _taw_branch_exists "$_taw_branch"; then
       _taw_default_branch_result="$_taw_branch"

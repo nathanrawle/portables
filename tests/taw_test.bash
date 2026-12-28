@@ -1668,6 +1668,26 @@ test_bare_project_without_worktree_opens_default_branch_worktree() {
   assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
 }
 
+test_bare_local_origin_head_preserves_branch_name() {
+  local project fake_bin no_fzf_path scenario branch
+
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+  for scenario in alone competing; do
+    project="$(make_bare_wrapper "$TEST_TMPDIR/$scenario" .git origin/topic)"
+    if [[ "$scenario" == competing ]]; then
+      git --git-dir "$project/.git" branch topic develop
+      git --git-dir "$project/.git" branch main develop
+    fi
+
+    EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$project/tmux.log" TAW_RUN_PATH="$no_fzf_path" \
+      run_taw "$TEST_TMPDIR" -p "$project"
+
+    branch="$(git -C "$project/.worktrees/origin/topic" symbolic-ref HEAD)"
+    assert_eq "refs/heads/origin/topic" "$branch" "expected local origin/topic ($scenario)"
+  done
+}
+
 test_bare_default_worktree_window_is_reused() {
   local project fake_bin log fzf_log branch worktree_real panes display sessions
 
@@ -1742,6 +1762,24 @@ test_bare_project_origin_head_only_creates_local_default_worktree() {
   assert_eq "main" "$branch" "expected origin/HEAD-only repo to create local main worktree"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project'
   assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
+}
+
+test_bare_nonlocal_head_does_not_select_local_namesake() {
+  local project fake_bin no_fzf_path
+
+  project="$(make_bare_wrapper "$TEST_TMPDIR")"
+  git --git-dir "$project/.git" symbolic-ref HEAD refs/remotes/origin/develop
+  git --git-dir "$project/.git" update-ref refs/heads/trunk refs/heads/main
+  git --git-dir "$project/.git" update-ref refs/remotes/origin/trunk refs/heads/trunk
+  git --git-dir "$project/.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+
+  EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" TAW_RUN_PATH="$no_fzf_path" \
+    run_taw "$TEST_TMPDIR" -p "$project"
+
+  assert_eq "trunk" "$(git -C "$project/.worktrees/trunk" branch --show-current)" \
+    "expected origin/HEAD to win over local develop"
 }
 
 test_bare_picker_preserves_custom_head_default() {
@@ -5986,12 +6024,16 @@ test_case "taw: conventional bare worktree detection keeps project root" \
   test_conventional_bare_worktree_detection_keeps_project_root
 test_case "taw: bare project without worktree opens default branch worktree" \
   test_bare_project_without_worktree_opens_default_branch_worktree
+test_case "taw: bare local origin/topic HEAD wins with and without competing defaults" \
+  test_bare_local_origin_head_preserves_branch_name
 test_case "taw: bare default worktree reuses existing window" \
   test_bare_default_worktree_window_is_reused
 test_case "taw: bare project without default falls back to master" \
   test_bare_project_without_default_falls_back_to_master
 test_case "taw: bare project with only origin HEAD creates local default worktree" \
   test_bare_project_origin_head_only_creates_local_default_worktree
+test_case "taw: bare nonlocal HEAD falls back to origin HEAD" \
+  test_bare_nonlocal_head_does_not_select_local_namesake
 test_case "taw: bare picker preserves custom HEAD default" \
   test_bare_picker_preserves_custom_head_default
 test_case "taw: bare default worktree fails when refs exist but no default resolves" \
