@@ -68,16 +68,16 @@ test_agent_status_acknowledges_only_waiting() {
 }
 
 test_agent_status_clears_pane_options() {
-  local bin log
+  local bin log option
 
   bin="$(make_status_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
   TMUX=/tmp/tmux TMUX_PANE=%2 PATH="$bin:$PATH" TAW_STATUS_TMUX_LOG="$log" \
     "$AGENT_STATUS" clear
 
-  assert_file_contains "$log" 'set-option -pu -t %2 @taw_agent_state'
-  assert_file_contains "$log" 'set-option -pu -t %2 @taw_agent'
-  assert_file_contains "$log" 'set-option -pu -t %2 @taw_agent_pane_pid'
+  for option in @taw_agent_state @taw_agent @taw_agent_pane_pid; do
+    grep -Fxq "set-option -pu -t %2 $option" "$log" || fail "expected unset for $option on %2"
+  done
 }
 
 test_agent_status_is_quiet_without_tmux() {
