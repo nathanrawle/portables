@@ -1376,21 +1376,43 @@ test_outside_positional_unresolved_creates_repo_project() {
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tmissing\t-n\t🏡 missing\t-c\t'"$repo_real"$'\tvim'
 }
 
-test_unresolved_repo_branch_target_creates_worktree() {
-  local repo fake_bin log worktree_real
+test_unresolved_branch_target_creates_worktree() {
+  local kind target fake_bin log worktree_real
 
-  repo="$TEST_TMPDIR/repo"
   mkdir -p "$TEST_TMPDIR/elsewhere"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
-  printf 'y\nrepo\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$TEST_TMPDIR/elsewhere" -p "$repo" -b feature/topic
+  for kind in repo bare; do
+    target="$TEST_TMPDIR/$kind"
+    printf 'y\n%s\n' "$kind" | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+      run_taw "$TEST_TMPDIR/elsewhere" -p "$target" -b feature/topic
 
-  worktree_real="$(cd "$repo/.worktrees/feature/topic" && pwd -P)"
-  assert_eq "feature/topic" "$(git -C "$worktree_real" branch --show-current)" \
-    "expected the requested branch in a managed worktree"
-  assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
+    worktree_real="$(cd "$target/.worktrees/feature/topic" && pwd -P)"
+    assert_eq "feature/topic" "$(git -C "$worktree_real" branch --show-current)" \
+      "expected the requested branch in a managed worktree"
+    assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
+  done
+}
+
+test_unresolved_creation_rejects_checkout_shorthand_before_mkdir() {
+  local caller fake_bin kind target
+
+  caller="$TEST_TMPDIR/caller"
+  make_git_repo "$caller"
+  git -C "$caller" checkout -q --detach
+  git -C "$caller" checkout -q main
+  git -C "$caller" check-ref-format --branch '@{-1}' >/dev/null
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  for kind in repo bare; do
+    target="$TEST_TMPDIR/$kind"
+    if printf 'y\n%s\n' "$kind" | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+      run_taw "$caller" -p "$target" -b '@{-1}'; then
+      fail "expected $kind creation to reject checkout shorthand"
+    fi
+    assert_not_exists "$target"
+  done
 }
 
 test_unresolved_project_creation_rejects_invalid_repo_and_bare_names_before_mkdir() {
@@ -5946,8 +5968,10 @@ test_case "taw: prompt input creates repo project" \
   test_prompt_input_unresolved_creates_repo_project
 test_case "taw: outside positional shorthand creates repo project" \
   test_outside_positional_unresolved_creates_repo_project
-test_case "taw: unresolved repo branch target creates worktree" \
-  test_unresolved_repo_branch_target_creates_worktree
+test_case "taw: unresolved repo and bare branch targets create worktrees" \
+  test_unresolved_branch_target_creates_worktree
+test_case "taw: unresolved creation rejects checkout shorthand before mkdir" \
+  test_unresolved_creation_rejects_checkout_shorthand_before_mkdir
 test_case "taw: unresolved creation rejects invalid repo and bare names" \
   test_unresolved_project_creation_rejects_invalid_repo_and_bare_names_before_mkdir
 test_case "taw: unresolved creation rejects two pending operands before mkdir" \
