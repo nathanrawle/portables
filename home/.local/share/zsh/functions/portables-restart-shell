@@ -1,0 +1,18 @@
+#!/usr/bin/env zsh
+
+emulate -L zsh
+local reply shell
+
+while true; do
+  read 'reply?Would you like to replace the shell now? [y|N] ' || return 0
+  case "$reply" in
+    y|Y)
+      shell=${SHELL:-}
+      [[ -n "$shell" && -x "$shell" ]] || shell=${commands[zsh]:-}
+      [[ -n "$shell" && -x "$shell" ]] || { print -u2 "Cannot find executable Zsh"; return 1; }
+      exec "$shell"
+      return $?
+      ;;
+    ''|n|N) return 0 ;;
+  esac
+done
