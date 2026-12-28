@@ -1283,11 +1283,13 @@ test_project_arg_unresolved_create_refusal_makes_no_mutation() {
   log="$TEST_TMPDIR/tmux.log"
   sessions=$'alpha\t'"$repo_real"$'\n'
 
-  if printf 'n\n' | EDITOR=vim TAW_FAKE_TMUX_SESSIONS="$sessions" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+  if printf 'n\n' | PROJECTS_HOME= EDITOR=vim TAW_FAKE_TMUX_SESSIONS="$sessions" \
+    TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR/elsewhere" -p missing; then
     fail "expected unresolved -p project refusal to fail"
   fi
 
+  assert_not_exists "$TEST_TMPDIR/elsewhere/missing"
   assert_file_contains "$log" $'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}'
   assert_file_not_contains "$log" $'new-session\t'
   assert_file_not_contains "$log" $'new-window\t'
