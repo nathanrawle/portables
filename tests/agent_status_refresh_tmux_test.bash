@@ -153,27 +153,29 @@ MOCK
 
   cat >"$REFRESH_REAL_HOME/.local/bin/taw-agent-status" <<'MOCK'
 #!/usr/bin/env bash
-printf '%s\n' "${TMUX:-unset}" >"$REFRESH_JOB_ADDRESS"
-exec "$REFRESH_JOB_STATUS" "$@"
+"$REFRESH_JOB_STATUS" "$@" || exit $?
+[[ "$1" == refresh ]] || exit 0
+"$REFRESH_REAL_TMUX" display-message -p '#{socket_path},#{pid}' >"$REFRESH_JOB_ADDRESS.$$" &&
+  mv "$REFRESH_JOB_ADDRESS.$$" "$REFRESH_JOB_ADDRESS"
 MOCK
   chmod +x "$REFRESH_REAL_HOME/.local/bin/taw-agent-status"
   refresh_tmux set-environment -g REFRESH_JOB_ADDRESS "$TEST_TMPDIR/job-address"
   refresh_tmux set-environment -g REFRESH_JOB_STATUS "$REPO_ROOT/home/.local/bin/taw-agent-status"
   refresh_tmux set-environment -g CLAUDE_CONFIG_DIR "$REFRESH_REAL_CONFIG"
-  refresh_tmux set-environment -g PATH "$REFRESH_REAL_BIN:$PATH"
   refresh_tmux source-file "$REPO_ROOT/home/.config/tmux/tmux.conf"
   assert_eq 5 "$(refresh_tmux show-option -gv status-interval)" 'expected five-second refresh'
   address="$(refresh_tmux show-option -gv status-right)"
   [[ "$address" == *'taw-agent-status" refresh'* ]] || fail 'expected quiet status refresh job'
-  rm -f "$TEST_TMPDIR/job-address"
-  for ((i = 0; i < 100; i++)); do
-    refresh_tmux display-message -p -t "$pane" '#{E:status-right}' >/dev/null
-    [[ ! -s "$TEST_TMPDIR/job-address" ]] || break
-    sleep 0.02
-  done
+  # Keep the rendering client alive until its asynchronous refresh job reports the server.
+  refresh_tmux display-message -p -t "$pane" '#{E:status-right}' \; run-shell '
+    i=0
+    while [ ! -s "$REFRESH_JOB_ADDRESS" ] && [ "$i" -lt 100 ]; do
+      sleep 0.02
+      i=$((i + 1))
+    done
+  ' >/dev/null
   [[ -s "$TEST_TMPDIR/job-address" ]] || fail 'expected status rendering to schedule refresh'
-  address="$(cat "$TEST_TMPDIR/job-address")"
-  [[ "$address" == "$REFRESH_REAL_ADDRESS" ]] || fail "expected isolated server routing: $address"
+  assert_eq "${REFRESH_REAL_ADDRESS%,*}" "$(<"$TEST_TMPDIR/job-address")" 'expected isolated server routing'
 }
 
 test_case 'agent refresh tmux: recovers turns and exits, and guards newer publications' \
