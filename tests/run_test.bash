@@ -310,7 +310,7 @@ test_runner_validates_report_and_keeps_list_plain() {
   for argument in --report --report= --report=invalid; do
     rc=0
     output="$(RUNNER_MARKER="$TEST_TMPDIR/executed" "$RUNNER_UNDER_TEST" \
-      "$argument" 2>&1)" || rc=$?
+      "$test_file" "$argument" 2>&1)" || rc=$?
     assert_eq 2 "$rc"
   done
   assert_not_exists "$TEST_TMPDIR/executed"
