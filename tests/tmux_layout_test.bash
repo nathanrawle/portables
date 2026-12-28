@@ -40,11 +40,10 @@ create_transition_layout() {
 }
 
 assert_transition_layout() {
-  local expected="$1" axis="$2" actual width height
-  read -r width height < <(layout_tmux display-message -p -t "$FOUR" '#{window_width} #{window_height}')
+  local expected="$1" axis="$2" actual
   actual="$(layout_tmux list-panes -t "$FOUR" \
     -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}' | \
-    awk -v expected="$expected" -v axis="$axis" -v width="$width" -v height="$height" \
+    awk -v axis="$axis" \
       -v one="$ONE" -v two="$TWO" -v three="$THREE" -v four="$FOUR" '
       { id[NR] = $1; x[NR] = $2; y[NR] = $3; w[NR] = $4; h[NR] = $5 }
       END {
