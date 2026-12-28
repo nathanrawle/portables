@@ -334,13 +334,17 @@ test_maintenance_git_uses_xdg_fragments() {
   git -C "$TEST_TMPDIR/git-repo" check-ignore -q ignored-by-xdg || fail 'standard XDG ignore file not used'
 }
 
-test_maintenance_git_requires_default_managed_include() {
+maintenance_gcm_fixture() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
   ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
   printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
   chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
   export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+}
+
+test_maintenance_git_requires_default_managed_include() {
+  maintenance_gcm_fixture
   unset GIT_CONFIG_GLOBAL
   local output rc=0 managed="$HOME/.config/git/portables-credentials.conf"
   output="$(bash "$FIXTURE/configure" gcm 2>&1)" || rc=$?
@@ -361,12 +365,7 @@ test_maintenance_git_preserves_machine_overlay() {
 }
 
 test_maintenance_git_rejects_pre_managed_helpers() {
-  maintenance_fixture
-  cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
-  ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
-  printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
-  chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
-  export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  maintenance_gcm_fixture
   local config="$HOME/explicit.gitconfig" key managed original output rc
   managed="$HOME/.config/git/portables-credentials.conf"
   GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
@@ -417,12 +416,7 @@ test_maintenance_git_checks_relative_explicit_config() {
 }
 
 test_maintenance_git_rejects_pre_managed_conditionals() {
-  maintenance_fixture
-  cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
-  ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
-  printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
-  chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
-  export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  maintenance_gcm_fixture
   local config="$HOME/explicit.gitconfig" managed original output rc=0
   managed="$HOME/.config/git/portables-credentials.conf"
   GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
@@ -514,12 +508,7 @@ test_maintenance_git_recognizes_equivalent_managed_includes() {
 }
 
 test_maintenance_git_rejects_duplicate_managed_includes() {
-  maintenance_fixture
-  cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
-  ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
-  printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
-  chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
-  export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  maintenance_gcm_fixture
   mkdir -p "$HOME/.config/git"
   local config="$HOME/explicit.gitconfig" managed="$HOME/.config/git/portables-credentials.conf" \
     original original_managed output rc=0
