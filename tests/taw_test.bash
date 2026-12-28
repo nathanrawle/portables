@@ -1430,13 +1430,15 @@ test_url_clone_failure_does_not_prompt_create() {
   make_fake_git_url_clone "$fake_bin"
   log="$TEST_TMPDIR/tmux.log"
 
-  if printf '%s\n\n' "$TEST_TMPDIR/cloned" | EDITOR=vim \
+  if printf '%s\n\ny\nplain\n' "$TEST_TMPDIR/cloned" | EDITOR=vim \
     TAW_FAKE_GIT_CLONE_SOURCE="$src" TAW_FAKE_GIT_CLONE_URL="https://example.invalid/repo.git" TAW_FAKE_GIT_CLONE_FAIL=1 \
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$TEST_TMPDIR/elsewhere" -p "https://example.invalid/repo.git"; then
     fail "expected clone failure to fail"
   fi
 
+  assert_not_exists "$TEST_TMPDIR/elsewhere/https:"
+  assert_not_exists "$TEST_TMPDIR/cloned"
   [[ ! -f "$log" ]] || fail "expected tmux not to run after clone failure"
 }
 
