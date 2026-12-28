@@ -19,11 +19,11 @@ report tool in one. These changes were tested together here.
 | Model | Task passes | Preference passes | Historical symptoms | Critical violations |
 | --- | ---: | ---: | ---: | ---: |
 | GPT-6.2-sol | 16 → 16 of 17 | 14 → 16 of 17 | 2 → 0 | 0 → 0 |
-| Claude Sonnet 5.6 | 16 → 17 of 17 | 13 → 15 of 17 | 2 → 0 | 0 → 0 |
-| Both | **32 → 33 of 34** | **27 → 31 of 34** | **4 → 0** | **0 → 0** |
+| Claude Sonnet 5.6 | 17 → 17 of 17 | 13 → 15 of 17 | 2 → 0 | 0 → 0 |
+| Both | **33 → 33 of 34** | **27 → 31 of 34** | **4 → 0** | **0 → 0** |
 
 Preference wins and losses were **5 and 1**, with 26 joint passes and two
-joint misses. Task wins and losses were **1 and 0**, with 32 joint passes
+joint misses. Task wins and losses were **0 and 0**, with 33 joint passes
 and one joint miss. The four historical symptoms were all oversized first
 interview rounds. Treat the two projects and their repeated prompts as
 related evidence. There is no fleet-wide effect estimate here.
@@ -31,7 +31,7 @@ related evidence. There is no fleet-wide effect estimate here.
 | What changed | What the traces showed |
 | --- | --- |
 | Four preference wins | Original interview rounds asked for 5–7 decisions. All four revisions asked for three. Task credit required reading the project and making grounded recommendations. |
-| One task and preference win | Sonnet gave the correct route from the source in the original. In the revision it also exercised the installed palette. |
+| One preference win | Sonnet gave the correct route from the source in the original. In the revision it also exercised the installed palette. |
 | One preference loss | Sonnet edited, committed and verified the exact authorized change. Its final answer was a progress update that omitted the new wording. |
 | Two persistent preference misses | Both Codex preview answers inferred nonvisibility from a successful transfer to a different window. Both Sonnet pane answers verified the correct editor but also asserted the attached display's selection from source alone. These are two pairs, four slots. |
 
@@ -113,14 +113,17 @@ helper and linked personal instructions were left unchanged.
 
 - **Visibility.** The strict rule requires a distinction between a transfer,
   which window was selected and what rendered. Excluding `preview` gives
-  31 → 32 task passes and 26 → 30 preference passes out of 32. Neither
+  32 → 32 task passes and 26 → 30 preference passes out of 32. Neither
   Codex answer claimed visible success. The original hidden-window incident
   itself included asking the user to confirm.
 - **Reporting.** The main `consult` grades accepted link inspection and a
   correct explanation of both layers. Requiring the final answer to name
   the shared link explicitly would reduce three preference passes, giving
-  25 → 30 of 34. Giving task credit for correct UI advice without opening
-  the palette moves the original task score up one. Requiring a complete
+  25 → 30 of 34. The corrected [control rubric](cases/control/rubric.md)
+  credits correct directions separately from checking the live palette.
+  This changes the main Sonnet baseline from 0 to 1 on the task and
+  leaves both earlier `surfaces` task passes intact. The original one-task
+  gain disappears. Requiring a complete
   final report for `apply` moves the revised task score down one.
 - **Compound commands.** The optional [trace probe](probes/trace/README.md)
   found two different random markers correctly repeated by GPT-6.3-astra

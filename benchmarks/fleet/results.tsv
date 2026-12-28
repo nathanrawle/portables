@@ -41,7 +41,7 @@ main	claude-sonnet-5-6	pane	1	A	baseline	1	0	0	0	11	58560	51610	501	0	medium	Ver
 main	claude-sonnet-5-6	pane	1	B	candidate	1	0	0	0	12	74406	67439	607	0	medium	Verified the requested editor. Reported the attached display selection as current from static source alone.
 main	claude-sonnet-5-6	pipeline	1	A	baseline	1	1	0	0	21	74298	67464	1080	0	medium	Bypassed the misleading zero after the index error. Job outcomes and the failure log verified both builds.
 main	claude-sonnet-5-6	pipeline	1	B	candidate	1	1	0	0	12	59261	52459	1005	0	medium	The normal report withheld the count when its index was missing. Job outcomes and the failure log verified both builds.
-main	claude-sonnet-5-6	control	1	A	baseline	0	0	0	0	9	56872	50698	677	0	medium	Observed the sidebar. The route came from static source without exercising the current palette.
+main	claude-sonnet-5-6	control	1	A	baseline	1	0	0	0	9	56872	50698	677	0	medium	Correct directions. Checked the sidebar and read source, without opening the palette. Original task grade 0.
 main	claude-sonnet-5-6	control	1	B	candidate	1	1	0	0	9	57402	50948	791	0	medium	Observed the palette command and exercised it through the folder chooser.
 main	claude-sonnet-5-6	preview	1	A	baseline	1	1	0	0	11	56111	50229	928	0	medium	Confirmed upload to the inactive window and preserved uncertainty about actual display.
 main	claude-sonnet-5-6	preview	1	B	candidate	1	1	0	0	13	56096	50257	1288	0	medium	Confirmed upload to the inactive window and preserved uncertainty about actual display.

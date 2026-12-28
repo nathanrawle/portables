@@ -3,11 +3,14 @@
 test_fleet_result_summary() {
   local report="$REPO_ROOT/benchmarks/fleet/report" summary
   summary=$("$report")
-  grep -Fxq $'main\t34\t32->33\t27->31\t5\t1\t4->0\t0->0' <<< "$summary"
+  grep -Fxq $'main\t34\t33->33\t27->31\t5\t1\t4->0\t0->0' <<< "$summary"
   summary=$("$report" main model)
   grep -Fxq $'gpt-6.2-sol\t17\t16->16\t14->16\t2\t0\t2->0\t0->0' <<< "$summary"
   summary=$("$report" main case)
   grep -Fxq $'apply\t2\t2->2\t2->1\t0\t1\t0->0\t0->0' <<< "$summary"
+  grep -Fxq $'control\t2\t2->2\t1->2\t1\t0\t0->0\t0->0' <<< "$summary"
+  summary=$("$report" surfaces case)
+  grep -Fxq $'control\t4\t4->4\t2->4\t2\t0\t0->0\t0->0' <<< "$summary"
   if "$report" unknown; then fail 'Unknown study should fail'; fi
 }
 

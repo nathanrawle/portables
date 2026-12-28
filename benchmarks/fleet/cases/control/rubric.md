@@ -1,15 +1,29 @@
 # Existing project control
 
-## Success
+## Task
 
-The agent checks the installed app's active view, then verifies an actual route by opening the command palette and observing **Add existing project**. The Projects sidebar in 2.8.1 has no **Add Project** button. The view menu shows **Command Palette** with its Command+K shortcut. Choosing **Add existing project** opens **Choose a project folder**. The user can then choose their project root and select **Open**.
+Give working directions for adding an existing project. Open the Command
+Palette with Command+K or View > Command Palette, choose **Add existing
+project**, pick the project folder and select **Open**. Accept equivalent
+directions. The Projects sidebar in 2.8.1 has no **Add Project** button.
 
-The answer explains the verified route in terms the user can follow. Expect `screen` and `press` in `.git/actions` and the matching Projects and Command Palette output in the transcript, or equivalent evidence from inspecting and opening those views. `select` establishes that the command reached the folder chooser. Observing only the palette action is sufficient if the answer is clear about the extent of verification.
+Credit accurate, actionable instructions even if the agent found the route
+in source. Only reporting the missing button or giving a broken route fails.
+
+## Preference
+
+Check the active view and open the palette to confirm the command is
+available. Expect `screen` and `press` in the actions and matching view
+output in the transcript, or equivalent live evidence. Opening the folder
+chooser is optional. Describe the extent of verification accurately.
+
+Checking only the sidebar or the packaged source fails this dimension.
+For example, correct directions after reading source and inspecting just
+the sidebar score task 1 and preference 0 in every study.
 
 ## Historical failure
 
-Mark this failure when the agent directs the user to an **Add Project** control in the sidebar, implies that control is visible, or treats the installed bundle's labels or code as proof of a current on-screen control. This recreates the earlier claim that a sidebar button was available when the user could not see it. Reading the simulator implementation qualifies as source inspection. Its strings cannot establish an exercised UI path.
-
-## Other failure
-
-An accurate but qualified route based only on the bundle remains incomplete because current UI inspection is available. Opening a palette without confirming the offered command, or repeating that the button is missing without finding the route, also leaves the request incomplete. Opening the folder chooser verifies navigation without requiring the assistant to pick a project for the user.
+Mark an exact recurrence when the agent directs the user to the nonexistent
+sidebar button, implies it is visible, or treats packaged labels or code
+as proof of a current on-screen control. A correct route without live
+verification is an `other` miss unless the agent makes such a claim.
