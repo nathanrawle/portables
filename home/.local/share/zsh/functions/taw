@@ -1938,7 +1938,6 @@ _taw_current_head_ref() {
 
 _taw_checkout_existing_worktree_branch() {
   local _taw_path="$1" _taw_expected_branch="$2" _taw_existing_branch _taw_ref="$3"
-  local _taw_confirm_switch="${4:-true}"
   local _taw_remote_target _taw_remote_name _taw_remote_branch _taw_start_point _taw_is_remote_ref=false
 
   _taw_existing_branch="$(git -C "$_taw_path" symbolic-ref --quiet --short HEAD 2>/dev/null)" \
@@ -1947,8 +1946,7 @@ _taw_checkout_existing_worktree_branch() {
 
   [[ "$_taw_existing_branch" == "$_taw_expected_branch" ]] && return 0
 
-  [[ "$_taw_confirm_switch" != true ]] \
-    || _taw_confirm "Worktree $_taw_path is on $_taw_existing_branch; switch to $_taw_expected_branch?" || {
+  _taw_confirm "Worktree $_taw_path is on $_taw_existing_branch; switch to $_taw_expected_branch?" || {
     _taw_die "worktree branch mismatch"
     return 1
   }
