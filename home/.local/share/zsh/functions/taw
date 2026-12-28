@@ -1488,12 +1488,13 @@ _taw_local_branch_for_commit() {
   local _taw_commit="$1" _taw_line _taw_branch _taw_branch_commit
   local _taw_output
 
-  _taw_output="$(_taw_git for-each-ref --sort=refname --format='%(refname:short) %(objectname)' refs/heads 2>/dev/null)" || return 1
+  _taw_output="$(_taw_git for-each-ref --sort=refname --format='%(refname) %(objectname)' refs/heads 2>/dev/null)" || return 1
   for _taw_line in "${(@f)_taw_output}"; do
     _taw_branch="${_taw_line%% *}"
     _taw_branch_commit="${_taw_line#* }"
     [[ "$_taw_branch_commit" == "$_taw_commit" ]] || continue
-    print -r -- "$_taw_branch"
+    # Git's short names gain a heads/ prefix when a tag shares the branch name.
+    print -r -- "${_taw_branch#refs/heads/}"
     return 0
   done
 
@@ -1680,8 +1681,9 @@ _taw_default_branch() {
     return 0
   fi
 
-  if _taw_remote_head="$(_taw_git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; then
-    _taw_branch="${_taw_remote_head#origin/}"
+  if _taw_remote_head="$(_taw_git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)" \
+    && [[ "$_taw_remote_head" == refs/remotes/origin/* ]]; then
+    _taw_branch="${_taw_remote_head#refs/remotes/origin/}"
     if _taw_branch_exists "$_taw_branch"; then
       _taw_default_branch_result="$_taw_branch"
       _taw_default_base_ref="refs/heads/$_taw_branch"

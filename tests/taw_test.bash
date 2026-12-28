@@ -4743,7 +4743,8 @@ test_picker_creation_honors_local_auto_setup_merge() {
     "expected branch.autoSetupMerge=always to track the local default"
 }
 
-test_picker_creation_from_remote_default_does_not_track_default() {
+check_picker_creation_from_remote_default() {
+  local collision_tag="${1:-}"
   local project worktree default_commit fake_bin no_fzf_path log upstream
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
@@ -4752,6 +4753,9 @@ test_picker_creation_from_remote_default_does_not_track_default() {
   git --git-dir "$project/.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   git --git-dir "$project/.git" symbolic-ref HEAD refs/heads/missing
   git --git-dir "$project/.git" update-ref -d refs/heads/main
+  if [[ -n "$collision_tag" ]]; then
+    git --git-dir "$project/.git" tag "$collision_tag" refs/heads/develop
+  fi
   worktree="$project/.worktrees/feature/from-remote-default"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -4768,21 +4772,33 @@ test_picker_creation_from_remote_default_does_not_track_default() {
   assert_eq "" "$upstream" "expected picker creation not to track the default remote"
 }
 
-test_bare_picker_preserves_detached_head_branch_default() {
+test_picker_creation_from_remote_default_does_not_track_default() {
+  check_picker_creation_from_remote_default
+}
+
+test_picker_creation_from_remote_default_wins_over_tag() {
+  check_picker_creation_from_remote_default origin/main
+}
+
+check_bare_picker_detached_head_default() {
+  local source_branch="$1" collision_tag="${2:-}"
   local project temp_worktree trunk_commit worktree default_commit fake_bin no_fzf_path log
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   temp_worktree="$TEST_TMPDIR/trunk-source"
-  git --git-dir "$project/.git" worktree add -q -b trunk "$temp_worktree" main
+  git --git-dir "$project/.git" worktree add -q -b "$source_branch" "$temp_worktree" main
   git -C "$temp_worktree" config user.name Test
   git -C "$temp_worktree" config user.email test@example.com
   printf 'trunk\n' >"$temp_worktree/TRUNK"
   git -C "$temp_worktree" add TRUNK
   git -C "$temp_worktree" commit -qm 'trunk commit'
   git --git-dir "$project/.git" worktree remove -f "$temp_worktree"
-  trunk_commit="$(git --git-dir "$project/.git" rev-parse trunk)"
-  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
+  trunk_commit="$(git --git-dir "$project/.git" rev-parse "refs/heads/$source_branch")"
+  default_commit="$(git --git-dir "$project/.git" rev-parse refs/heads/main)"
   [[ "$trunk_commit" != "$default_commit" ]] || fail "expected trunk to differ from main"
+  if [[ -n "$collision_tag" ]]; then
+    git --git-dir "$project/.git" tag "$collision_tag" "$default_commit"
+  fi
   git --git-dir "$project/.git" update-ref --no-deref HEAD "$trunk_commit"
   worktree="$project/.worktrees/feature/from-detached-head"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -4796,6 +4812,18 @@ test_bare_picker_preserves_detached_head_branch_default() {
 
   assert_eq "$trunk_commit" "$(git -C "$worktree" rev-parse HEAD)" \
     "expected picker creation to use the detached HEAD branch history"
+}
+
+test_bare_picker_preserves_detached_head_branch_default() {
+  check_bare_picker_detached_head_default trunk
+}
+
+test_bare_picker_detached_head_branch_wins_over_tag() {
+  check_bare_picker_detached_head_default trunk trunk
+}
+
+test_bare_picker_detached_head_keeps_heads_prefixed_branch() {
+  check_bare_picker_detached_head_default heads/trunk
 }
 
 test_branch_picker_rejects_invalid_new_branch_before_mutation() {
@@ -6509,8 +6537,14 @@ test_case "taw: picker creation honors local autoSetupMerge" \
   test_picker_creation_honors_local_auto_setup_merge
 test_case "taw: picker creation from remote default does not track default" \
   test_picker_creation_from_remote_default_does_not_track_default
+test_case "taw: picker creation from remote default wins over tag" \
+  test_picker_creation_from_remote_default_wins_over_tag
 test_case "taw: bare picker preserves detached HEAD branch default" \
   test_bare_picker_preserves_detached_head_branch_default
+test_case "taw: bare picker detached HEAD branch wins over tag" \
+  test_bare_picker_detached_head_branch_wins_over_tag
+test_case "taw: bare picker detached HEAD keeps heads-prefixed branch" \
+  test_bare_picker_detached_head_keeps_heads_prefixed_branch
 test_case "taw: branch picker rejects invalid new branch before mutation" \
   test_branch_picker_rejects_invalid_new_branch_before_mutation
 test_case "taw: branch mode tolerates dirty primary checkout" \
