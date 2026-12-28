@@ -8,9 +8,6 @@ set shortmess+=I
 set number
 set relativenumber
 
-" always show cursor postition
-set ruler
-
 " Always show the status line at the bottom, even if you only have one window open.
 set laststatus=2
 
