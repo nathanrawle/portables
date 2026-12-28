@@ -37,7 +37,12 @@ alias gsm='git switch main'
 alias glgo='git log --stat --oneline'
 
 # dbt
-alias serve-dbtdocs='{ nohup dbt docs serve < /dev/null &> /tmp/dbt-docs-serve-$(date -I) & } && print "docs served in background" || print "something went wrong. Check /tmp/dbt-docs-serve-$(date -I)"'
+_serve_dbtdocs() {
+  local log="/tmp/dbt-docs-serve-$(date -I)"
+  nohup dbt docs serve < /dev/null > "$log" 2>&1 &
+  printf 'Launching dbt docs in the background. Check %s for errors.\n' "$log"
+}
+alias serve-dbtdocs='_serve_dbtdocs'
 alias killdocs='pkill -a -f dbt\ docs\ serve'
 
 # gcloud auth
