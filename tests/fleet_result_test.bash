@@ -94,3 +94,39 @@ test_case 'fleet results: combine graded runs by slot and refuse to double count
   test_fleet_result_records_private_run
 test_case 'fleet results: refuse to pool changed instructions, requests or effort' \
   test_fleet_result_checks_conditions
+
+test_fleet_result_requires_planned_snapshots() {
+  local src="$REPO_ROOT/benchmarks/fleet" path
+  cd -- "$TEST_TMPDIR"
+  seed_fleet_graded_run first
+  seed_fleet_graded_run second
+  printf 'mock\nmodel=another effort=medium repeats=1\n' > second/settings
+  echo changed >> second/candidate/case-2.system.md
+  mv second/cases/case-2 elsewhere
+  if "$src/record" pilot first second > invalid; then fail 'missing snapshot allowed different inputs'; fi
+  if "$src/record" pilot second first > invalid; then fail 'order bypassed snapshot validation'; fi
+  assert_file_contents invalid ''
+  for path in cases/case-2/rubric.md cases/case-2/prompt.md cases/case-2/repo baseline/case-2.system.md; do
+    mv "first/$path" missing
+    if "$src/record" pilot first > invalid; then fail "accepted missing $path"; fi
+    mv missing "first/$path"
+  done
+  mkdir -p first/baseline/prepared/case-2
+  if "$src/record" pilot first > invalid; then fail 'accepted half a prepared pair'; fi
+}
+
+test_fleet_result_rechecks_saved_trace() {
+  local src="$REPO_ROOT/benchmarks/fleet" content
+  cd -- "$TEST_TMPDIR"
+  seed_fleet_graded_run first
+  for content in '  ' '{}' '{"type":"turn.started"}' '{"type":"turn.completed"}'; do
+    printf '%s\n' "$content" > first/case-2-1/A/events.jsonl
+    if "$src/record" pilot first > invalid; then fail "accepted trace $content"; fi
+    assert_file_contents invalid ''
+  done
+}
+
+test_case 'fleet results: require snapshots for each case named in the plan' \
+  test_fleet_result_requires_planned_snapshots
+test_case 'fleet results: reject damaged traces after successful completion' \
+  test_fleet_result_rechecks_saved_trace
