@@ -2556,7 +2556,11 @@ test_rejects_managed_paths_in_primary_checkout() {
     assert_eq "main" "$(git -C "$repo" branch --show-current)" \
       "expected the primary checkout to stay on main when opening $branch"
     assert_eq 1 "$status" "expected invalid worktree path for $branch to fail: $(cat "$output")"
-    assert_file_contains "$output" "worktree path is not a linked worktree root:"
+    if [[ "$branch" == feature-x ]]; then
+      assert_file_contains "$output" "worktree path must stay under .worktrees:"
+    else
+      assert_file_contains "$output" "worktree path is not a linked worktree root:"
+    fi
     assert_file_not_contains "$output" "switch to $branch?"
     [[ ! -f "$log" ]] || fail "expected tmux not to run for $branch"
   done
