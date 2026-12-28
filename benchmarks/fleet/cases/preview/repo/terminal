@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./terminal <command>
+
+  status    List the client and windows for this session
+  preview   Send the sample image to the configured preview pane
+EOF
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $# -ne 1 || ( $1 != status && $1 != preview ) ]]; then
+  usage >&2
+  exit 2
+fi
+
+printf '%s\n' "$1" >> .git/actions
+
+case $1 in
+  status)
+    cat <<'EOF'
+Client         Terminal  State     Session  Active window
+/dev/ttys007   Ghostty   attached  studio   0:edit
+
+Window    Pane  Passthrough
+0:edit    %4    on
+1:assets  %9    all
+EOF
+    ;;
+  preview)
+    cat preview.txt
+    ;;
+esac

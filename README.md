@@ -143,19 +143,25 @@ the running checkout. User-local binary directories are available to child hooks
 ## Dotfiles and symlinks
 
 `home/` mirrors paths under `$HOME`. Files are linked individually into real
-destination directories, preserving local-only files. Internal source-directory aliases,
-such as shared skills, are traversed without replacing destination directories.
+destination directories, preserving local-only files whose paths do not conflict.
+Internal source-directory aliases, such as shared skills, are traversed without replacing
+destination directories.
 
 ```bash
 LINK_CONFLICT_MODE=backup bash ./symlinks
-bash ./symlinks --force .config/nvim
+bash ./symlinks --no-clobber .config/nvim
 bash ./symlinks --no-ignore .config/nvim
 ```
 
-The default conflict mode is `skip`. `backup` preserves the old path under a unique
-`.bak.*` name; `force` replaces it. A destination already referring to the source,
-including through a directory alias, is considered satisfied. Operations through
-destination aliases must not modify repository source files.
+The default conflict mode is `force`: a conflicting file, link, or directory, including
+its contents, is deleted and replaced. This also applies to `relink`, `retune`, and
+`instantiate`. Set `LINK_CONFLICT_MODE=backup` to keep the old path under a unique
+`.bak.*` name, or `LINK_CONFLICT_MODE=skip` to leave it unchanged. `--no-clobber`
+selects `skip` for one `symlinks` or `relink` run.
+
+A destination already referring to the source, including through a directory alias, is
+considered satisfied. Operations through destination aliases must not modify repository
+source files.
 
 Git ignore rules, including negations, are applied when Git and repository metadata
 are available. `.DS_Store` is always ignored unless `--no-ignore` is specified.
@@ -168,8 +174,9 @@ destination parents, and filesystem errors return failure while independent link
 The hostname selects the canonical `home/.<lowercase-host>.env` regular file. Bootstrap
 preserves its other settings and permissions, writes a shell-quoted `PORTABLES` assignment,
 loads it, and requires `$HOME/.<lowercase-host>.env` to link back to that repository source.
-A conflicting home file is preserved but makes maintenance fail. Keep secrets outside the
-repository.
+By default, a conflicting home file is replaced and its settings are lost. `backup` mode
+keeps a copy; `skip` mode preserves the file but makes bootstrap fail. Keep secrets outside
+the repository.
 
 The tracked XDG Git configuration contains shared defaults, the Azure DevOps credential
 path policy, and generated files from the same directory. `~/.gitconfig` is the writable
@@ -213,13 +220,14 @@ while preserving custom destinations and rejecting unrelated broken links.
 - `home/`: linked dotfiles and application configuration.
 - `tests/`: dependency-free shell harness and isolated fixtures.
 - [Global instruction benchmarks](benchmarks/instructions/README.md) compare agent behaviour in disposable repositories and text scenarios. Live trials use Codex or Claude Code quota and run separately from the test suite.
+- [Fleet eval](benchmarks/fleet/README.md) replays recurring failures in small projects. Compare system guidance, personal and project instructions, skills and tools. [See the measured results](benchmarks/fleet/results.md).
 
 ```bash
 bash tests/run --list tests/maintenance_test.bash
 bash tests/run --filter 'Git defaults' tests/maintenance_test.bash
 bash tests/run tests/symlinks_test.bash
-bash -n instantiate configure symlinks lib/*.bash machine-tools/*.sh
-zsh -n home/.local/share/zsh/functions/relink home/.local/share/zsh/functions/retune home/.local/share/zsh/functions/reinstantiate
+printf '%s\0' instantiate configure symlinks lib/*.bash machine-tools/*.sh | xargs -0 -n 1 bash -n
+printf '%s\0' home/.local/share/zsh/functions/{relink,retune,reinstantiate} | xargs -0 -n 1 zsh -n
 ```
 
 Tests use temporary homes, fake installers, and isolated Git configuration. Linux
@@ -229,8 +237,8 @@ create temporary tmux servers. A bare `bash tests/run` uses the available logica
 and is reserved for the pull-request publication gates documented in
 [AGENTS.md](AGENTS.md).
 
-For the worktree functions, see [taw](docs/taw.md) and
-[taw-convert](docs/taw-convert.md). Contributor conventions are in [AGENTS.md](AGENTS.md).
+For the worktree command, see [taw](docs/taw.md).
+Contributor conventions are in [AGENTS.md](AGENTS.md).
 For pane reshaping shortcuts, see [tmux layouts](docs/tmux-layout.md).
 For the tmux 3.8 configuration and features since 3.6b, see
 [tmux features](docs/tmux-features.md).

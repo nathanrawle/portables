@@ -1,0 +1,4 @@
+worker	path	read_lines
+script	bin/session-minutes	1-16
+tests	tests/session_minutes_test.bash	1-9
+tests	tests/session_minutes_test.bash	12-13

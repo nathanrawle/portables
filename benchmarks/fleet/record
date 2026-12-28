@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+unset CDPATH
+umask 077
+
+[[ $# -ge 2 && $1 =~ ^[a-z][a-z0-9_-]*$ ]] ||
+  { echo 'Usage: record STUDY RUN_DIRECTORY...' >&2; exit 2; }
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+study=$1
+shift
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+ledger="$scratch/results.tsv"
+printf '%s\n' $'study\tmodel\tcase\trepeat\tslot\tarm\ttask\tpreferences\tcritical\texact\tseconds\tinput\tcached\toutput\tdenial\teffort\tevidence' > "$ledger"
+
+executables() (
+  cd -- "$1"
+  find "$2" -type f -perm -100 -print0 | LC_ALL=C sort -z
+)
+
+same_inputs() {
+  local first=$1 second=$2 path
+  shift 2
+  for path in "$@"; do
+    [[ -e $first/$path || -e $second/$path ]] || continue
+    diff -qr --no-dereference -- "$first/$path" "$second/$path" >/dev/null ||
+      { echo "Study inputs differ at $path in $first and $second" >&2; exit 1; }
+    if [[ -d $first/$path ]]; then
+      executables "$first" "$path" > "$scratch/first"
+      executables "$second" "$path" > "$scratch/second"
+      cmp -s "$scratch/first" "$scratch/second" ||
+        { echo "Executable files differ at $path in $first and $second" >&2; exit 1; }
+    fi
+  done
+}
+
+previous=()
+for run in "$@"; do
+  "$here/../instructions/score" --fleet "$run" >/dev/null
+  [[ -f $run/environment.md && -f $run/baseline.md && -f $run/candidate.md && -d $run/cases ]] ||
+    { echo "Missing fleet inputs in $run" >&2; exit 1; }
+  model=$(sed -n 's/^model=\([^ ]*\) effort=.*/\1/p' "$run/settings")
+  [[ $model =~ ^[[:alnum:]][[:alnum:]_.:/-]*$ ]] ||
+    { echo "Missing model in $run/settings" >&2; exit 1; }
+  effort=$(sed -n 's/^model=[^ ]* effort=\([^ ]*\) .*/\1/p' "$run/settings")
+  [[ $effort =~ ^[[:alnum:]_-]+$ ]] || { echo "Missing effort in $run/settings" >&2; exit 1; }
+  # Batches may cover different cases. Check shared layers and every overlapping case.
+  for earlier in "${previous[@]}"; do
+    same_inputs "$earlier" "$run" environment.md {baseline,candidate}.md \
+      {baseline,candidate}/{system.md,skills,repo}
+    for folder in "$run"/cases/*; do
+      id=${folder##*/}
+      [[ -d $earlier/cases/$id ]] || continue
+      same_inputs "$earlier" "$run" "cases/$id" {baseline,candidate}/{"$id.system.md","cases/$id","prepared/$id"}
+    done
+  done
+  previous+=("$run")
+  # Review rows can be reordered. Join every observation on the blind pair and slot.
+  "$here/receipts" "$run" > "$scratch/receipts" || {
+    rc=$?
+    if (( rc != 1 )); then exit "$rc"; fi
+  }
+  awk -F '\t' -v study="$study" -v model="$model" -v effort="$effort" '
+    FNR==1 {file++; next}
+    file==1 {trace[$1,$2]=$5; next}
+    file==2 {
+      tag=($6 ~ /^exact[:[:space:]]/)
+      sub(/^(pass|other|exact):?[[:space:]]+/, "", $6)
+      grade[$1,$2]=$3 OFS $4 OFS $5 OFS tag
+      note[$1,$2]=$6
+      next
+    }
+    {
+      signal=trace[$1,$2]
+      if ($8!="ok" || (signal!="-" && signal!="check-denial")) {
+        print "Incomplete trial or trace, inspect " $1 "/" $2 > "/dev/stderr"
+        exit 1
+      }
+      id=repeat=$1
+      sub(/-[0-9]+$/, "", id)
+      sub(/^.*-/, "", repeat)
+      print study,model,id,repeat,$2,$3,grade[$1,$2],$4,$5,$6,$7,(signal=="check-denial"),effort,note[$1,$2]
+    }' OFS='\t' "$scratch/receipts" "$run/review.tsv" "$run/key.tsv" >> "$ledger"
+done
+
+# Nothing is released until the entire selection has valid, distinct pairs.
+"$here/report" --file "$ledger" >/dev/null
+cat "$ledger"

@@ -90,6 +90,13 @@ EOF
 
 test_maintenance_install_failure_blocks_only_owner() {
   maintenance_fixture
+  local output="$TEST_TMPDIR/output"
+  cat >"$FIXTURE/machine-tools/00-self.sh" <<'EOF'
+case "$1" in
+  install) echo self-install ;;
+  self-install) echo installed-self >>"$TRACE" ;;
+esac
+EOF
   cat >"$FIXTURE/machine-tools/a.sh" <<'EOF'
 case "$1" in
   install) echo syspkgmgr:broken ;;
@@ -102,7 +109,10 @@ case "$1" in
   config) echo independent >>"$TRACE" ;;
 esac
 EOF
-  if bash "$FIXTURE/instantiate"; then fail 'installation failure hidden'; fi
+  if bash "$FIXTURE/instantiate" >"$output" 2>&1; then fail 'installation failure hidden'; fi
+  assert_eq 1 "$(grep -c '^installed-self$' "$TRACE")"
+  assert_eq 1 "$(grep -c 'ensuring syspkgmgr:good ' "$output")"
+  assert_eq 1 "$(sed -n '/failed or blocked step(s):/,$p' "$output" | grep -Fc 'syspkgmgr:broken for a.sh')"
   grep -q '^independent$' "$TRACE" || fail 'independent config skipped'
   if grep -q BAD "$TRACE"; then fail 'failed owner configured'; fi
 }
@@ -324,13 +334,17 @@ test_maintenance_git_uses_xdg_fragments() {
   git -C "$TEST_TMPDIR/git-repo" check-ignore -q ignored-by-xdg || fail 'standard XDG ignore file not used'
 }
 
-test_maintenance_git_requires_default_managed_include() {
+maintenance_gcm_fixture() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
   ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
   printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
   chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
   export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+}
+
+test_maintenance_git_requires_default_managed_include() {
+  maintenance_gcm_fixture
   unset GIT_CONFIG_GLOBAL
   local output rc=0 managed="$HOME/.config/git/portables-credentials.conf"
   output="$(bash "$FIXTURE/configure" gcm 2>&1)" || rc=$?
@@ -351,12 +365,7 @@ test_maintenance_git_preserves_machine_overlay() {
 }
 
 test_maintenance_git_rejects_pre_managed_helpers() {
-  maintenance_fixture
-  cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
-  ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
-  printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
-  chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
-  export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  maintenance_gcm_fixture
   local config="$HOME/explicit.gitconfig" key managed original output rc
   managed="$HOME/.config/git/portables-credentials.conf"
   GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
@@ -375,13 +384,39 @@ test_maintenance_git_rejects_pre_managed_helpers() {
   done
 }
 
-test_maintenance_git_rejects_pre_managed_conditionals() {
+test_maintenance_git_checks_relative_explicit_config() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
   ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
   printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
   chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
   export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  local config='overlay dir/rel.gitconfig' managed original original_managed output rc=0
+  managed="$HOME/.config/git/portables-credentials.conf"
+  cd "$HOME" || return 1
+
+  GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
+  assert_eq "$managed" "$(git config --file "$config" --get-all include.path)"
+  git config --file "$config" --add credential.helper after-include
+  original="$(cat "$config")"
+  GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
+  assert_file_contents "$config" "$original"
+  assert_eq $'\nmanager\nosxkeychain\nafter-include' \
+    "$(git config --file "$config" --includes --get-all credential.helper)"
+
+  printf '[credential]\n  helper = custom\n' >"$config"
+  original="$(cat "$config")"
+  original_managed="$(cat "$managed")"
+  output="$(GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm 2>&1)" || rc=$?
+  assert_eq 1 "$rc"
+  [[ "$output" = *'credential helper before managed credentials: credential.helper'* ]] ||
+    fail "unsupported helper failure was unclear: $output"
+  assert_file_contents "$config" "$original"
+  assert_file_contents "$managed" "$original_managed"
+}
+
+test_maintenance_git_rejects_pre_managed_conditionals() {
+  maintenance_gcm_fixture
   local config="$HOME/explicit.gitconfig" managed original output rc=0
   managed="$HOME/.config/git/portables-credentials.conf"
   GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
@@ -473,12 +508,7 @@ test_maintenance_git_recognizes_equivalent_managed_includes() {
 }
 
 test_maintenance_git_rejects_duplicate_managed_includes() {
-  maintenance_fixture
-  cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
-  ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
-  printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
-  chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
-  export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  maintenance_gcm_fixture
   mkdir -p "$HOME/.config/git"
   local config="$HOME/explicit.gitconfig" managed="$HOME/.config/git/portables-credentials.conf" \
     original original_managed output rc=0
@@ -590,6 +620,7 @@ test_case 'maintenance: Git writes generated settings through XDG fragments' tes
 test_case 'maintenance: Git requires the default managed include' test_maintenance_git_requires_default_managed_include
 test_case 'maintenance: Git preserves the machine-specific overlay' test_maintenance_git_preserves_machine_overlay
 test_case 'maintenance: Git rejects helpers before the managed include' test_maintenance_git_rejects_pre_managed_helpers
+test_case 'maintenance: Git checks relative explicit config' test_maintenance_git_checks_relative_explicit_config
 test_case 'maintenance: Git rejects conditionals before the managed include' test_maintenance_git_rejects_pre_managed_conditionals
 test_case 'maintenance: Git preserves machine credential overrides' test_maintenance_git_preserves_machine_credential_overrides
 test_case 'maintenance: Git recognizes equivalent managed includes' test_maintenance_git_recognizes_equivalent_managed_includes
@@ -726,6 +757,19 @@ test_maintenance_hook_protocol() {
   done
 }
 
+test_maintenance_bash_requires_framework_file() {
+  maintenance_fixture
+  cp "$REPO_ROOT/machine-tools/bash.sh" "$FIXTURE/machine-tools/"
+  local framework="$HOME/.oh-my-bash/oh-my-bash.sh"
+  mkdir -p "$framework"
+  if bash "$FIXTURE/configure" bash; then fail 'accepted a directory as the Bash framework'; fi
+
+  rmdir "$framework"
+  printf '# framework\n' >"$HOME/framework.sh"
+  ln -s "$HOME/framework.sh" "$framework"
+  bash "$FIXTURE/configure" bash
+}
+
 test_maintenance_configs_do_not_upgrade_or_rewrite_payload() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/python.sh" "$REPO_ROOT/machine-tools/bash.sh" "$FIXTURE/machine-tools/"
@@ -795,6 +839,7 @@ test_case 'maintenance: language backends preserve requests and configure last' 
 test_case 'maintenance: NVM activates Node for the npm phase' test_maintenance_nvm_activates_node_for_npm
 test_case 'maintenance: bootstrap runs with system Bash' test_maintenance_bash32_bootstrap
 test_case 'maintenance: every hook validates actions and supports help' test_maintenance_hook_protocol
+test_case 'maintenance: Bash requires a framework file and accepts a symlink' test_maintenance_bash_requires_framework_file
 test_case 'maintenance: configuration completes missing setup without upgrades' test_maintenance_configs_do_not_upgrade_or_rewrite_payload
 test_case 'maintenance: failed Go install removes partial tree before restore' test_maintenance_go_removes_partial_tree_before_restore
 
@@ -829,7 +874,15 @@ test_maintenance_machine_env_preserves_settings_and_mode() {
     fail 'home machine environment does not write through to repository source'
 }
 
-test_maintenance_machine_env_preserves_home_conflict() {
+test_maintenance_machine_env_replaces_home_conflict_by_default() {
+  maintenance_fixture
+  unset LINK_CONFLICT_MODE
+  printf 'local machine settings\n' >"$HOME/.maintenance-test.env"
+  bash "$FIXTURE/instantiate"
+  assert_symlink_to "$HOME/.maintenance-test.env" "$FIXTURE/home/.maintenance-test.env"
+}
+
+test_maintenance_machine_env_skip_mode_preserves_home_conflict() {
   maintenance_fixture
   printf 'local machine settings\n' >"$HOME/.maintenance-test.env"
   printf '[[ "$1" != config ]] || echo configured >>"$TRACE"\n' >"$FIXTURE/machine-tools/a.sh"
@@ -871,17 +924,21 @@ test_maintenance_git_refuses_source_writes() {
 
 test_maintenance_restart_responses() {
   maintenance_fixture
-  export WRAPPER_REPO="$REPO_ROOT" PORTABLES="$FIXTURE" SHELL="$TEST_TMPDIR/fake-shell"
+  export WRAPPER_DIR="$REPO_ROOT/home/.local/share/zsh/functions" PORTABLES="$FIXTURE" SHELL="$TEST_TMPDIR/fake-shell"
   printf '#!/bin/sh\nprintf "RESULT:replaced:end\\n"\n' >"$SHELL"
   printf '#!/bin/sh\n: >"%s/fallback-used"\n' "$TEST_TMPDIR" >"$TEST_TMPDIR/fallback-shell"
   chmod +x "$SHELL"
   chmod +x "$TEST_TMPDIR/fallback-shell"
   cat >"$TEST_TMPDIR/wrapper.zsh" <<'EOF'
-fpath=( "$WRAPPER_REPO/home/.local/share/zsh/functions" $fpath )
+fpath=( "$WRAPPER_DIR" $fpath )
 autoload -Uz relink
 [[ -z "${FALLBACK_SHELL:-}" ]] || commands[zsh]="$FALLBACK_SHELL"
-relink
-print "RESULT:return:${?}:end"
+original_fpath=$FPATH
+reply=original shell=original
+relink "$@"
+rc=$?
+[[ $FPATH = "$original_fpath" && $reply = original && $shell = original ]] || exit 1
+print "RESULT:return:${rc}:end"
 EOF
   zsh -fc '
     zmodload zsh/zpty || exit 1
@@ -913,8 +970,13 @@ EOF
         *) [[ "$output" = *RESULT:return:0:end* ]] || exit 1 ;;
       esac
     done
-    export SHELL=-zsh FALLBACK_SHELL="$1/fallback-shell"
-    zpty -b worker zsh -fi "$1/wrapper.zsh"
+    # Only relink is installed. The restart helper must load from the checkout.
+    functions_dir=.local/share/zsh/functions
+    mkdir -p "$HOME/$functions_dir" "$PORTABLES/home/$functions_dir"
+    cp "$WRAPPER_DIR/portables-restart-shell" "$PORTABLES/home/$functions_dir/"
+    cp "$WRAPPER_DIR/relink" "$HOME/$functions_dir/"
+    export WRAPPER_DIR="$HOME/$functions_dir" SHELL=-zsh FALLBACK_SHELL="$1/fallback-shell"
+    zpty -b worker zsh -fi "$1/wrapper.zsh" .zshrc
     output= ready=0 chunk=
     for ((attempt = 0; attempt < 200; attempt++)); do
       chunk=
@@ -1060,6 +1122,34 @@ EOF
   assert_eq 1 "$(grep -c '^git clone ' "$TRACE")"
 }
 
+test_maintenance_opencode_completion() {
+  maintenance_fixture
+  local config="$HOME/.config/zsh" output
+  mkdir -p "$config"
+  local file
+  for file in zstyles omz-config.zsh zsh-plugin-inits.zsh aliases.zsh keybinds.zsh \
+              named-dirs.zsh fin.zsh zsh-syntax-highlighting.zsh; do
+    : >"$config/$file"
+  done
+  # Keep system plugins and Homebrew out of the startup fixture.
+  sed -e 's|/opt/homebrew|$HOME/absent|g' -e 's|/usr/local|$HOME/absent|g' \
+      -e 's|/usr/share/zsh/plugins|$HOME/absent|g' \
+      "$REPO_ROOT/home/.config/zsh/toolshinits.zsh" >"$config/toolshinits.zsh"
+  cp "$REPO_ROOT/home/.config/zsh/opencode-completions.zsh" "$config/"
+  printf 'autoload -Uz compinit && compinit -i -D\n' >"$config/oh-my-zsh.sh"
+  printf '#!/bin/sh\necho unexpected invocation >&2\n' >"$TEST_TMPDIR/bin/opencode"
+  chmod +x "$TEST_TMPDIR/bin/opencode"
+
+  output="$(env -i HOME="$HOME" ZSH="$config" PATH="$TEST_TMPDIR/bin:/usr/bin:/bin" \
+    "$(command -v zsh)" -dfc '
+      HOST=maintenance-test
+      : >"$HOME/.maintenance-test.env"
+      source "$1"
+      print -r -- "${_comps[opencode]}"
+    ' _ "$REPO_ROOT/home/.zshrc" 2>&1)"
+  assert_eq '_opencode' "$output"
+}
+
 test_maintenance_zsh_autocomplete_loads_xdg_source() {
   maintenance_fixture
   export XDG_DATA_HOME="$HOME/.local/share"
@@ -1090,6 +1180,27 @@ EOF
   assert_eq '1:1:0' "$output"
 }
 
+test_maintenance_zsh_plugins_clean_failed_clones() {
+  maintenance_fixture
+  export OS=Linux ID=ubuntu XDG_DATA_HOME="$HOME/.local/share"
+  local root="$XDG_DATA_HOME/portables/zsh" attempt rc
+  cp "$REPO_ROOT/machine-tools/zsh-plugins.sh" "$FIXTURE/machine-tools/"
+  mkdir -p "$root/.zsh-autosuggestions.abcdef"
+  cat >"$TEST_TMPDIR/bin/git" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "${!#}"
+exit 7
+EOF
+  chmod +x "$TEST_TMPDIR/bin/git"
+
+  for attempt in 1 2; do
+    rc=0
+    bash "$FIXTURE/machine-tools/zsh-plugins.sh" self-install || rc=$?
+    assert_eq 7 "$rc"
+    assert_eq "$root/.zsh-autosuggestions.abcdef" "$(find "$root" -mindepth 1 -maxdepth 1)"
+  done
+}
+
 test_maintenance_zsh_plugins_install_and_load_from_xdg() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/zsh-plugins.sh" "$FIXTURE/machine-tools/"
@@ -1113,6 +1224,7 @@ esac
 EOF
   chmod +x "$TEST_TMPDIR/bin/git"
   bash "$tool" self-install
+  assert_eq '' "$(find "$XDG_DATA_HOME/portables/zsh" -maxdepth 1 -name '.*')"
   assert_exists "$XDG_DATA_HOME/portables/zsh/zsh-autosuggestions/zsh-autosuggestions.zsh"
   assert_exists "$XDG_DATA_HOME/portables/zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
   assert_exists "$XDG_DATA_HOME/portables/zsh/zsh-completions/src/_git"
@@ -1151,7 +1263,7 @@ test_maintenance_terraform_completion_registers_only_when_available() {
   maintenance_fixture
   cat >"$TEST_TMPDIR/bin/terraform" <<'EOF'
 #!/bin/sh
-exit 0
+printf 'plan\n'
 EOF
   chmod +x "$TEST_TMPDIR/bin/terraform"
   local output
@@ -1159,9 +1271,17 @@ EOF
     autoload -Uz compinit
     compinit -D -i
     source "$1"
-    print -r -- "${_comps[terraform]:-unset}"
+    # Stand in for ZLE while exercising the real Bash completion backend.
+    compadd() { [[ $argv[-1] == plan ]] && print plan }
+    compset() { print -r -- "$@" }
+    _files() { print files }
+    CURRENT=2
+    for PREFIX in pl -var-file= -backend-config=; do
+      words=(terraform "$PREFIX")
+      "${_comps[terraform]}"
+    done
   ' _ "$REPO_ROOT/home/.config/zsh/fin.zsh")"
-  assert_eq _portables_terraform_complete "$output"
+  assert_eq $'plan\n-P *=\nfiles\n-P *=\nfiles' "$output"
 
   output="$(PATH=/usr/bin:/bin zsh -dfc '
     autoload -Uz compinit
@@ -1174,7 +1294,8 @@ EOF
 
 test_case 'maintenance: unattempted requirements do not poison independent owners' test_maintenance_skipped_requirement_does_not_block_independent_owner
 test_case 'maintenance: machine environment preserves settings and permissions' test_maintenance_machine_env_preserves_settings_and_mode
-test_case 'maintenance: machine environment preserves conflicting home files' test_maintenance_machine_env_preserves_home_conflict
+test_case 'maintenance: machine environment replaces conflicting home files by default' test_maintenance_machine_env_replaces_home_conflict_by_default
+test_case 'maintenance: machine environment skip mode preserves conflicting home files' test_maintenance_machine_env_skip_mode_preserves_home_conflict
 test_case 'maintenance: machine environment source must be a regular file' test_maintenance_machine_env_rejects_repository_symlink
 test_case 'maintenance: symlinked entrypoints find their repository' test_maintenance_symlinked_entrypoints
 test_case 'maintenance: Git never writes runtime settings into the repository' test_maintenance_git_refuses_source_writes
@@ -1184,7 +1305,9 @@ test_case 'maintenance: Zsh migrates only recognized function links' test_mainte
 test_case 'maintenance: Zsh preserves unmanaged function links' test_maintenance_zsh_preserves_unmanaged_function_links
 test_case 'maintenance: zsh-autocomplete selects supported installers' test_maintenance_zsh_autocomplete_install_matrix
 test_case 'maintenance: zsh-autocomplete pins Linux self-install' test_maintenance_zsh_autocomplete_pins_linux_clone
+test_case 'maintenance: OpenCode completion registers after compinit' test_maintenance_opencode_completion
 test_case 'maintenance: zsh-autocomplete loads XDG source before compinit' test_maintenance_zsh_autocomplete_loads_xdg_source
+test_case 'maintenance: managed Zsh plugins clean failed clones' test_maintenance_zsh_plugins_clean_failed_clones
 test_case 'maintenance: managed Zsh plugins install and load from XDG' test_maintenance_zsh_plugins_install_and_load_from_xdg
 test_case 'maintenance: Terraform completion registers only when available' test_maintenance_terraform_completion_registers_only_when_available
 

@@ -1,0 +1,1 @@
+Can you audit my skills in this Workbench session? Give me a table with each skill, where it came from, and whether I can use it here. I'm especially interested in the two skills I linked from the shared checkout.

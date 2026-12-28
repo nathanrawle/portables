@@ -14,7 +14,6 @@ usage() {
 }
 
 AGENT_SESSION_NAME=agents
-AGENT_SESSION_MARKER=@taw_agent_link_session
 DASHBOARD_SESSION_MARKER=@taw_agent_dashboard_session
 DASHBOARD_SOURCE_WINDOW_OPTION=@taw_agent_dashboard_window_id
 DASHBOARD_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
@@ -175,7 +174,7 @@ write_state() {
     if [[ -n "$STATE_PENDING_WINDOW_ID" ]]; then
       printf 'pending\t%s\n' "$STATE_PENDING_WINDOW_ID"
     fi
-    for session in "${STATE_PENDING_SESSIONS[@]}"; do
+    for session in "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}"; do
       printf 'pending-session\t%s\n' "$session"
     done
     for ((i = 0; i < ${#STATE_SESSIONS[@]}; i++)); do
@@ -505,7 +504,9 @@ cleanup_created_view_sessions() {
       "${PRESERVED_VIEW_SESSIONS[@]+${PRESERVED_VIEW_SESSIONS[@]}}" \
       && continue
     if ! destroy_view_session "$session"; then
-      STATE_PENDING_SESSIONS+=( "$session" )
+      array_contains "$session" \
+        "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}" \
+        || STATE_PENDING_SESSIONS+=( "$session" )
       status=1
     fi
   done
@@ -675,8 +676,7 @@ rebuild_dashboard() {
   local old_window_id="$STATE_WINDOW_ID" replacement_window_id session
   local cleanup_status=0
   local -a old_terminals old_sessions old_sources old_exclusions
-  local -a old_pending_sessions failed_sessions
-  local old_pending_window_id failed_window_id
+  local -a failed_sessions
 
   old_terminals=( "${STATE_TERMINALS[@]+${STATE_TERMINALS[@]}}" )
   old_sessions=( "${STATE_SESSIONS[@]+${STATE_SESSIONS[@]}}" )
@@ -684,10 +684,6 @@ rebuild_dashboard() {
   old_exclusions=(
     "${STATE_EXCLUDED_SOURCE_WINDOWS[@]+${STATE_EXCLUDED_SOURCE_WINDOWS[@]}}"
   )
-  old_pending_sessions=(
-    "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}"
-  )
-  old_pending_window_id="$STATE_PENDING_WINDOW_ID"
 
   PRESERVED_VIEW_SESSIONS=()
   for session in "${STATE_SESSIONS[@]+${STATE_SESSIONS[@]}}"; do
@@ -696,10 +692,6 @@ rebuild_dashboard() {
   done
   PRESERVE_STATE_ON_FAILURE=1
   if ! create_dashboard; then
-    failed_window_id="$STATE_PENDING_WINDOW_ID"
-    failed_sessions=(
-      "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}"
-    )
     STATE_WINDOW_ID="$old_window_id"
     STATE_TERMINALS=( "${old_terminals[@]+${old_terminals[@]}}" )
     STATE_SESSIONS=( "${old_sessions[@]+${old_sessions[@]}}" )
@@ -707,15 +699,6 @@ rebuild_dashboard() {
     STATE_EXCLUDED_SOURCE_WINDOWS=(
       "${old_exclusions[@]+${old_exclusions[@]}}"
     )
-    STATE_PENDING_WINDOW_ID="$old_pending_window_id"
-    [[ -n "$failed_window_id" ]] \
-      && STATE_PENDING_WINDOW_ID="$failed_window_id"
-    STATE_PENDING_SESSIONS=( "${old_pending_sessions[@]+${old_pending_sessions[@]}}" )
-    for session in "${failed_sessions[@]+${failed_sessions[@]}}"; do
-      array_contains "$session" \
-        "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}" \
-        || STATE_PENDING_SESSIONS+=( "$session" )
-    done
     write_state "$old_window_id" || true
     PRESERVED_VIEW_SESSIONS=()
     PRESERVE_STATE_ON_FAILURE=0
@@ -726,8 +709,6 @@ rebuild_dashboard() {
     replacement_window_id="$STATE_WINDOW_ID"
     if ! dashboard_script close "$replacement_window_id" >/dev/null 2>&1; then
       STATE_PENDING_WINDOW_ID="$replacement_window_id"
-    else
-      STATE_PENDING_WINDOW_ID="$old_pending_window_id"
     fi
     cleanup_created_view_sessions
     STATE_WINDOW_ID="$old_window_id"
@@ -798,9 +779,10 @@ open_dashboard() {
         rebuild_dashboard
         return
       fi
+    else
+      health_status=$?
+      [[ "$health_status" -eq 2 ]] && return 1
     fi
-    health_status=$?
-    [[ "$health_status" -eq 2 ]] && return 1
     cleanup_state_view_sessions || return 1
     clear_state || return 1
   fi

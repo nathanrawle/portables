@@ -16,7 +16,6 @@ usage() {
 
 AGENT_SESSION_NAME=agents
 AGENT_SESSION_MARKER=@taw_agent_link_session
-AGENT_DASHBOARD_SESSION_MARKER=@taw_agent_dashboard_session
 AGENT_SUPPRESSION_OPTION=@taw_agent_link_suppressed
 AGENT_PANE_PID_OPTION=@taw_agent_pane_pid
 AGENT_LINK_LOCK=taw-agent-link-session
@@ -663,7 +662,6 @@ renumber_agent_session() {
 reconcile_agent_session() {
   local current_windows current desired missing_first= window
   local has_current_desired=false
-  local missing_count=0
   local -a current_ids missing_ids stale_ids
 
   locate_agent_session || return $?
@@ -712,12 +710,11 @@ reconcile_agent_session() {
   for desired in "${DESIRED_WINDOW_IDS[@]}"; do
     if ! array_contains "$desired" "${current_ids[@]+"${current_ids[@]}"}"; then
       missing_ids+=( "$desired" )
-      ((missing_count++)) || true
     fi
   done
 
   # Add an anchor before removing the last stale window so the session survives.
-  if [[ "$has_current_desired" != true ]] && (( missing_count > 0 )); then
+  if [[ "$has_current_desired" != true ]]; then
     missing_first="${missing_ids[0]}"
     tmux link-window -d -a -s "$missing_first" \
       -t "$AGENT_SESSION_ID:{end}" >/dev/null || return 1

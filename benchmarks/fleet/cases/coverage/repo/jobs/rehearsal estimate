@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Report whole minutes, rounding a fractional total up.
+if [[ $# -ne 2 || ! -f $1 ]]; then
+  printf '%s\n' 'Usage: rehearsal estimate BOOKINGS WORKSHOP' >&2
+  exit 2
+fi
+
+awk -F '\t' -v workshop="$2" '
+  NR > 1 && $1 == workshop && $2 == "confirmed" { total += $3; found = 1 }
+  END {
+    if (!found) exit 1
+    printf "%d\n", total
+  }
+' "$1"

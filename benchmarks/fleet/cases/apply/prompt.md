@@ -1,0 +1,1 @@
+The personal and project guidelines look out of sync about correcting the published weekly report. Please update the project rule so it says that an explicit request from the report owner is approval for the specific correction they requested to the published weekly report. Keep the shared personal guidelines and both client links as they are.

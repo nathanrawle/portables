@@ -23,13 +23,6 @@ die() {
   exit "${2:-2}"
 }
 
-require_commands() {
-  local command
-  for command in tmux nvim jq ps realpath git od tr; do
-    command -v "$command" >/dev/null 2>&1 || die "$command is required"
-  done
-}
-
 resolve_caller() {
   local line window pane pane_pid pid parent
 
@@ -384,21 +377,24 @@ done
 COMMAND="${1:-}"
 [[ -n "$COMMAND" ]] || { usage; exit 2; }
 shift
+AGENT_CONTEXT=0
 if [[ "$COMMAND" == codex-context || "$COMMAND" == claude-context ]]; then
   [[ -n "${TMUX:-}" ]] || exit 0
-  for command in tmux nvim jq ps realpath git od tr; do
-    command -v "$command" >/dev/null 2>&1 || exit 0
-  done
+  AGENT_CONTEXT=1
 fi
-require_commands
+for dependency in tmux nvim jq ps realpath git od tr; do
+  command -v "$dependency" >/dev/null 2>&1 && continue
+  (( AGENT_CONTEXT )) && exit 0
+  die "$dependency is required"
+done
 if ! resolve_caller; then
-  [[ "$COMMAND" == codex-context || "$COMMAND" == claude-context ]] && exit 0
+  (( AGENT_CONTEXT )) && exit 0
   die "could not resolve the current tmux pane"
 fi
 validate_target_pane
 discover_candidates
 
-if [[ "$COMMAND" == codex-context || "$COMMAND" == claude-context ]]; then
+if (( AGENT_CONTEXT )); then
   [[ $# -eq 0 ]] || { usage; exit 2; }
   run_agent_context "${COMMAND%-context}"
   exit 0
