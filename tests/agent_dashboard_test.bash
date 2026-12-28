@@ -2236,6 +2236,24 @@ test_dashboard_repeated_toggles_preserve_window_and_sessions() {
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
 }
 
+test_dashboard_open_preserves_state_on_health_failure() {
+  local original_state session
+  setup_dashboard_toggle_test || return 0
+  original_state="$(cat "$TEST_TMPDIR/dashboard.state")"
+  session="$(awk -F '\t' '$1 == "terminal" { print $3 }' "$TEST_TMPDIR/dashboard.state")"
+
+  if TAW_FAKE_GHOSTTY_HEALTH_ERROR=1 run_dashboard "$DASHBOARD_LOCK_WRAPPER" open; then
+    fail "expected open to report a Ghostty health query failure"
+  fi
+  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'mode=health'
+  assert_eq "$original_state" "$(cat "$TEST_TMPDIR/dashboard.state")"
+  "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$session"
+  if grep -q '^kill-session' "$TEST_TMPDIR/tmux.log" \
+    || grep -q '^mode=build$' "$TEST_TMPDIR/osascript.log"; then
+    fail "failed health query must not tear down or rebuild the dashboard"
+  fi
+}
+
 test_dashboard_toggle_preserves_state_on_health_or_focus_failure() {
   local result status failure original_state health_error terminal_error focus_error focus_result
   setup_dashboard_toggle_test || return 0
@@ -2323,6 +2341,7 @@ test_case "agent dashboard: default toggle preserves argument validation" test_d
 test_case "agent dashboard: Zsh runs Bash command" test_dashboard_zsh_runs_bash_command
 test_case "agent dashboard: discovers agents without UTF-8 locale" test_dashboard_discovers_agents_without_utf8_locale
 test_case "agent dashboard: repeated toggles retain window and sessions" test_dashboard_repeated_toggles_preserve_window_and_sessions
+test_case "agent dashboard: open preserves state on health failure" test_dashboard_open_preserves_state_on_health_failure
 test_case "agent dashboard: toggle preserves state on health or focus failure" test_dashboard_toggle_preserves_state_on_health_or_focus_failure
 test_case "agent dashboard: toggle recovers a missing window" test_dashboard_toggle_recovers_missing_window
 test_case "agent dashboard: workspace routing requires successful open or focus" test_dashboard_workspace_routing_requires_successful_result

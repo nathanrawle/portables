@@ -798,9 +798,10 @@ open_dashboard() {
         rebuild_dashboard
         return
       fi
+    else
+      health_status=$?
+      [[ "$health_status" -eq 2 ]] && return 1
     fi
-    health_status=$?
-    [[ "$health_status" -eq 2 ]] && return 1
     cleanup_state_view_sessions || return 1
     clear_state || return 1
   fi
