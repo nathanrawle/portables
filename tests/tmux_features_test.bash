@@ -41,6 +41,42 @@ test_feature_reload_and_options() {
   [[ "$(feature_tmux show-options -gv @pane_status)" == *'range=pane|#{pane_id}'* ]] || fail 'pane entries should be clickable'
 }
 
+test_feature_acknowledge_visible_pane() {
+  local pane i
+  command -v tmux >/dev/null 2>&1 || return 0
+  setup_feature_server
+  cat >"$HOME/.local/bin/taw-agent-status" <<'EOF'
+#!/bin/sh
+if [ "$1" = acknowledge ]; then
+  tmux set-option -p -t "$2" @seen yes
+fi
+EOF
+  pane="$(feature_tmux display-message -p -t features: '#{pane_id}')"
+  feature_tmux new-session -d -s agents 'sleep 120'
+  feature_tmux set-hook -g 'session-window-changed[81]' 'set-option -gF @linked "#{pane_id}"'
+  feature_tmux link-window -dk -s features: -t agents:1
+  # Wait for the link event and any background acknowledgement it started.
+  for ((i = 0; i < 100; i++)); do
+    if [[ "$(feature_tmux show-option -gqv @linked)" == "$pane" &&
+          -z "$(feature_tmux show-messages -J)" ]]; then
+      break
+    fi
+    sleep 0.02
+  done
+  (( i < 100 )) || fail 'detached link did not settle'
+  assert_eq '' "$(feature_tmux show-option -pqv -t "$pane" @seen)" 'detached link acknowledged a pane'
+
+  start_tmux_test_client "$FEATURE_SOCKET" agents
+  trap 'feature_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
+  for ((i = 0; i < 100; i++)); do
+    [[ "$(feature_tmux show-option -pqv -t "$pane" @seen)" != yes ]] || return 0
+    sleep 0.02
+  done
+  fail 'attaching to the linked window did not acknowledge its pane'
+}
+
+test_case 'tmux features: acknowledge attached panes but not detached links' test_feature_acknowledge_visible_pane
+
 test_feature_failed_pane_lifecycle() {
   local live failed successful address window i
   command -v tmux >/dev/null 2>&1 || return 0
