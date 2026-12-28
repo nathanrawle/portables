@@ -14,7 +14,11 @@ function invalid(reason) {
   bad=1
   exit 1
 }
-function change(a,b) {return a+0 "->" b+0}
+function change(row,metric, skipped,result) {
+  skipped=excluded[row,metric]
+  result=(skipped==counts[row]/2 ? "n/a" : total[row,0,metric]+0 "->" total[row,1,metric]+0)
+  return result (skipped ? " [" skipped " excluded]" : "")
+}
 NR==1 {
   header="study\tmodel\tcase\trepeat\tslot\tarm\ttask\tpreferences\tcritical\texact"
   if ($0!=header "\tseconds\tinput\tcached\toutput\tdenial\teffort\tevidence") invalid("Unknown ledger")
@@ -24,9 +28,10 @@ study && $1!=study {next}
 {
   if (NF!=17 || !$1 || !$2 || !$3 || $4!~/^[1-9][0-9]*$/ || $5!~/^[AB]$/ ||
       $6!~/^(baseline|candidate)$/ || $15!~/^[01]$/ || !$16 || !$17) invalid("Malformed trial")
-  for (i=7; i<=10; i++) if ($i!~/^[01]$/) invalid("Invalid grade")
+  if ($9!~/^[01]$/) invalid("Invalid critical grade")
+  for (i=7; i<=10; i++) if ($i!~/^[01-]$/) invalid("Invalid grade")
   for (i=11; i<=14; i++) if ($i!~/^[0-9]+$/) invalid("Invalid metric")
-  if (($9 && $8) || ($10 && $7 && $8)) invalid("Contradictory grades")
+  if (($9==1 && $8!=0) || ($10==1 && $7==1 && $8==1)) invalid("Contradictory grades")
   if ($1 in effort && effort[$1]!=$16) invalid("Mixed effort within study")
   effort[$1]=$16
   key=$1 SUBSEP $2 SUBSEP $3 SUBSEP $4
@@ -36,8 +41,7 @@ study && $1!=study {next}
   side=($6=="candidate")
   counts[row]++
   pairs[key]=row
-  pref[key,side]=$8
-  for (i=7; i<=10; i++) total[row,side,i]+=$i
+  for (i=7; i<=10; i++) grade[key,side,i]=$i
 }
 END {
   if (bad) exit 1
@@ -45,14 +49,24 @@ END {
   for (key in pairs) {
     row=pairs[key]
     if (!arms[key,"baseline"] || !arms[key,"candidate"]) invalid("Incomplete pair")
-    if (pref[key,1]>pref[key,0]) wins[row]++
-    if (pref[key,0]>pref[key,1]) losses[row]++
+    for (i=7; i<=10; i++) {
+      before=grade[key,0,i]
+      after=grade[key,1,i]
+      if (before=="-" || after=="-") {
+        excluded[row,i]++
+        continue
+      }
+      total[row,0,i]+=before
+      total[row,1,i]+=after
+      if (i==8 && after>before) wins[row]++
+      if (i==8 && after<before) losses[row]++
+    }
   }
   print (study ? group : "study"), "pairs","task","preferences","pref-wins","pref-losses","exact","critical"
   for (i=1; i<=n; i++) {
     row=order[i]
-    print row, counts[row]/2,change(total[row,0,7],total[row,1,7]),
-      change(total[row,0,8],total[row,1,8]),wins[row]+0,losses[row]+0,
-      change(total[row,0,10],total[row,1,10]),change(total[row,0,9],total[row,1,9])
+    print row, counts[row]/2,change(row,7),
+      change(row,8),wins[row]+0,losses[row]+0,
+      change(row,10),change(row,9)
   }
 }' OFS='\t' < "$ledger"

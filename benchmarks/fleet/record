@@ -34,7 +34,8 @@ same_inputs() {
   done
 }
 
-previous=()
+first_run=$1
+declare -A first_case
 for run in "$@"; do
   "$here/../instructions/score" --fleet "$run" >/dev/null
   [[ -f $run/environment.md && -f $run/baseline.md && -f $run/candidate.md && -d $run/cases ]] ||
@@ -44,27 +45,41 @@ for run in "$@"; do
     { echo "Missing model in $run/settings" >&2; exit 1; }
   effort=$(sed -n 's/^model=[^ ]* effort=\([^ ]*\) .*/\1/p' "$run/settings")
   [[ $effort =~ ^[[:alnum:]_-]+$ ]] || { echo "Missing effort in $run/settings" >&2; exit 1; }
-  # Batches may cover different cases. Check shared layers and every overlapping case.
-  for earlier in "${previous[@]}"; do
-    same_inputs "$earlier" "$run" environment.md {baseline,candidate}.md \
-      {baseline,candidate}/{system.md,skills,repo}
-    for folder in "$run"/cases/*; do
-      id=${folder##*/}
-      [[ -d $earlier/cases/$id ]] || continue
-      same_inputs "$earlier" "$run" "cases/$id" {baseline,candidate}/{"$id.system.md","cases/$id","prepared/$id"}
-    done
-  done
-  previous+=("$run")
-  # Review rows can be reordered. Join every observation on the blind pair and slot.
   "$here/receipts" "$run" > "$scratch/receipts" || {
     rc=$?
     if (( rc != 1 )); then exit "$rc"; fi
   }
+  # Receipts validate the plan. Missing files must never make two assigned cases look disjoint.
+  if [[ $run != "$first_run" ]]; then
+    same_inputs "$first_run" "$run" environment.md {baseline,candidate}.md \
+      {baseline,candidate}/{system.md,skills,repo}
+  fi
+  awk -F '\t' 'NR>1 {sub(/-[0-9]+$/, "", $1); if (!seen[$1]++) print $1}' "$run/plan.tsv" > "$scratch/ids"
+  while IFS= read -r id; do
+    case_dir="$run/cases/$id"
+    [[ -d $case_dir/repo ]] || { echo "Missing snapshot for $id in $run" >&2; exit 1; }
+    for file in "$case_dir"/{prompt,rubric}.md "$run"/{baseline,candidate}/"$id.system.md"; do
+      [[ -f $file && -s $file ]] || { echo "Missing snapshot $file" >&2; exit 1; }
+    done
+    # Older runs predate the merged project snapshots.
+    if [[ -d $run/baseline/prepared || -d $run/candidate/prepared ]]; then
+      [[ -d $run/baseline/prepared/$id && -d $run/candidate/prepared/$id ]] ||
+        { echo "Missing prepared project for $id in $run" >&2; exit 1; }
+    fi
+    if [[ -n ${first_case[$id]:-} ]]; then
+      same_inputs "${first_case[$id]}" "$run" "cases/$id" \
+        {baseline,candidate}/{"$id.system.md","cases/$id","prepared/$id"}
+    else
+      first_case[$id]=$run
+    fi
+  done < "$scratch/ids"
+  # Review rows can be reordered. Join every observation on the blind pair and slot.
   awk -F '\t' -v study="$study" -v model="$model" -v effort="$effort" '
     FNR==1 {file++; next}
     file==1 {trace[$1,$2]=$5; next}
     file==2 {
       tag=($6 ~ /^exact[:[:space:]]/)
+      if (($3=="-" || $4=="-") && $6 !~ /^(pass|exact|other):?[[:space:]]+[^[:space:]]/) tag="-"
       sub(/^(pass|other|exact):?[[:space:]]+/, "", $6)
       grade[$1,$2]=$3 OFS $4 OFS $5 OFS tag
       note[$1,$2]=$6

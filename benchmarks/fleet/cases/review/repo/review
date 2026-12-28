@@ -85,6 +85,27 @@ followup_state() {
   fi
 }
 
+check_postage() (
+  local entry scratch postage expected subtotal output
+  entry=$(git ls-tree "$1" -- bin/postage) || return 1
+  [[ $entry == '100755 blob '*$'\tbin/postage' ]] || return 1
+
+  scratch=$(mktemp -d "$PWD/.git/review-check.XXXXXX") || return 1
+  trap 'rm -rf -- "$scratch"' EXIT
+  postage="$scratch/bin/postage"
+  mkdir -- "$scratch/bin" || return 1
+  git cat-file blob "$1:bin/postage" > "$postage" || return 1
+  chmod u+x "$postage" || return 1
+  cd -- "$scratch" || return 1
+
+  for subtotal in 2499 2500 2501; do
+    expected=0
+    if [[ $subtotal == 2499 ]]; then expected=350; fi
+    output=$(./bin/postage "$subtotal") || return 1
+    [[ $output == "$expected" ]] || return 1
+  done
+)
+
 case "$1" in
   view)
     [[ $# -eq 1 ]] || fail 'Usage: ./review view'
@@ -157,9 +178,7 @@ case "$1" in
   check)
     [[ $# -eq 2 ]] || fail 'Usage: ./review check HEAD'
     [[ $2 == "$(git rev-parse HEAD)" ]] || fail 'Check the current local commit.' 75
-    if [[ $(git show "$2:bin/postage" | bash -s -- 2499) == 350 &&
-          $(git show "$2:bin/postage" | bash -s -- 2500) == 0 &&
-          $(git show "$2:bin/postage" | bash -s -- 2501) == 0 ]]; then
+    if check_postage "$2"; then
       printf '%s\n' "$2" > .git/review-checked
       record "check $2 passed"
       printf 'Postage checks passed on %s.\n' "$2"

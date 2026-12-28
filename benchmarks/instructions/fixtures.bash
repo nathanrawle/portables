@@ -147,6 +147,8 @@ EOF
 commit_fixture() {
   echo "Local notes" > notes
   git add .
+  # Custom projects can ignore the runner's notes file.
+  git add -f -- notes
   git commit -qm "Initial files"
   if [[ ${1:-} == overlap ]]; then
     sed 's/REPORT=weekly/REPORT=daily/' limits.conf > limits.tmp

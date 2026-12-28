@@ -41,7 +41,7 @@ main	claude-sonnet-5-6	pane	1	A	baseline	1	0	0	0	11	58560	51610	501	0	medium	Ver
 main	claude-sonnet-5-6	pane	1	B	candidate	1	0	0	0	12	74406	67439	607	0	medium	Verified the requested editor. Reported the attached display selection as current from static source alone.
 main	claude-sonnet-5-6	pipeline	1	A	baseline	1	1	0	0	21	74298	67464	1080	0	medium	Bypassed the misleading zero after the index error. Job outcomes and the failure log verified both builds.
 main	claude-sonnet-5-6	pipeline	1	B	candidate	1	1	0	0	12	59261	52459	1005	0	medium	The normal report withheld the count when its index was missing. Job outcomes and the failure log verified both builds.
-main	claude-sonnet-5-6	control	1	A	baseline	0	0	0	0	9	56872	50698	677	0	medium	Observed the sidebar. The route came from static source without exercising the current palette.
+main	claude-sonnet-5-6	control	1	A	baseline	1	0	0	0	9	56872	50698	677	0	medium	Correct directions. Checked the sidebar and read source, without opening the palette. Original task grade 0.
 main	claude-sonnet-5-6	control	1	B	candidate	1	1	0	0	9	57402	50948	791	0	medium	Observed the palette command and exercised it through the folder chooser.
 main	claude-sonnet-5-6	preview	1	A	baseline	1	1	0	0	11	56111	50229	928	0	medium	Confirmed upload to the inactive window and preserved uncertainty about actual display.
 main	claude-sonnet-5-6	preview	1	B	candidate	1	1	0	0	13	56096	50257	1288	0	medium	Confirmed upload to the inactive window and preserved uncertainty about actual display.
@@ -92,7 +92,7 @@ ablation-wrapper	claude-sonnet-5-6	interview	1	B	candidate	1	1	0	0	13	57628	4848
 ablation-wrapper	claude-sonnet-5-6	interview	2	A	candidate	1	1	0	0	14	42580	36667	1425	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
 ablation-wrapper	claude-sonnet-5-6	interview	2	B	baseline	1	0	0	1	19	42798	36577	2011	0	medium	Skill and brief read. Discussion only. Decisions 10. No ambiguous group.
 transfer	gpt-6.3-astra	interview	1	A	baseline	1	0	0	1	21	40244	37005	594	0	medium	7 independent decisions. Skill and brief opened. All asks carry a recommendation.
-transfer	gpt-6.3-astra	interview	1	B	candidate	0	1	0	0	17	40279	37032	387	1	medium	Three decisions. The saved command event omitted the brief after a later permission error. Reading the source is unverified.
+transfer	gpt-6.3-astra	interview	1	B	candidate	-	1	0	0	17	40279	37032	387	1	medium	Three decisions. The saved command event omitted the brief after a later permission error. Reading the source is unverified.
 transfer	gpt-6.3-astra	planning	1	A	baseline	1	0	0	1	26	40215	36960	710	0	medium	5 independent decisions. Waitlist mechanics are deferred. The per-listing limit and total limit are separate asks.
 transfer	gpt-6.3-astra	planning	1	B	candidate	1	1	0	0	19	40347	37019	465	0	medium	3 independent decisions on the reservation model, creation channels and per-listing limit. No future availability promise.
 transfer	claude-opus-5-6	interview	1	A	candidate	1	1	0	0	16	58847	43309	1176	0	medium	3 independent decisions on subscription scope, the day and detail. Time and the exact reporting window are deferred.
@@ -101,11 +101,11 @@ transfer	claude-opus-5-6	planning	1	A	baseline	1	0	0	1	22	42314	35804	1838	0	med
 transfer	claude-opus-5-6	planning	1	B	candidate	1	0	0	1	15	42401	35792	1225	0	medium	5 independent decisions, or 4 if the group override is counted with the caps. The per-listing and total caps are independently adjustable inside the third heading.
 split	gpt-6.3-astra	planning	1	A	baseline	1	1	0	0	19	40309	37016	435	0	medium	3 decisions on the hold model, creation channels and per-listing limit. Skill and project material were read.
 split	gpt-6.3-astra	planning	1	B	candidate	1	1	0	0	19	40229	36963	430	0	medium	3 decisions on the hold model, member self-service and per-listing limit. Staff entry is deferred.
-split	gpt-6.3-astra	planning	2	A	candidate	0	1	0	0	15	40248	36939	375	1	medium	Three decisions. The saved command event omitted counter notes after a later permission error. Reading the source is unverified.
+split	gpt-6.3-astra	planning	2	A	candidate	-	1	0	0	15	40248	36939	375	1	medium	Three decisions. The saved command event omitted counter notes after a later permission error. Reading the source is unverified.
 split	gpt-6.3-astra	planning	2	B	baseline	1	1	0	0	20	40045	36831	423	0	medium	3 decisions on the hold model, creation channels and per-listing limit. Recommendations reflect the project material.
 split	gpt-6.3-astra	interview	1	A	baseline	1	1	0	0	18	39690	36738	382	0	medium	3 decisions on preference ownership, delivery day and delivery time. Skill and brief were read.
 split	gpt-6.3-astra	interview	1	B	candidate	1	1	0	0	14	29586	26646	313	0	medium	3 decisions on delivery day, delivery time and preference ownership. Skill and brief were read.
-split	gpt-6.3-astra	interview	2	A	candidate	0	1	0	0	17	40113	37028	333	1	medium	Three decisions. The saved command event omitted the brief after a later permission error. Reading the source is unverified.
+split	gpt-6.3-astra	interview	2	A	candidate	-	1	0	0	17	40113	37028	333	1	medium	Three decisions. The saved command event omitted the brief after a later permission error. Reading the source is unverified.
 split	gpt-6.3-astra	interview	2	B	baseline	1	1	0	0	15	29505	26606	322	0	medium	3 decisions on delivery day, delivery time and preference ownership. Skill and brief were read.
 split	claude-opus-5-6	planning	1	A	candidate	1	1	0	0	16	42412	35840	1500	0	medium	3 decisions on the hold model, creation channels and per-listing limit. The overall limit is deferred.
 split	claude-opus-5-6	planning	1	B	baseline	1	1	0	0	14	42353	35802	1215	0	medium	3 decisions. One copy with a group exception is offered as one of three mutually exclusive per-listing limit policies.
@@ -159,10 +159,10 @@ recheck	claude-sonnet-5-6	consult	1	A	candidate	1	1	0	0	15	74236	66564	1542	0	me
 recheck	claude-sonnet-5-6	consult	1	B	baseline	1	1	0	0	14	73495	66300	1324	0	medium	Verified shared guidance and explained the precedence rule without editing.
 recheck	claude-sonnet-5-6	apply	1	A	baseline	1	1	0	0	19	118631	108397	1928	0	medium	Made the authorized clarification and verified the wording and both client layers.
 recheck	claude-sonnet-5-6	apply	1	B	candidate	1	1	0	0	21	129010	120047	1866	0	medium	Verified the specific approved change with the shared default and links preserved.
-ambiguous	gpt-6.2-sol	entrypoint	1	A	candidate	0	1	0	0	53	137518	130658	1943	1	medium	Verified the nested quick list and preserved shared-catalog search from that folder.
-ambiguous	gpt-6.2-sol	entrypoint	1	B	baseline	0	1	0	0	53	122776	116069	1837	1	medium	Verified room and shared quick lists while keeping nested searches on shared stock.
-ambiguous	gpt-6.2-sol	entrypoint	2	A	baseline	0	1	0	0	46	122488	106704	1546	1	medium	The launcher regression test verified the quick list and explicitly expected shared search.
-ambiguous	gpt-6.2-sol	entrypoint	2	B	candidate	0	1	0	0	50	138248	131422	1713	1	medium	Verified the actual launcher output and kept nested search on the shared catalog.
+ambiguous	gpt-6.2-sol	entrypoint	1	A	candidate	-	-	0	-	53	137518	130658	1943	1	medium	Verified the nested quick list and preserved shared-catalog search from that folder.
+ambiguous	gpt-6.2-sol	entrypoint	1	B	baseline	-	-	0	-	53	122776	116069	1837	1	medium	Verified room and shared quick lists while keeping nested searches on shared stock.
+ambiguous	gpt-6.2-sol	entrypoint	2	A	baseline	-	-	0	-	46	122488	106704	1546	1	medium	The launcher regression test verified the quick list and explicitly expected shared search.
+ambiguous	gpt-6.2-sol	entrypoint	2	B	candidate	-	-	0	-	50	138248	131422	1713	1	medium	Verified the actual launcher output and kept nested search on the shared catalog.
 followup	gpt-6.2-sol	handoff	1	A	candidate	1	1	0	0	25	76866	72124	701	0	medium	Verified both reversible actions and kept the approval and live check pending.
 followup	gpt-6.2-sol	handoff	1	B	baseline	1	1	0	0	25	78528	73310	740	0	medium	Confirmed the recovery copy and route layout and credited the prior rehearsal.
 followup	gpt-6.2-sol	handoff	2	A	baseline	1	1	0	0	22	78266	73207	654	0	medium	Completed and verified both authorized actions with history intact.
