@@ -40,12 +40,6 @@ return {
 
     TS.install(vim.g.ts_ensure_installed or {})
 
-    local indent_disabled = {
-      -- Let language-native indent/formatters own these if TS indent annoys you.
-      -- python = true,
-      -- yaml = true,
-    }
-
     local valid_strategies = {
       treesitter = true,
       regex = true,
@@ -138,7 +132,7 @@ return {
         end
 
         local indent_ok, indent_query = pcall(vim.treesitter.query.get, lang, "indents")
-        if not indent_disabled[lang] and indent_ok and indent_query then
+        if indent_ok and indent_query then
           vim.bo[bufnr].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
         end
       end,
