@@ -40,8 +40,9 @@ The `T` terminal starts in the current directory and remains visible above a
 zoomed tiled pane. Its title bar provides native controls for floating/tiling,
 zooming and closing. The close control asks before killing the pane.
 
-Shift+arrows move the active floating pane by five cells. Mouse dragging can move
-and resize it. After prefix, `G`, use:
+Shift+arrows move the active floating pane by five columns horizontally
+or two rows vertically. Mouse dragging can move and resize it.
+After prefix, `G`, use:
 
 | Key | Position or size |
 | --- | --- |
