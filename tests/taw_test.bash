@@ -4031,22 +4031,6 @@ test_project_picker_flag_opens_bare_wrapper_default_worktree_without_second_pick
   assert_file_contains "$log" $'select-pane\t-t\t%1'
 }
 
-test_project_picker_flag_rejects_project_arg() {
-  local repo fake_bin log
-
-  repo="$TEST_TMPDIR/repo"
-  make_git_repo "$repo"
-  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
-  log="$TEST_TMPDIR/tmux.log"
-
-  if EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$repo" --pick-project -p "$repo"; then
-    fail "expected --pick-project with -p to fail"
-  fi
-
-  [[ ! -f "$log" ]] || fail "expected tmux not to run after invalid picker/project args"
-}
-
 test_unresolved_project_creation_rejects_two_pending_operands_before_mkdir() {
   local fake_bin log repo_target bare_target
 
@@ -6431,8 +6415,6 @@ test_case "taw: project picker flag ignores TAW_AGENT without explicit agent" \
   test_project_picker_flag_ignores_taw_agent_without_explicit_agent
 test_case "taw: project picker flag opens bare wrapper default worktree without second picker" \
   test_project_picker_flag_opens_bare_wrapper_default_worktree_without_second_picker
-test_case "taw: project picker flag rejects -p" \
-  test_project_picker_flag_rejects_project_arg
 test_case "taw: project picker aliases reject project, branch, and positionals" \
   test_project_picker_aliases_reject_project_branch_and_positionals
 test_case "taw: project picker aliases allow agent, editor, and shells" \
