@@ -91,7 +91,7 @@ local function update_registrations(pane, update)
   end
 end
 
-local function publish()
+function M.setup()
   local pane = vim.env.TMUX_PANE
   local address = server_address()
   if pane == nil or address == nil then
@@ -151,16 +151,18 @@ local function visual_selection(mode)
   end
 
   local text = table.concat(region, "\n")
-  local limited = vim.fn.strpart(text, 0, selection_limit, true)
-  if #limited > selection_limit then
-    limited = vim.fn.strcharpart(limited, 0, vim.fn.strchars(limited) - 1)
+  local truncated = #text > selection_limit
+  if truncated then
+    -- Omit the entire character containing the first byte beyond the limit.
+    local offset = vim.str_utf_start(text, selection_limit + 1)
+    text = text:sub(1, selection_limit + offset)
   end
   return {
     mode = visual_mode,
     anchor = { line = anchor[2], column = anchor[3] },
     cursor = { line = cursor[2], column = cursor[3] },
-    text = limited,
-    truncated = #limited < #text,
+    text = text,
+    truncated = truncated,
   }
 end
 
@@ -230,7 +232,6 @@ local function focus_buffer(buffer, line, column)
   column = math.max(1, math.min(tonumber(column) or 1, #text + 1))
   vim.api.nvim_win_set_cursor(0, { line, column - 1 })
   vim.cmd("normal! zv")
-  return buffer
 end
 
 function M.open(path_hex, line, column)
@@ -293,10 +294,6 @@ end
 
 function M.clear_current_highlights()
   vim.api.nvim_buf_clear_namespace(0, highlight_namespace, 0, -1)
-end
-
-function M.setup()
-  publish()
 end
 
 return M

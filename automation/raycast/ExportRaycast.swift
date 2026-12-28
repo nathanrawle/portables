@@ -62,8 +62,8 @@ func find(_ node: AXUIElement, _ key: String, _ expected: String, depth: Int = 0
     return nil
 }
 
-func locate(_ key: String, _ value: String, attempts: Int = 30) -> AXUIElement? {
-    for _ in 0..<attempts {
+func locate(_ key: String, _ value: String) -> AXUIElement? {
+    for _ in 0..<30 {
         guard unlocked() else { stop("Session locked") }
         if let focused = attribute(root, "AXFocusedWindow"),
            CFGetTypeID(focused) == AXUIElementGetTypeID(),

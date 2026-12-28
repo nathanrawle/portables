@@ -140,6 +140,9 @@ fi
 if [[ -n "${TAW_FAKE_FZF_STARTED_FILE:-}" ]]; then
   : >"$TAW_FAKE_FZF_STARTED_FILE"
 fi
+if [[ -n "${TAW_FAKE_FZF_EXIT_FILE:-}" ]]; then
+  trap 'echo "$?" >"$TAW_FAKE_FZF_EXIT_FILE"' EXIT
+fi
 if [[ -n "${TAW_FAKE_FZF_WAIT_FOR_FILE:-}" ]]; then
   for ((attempt = 0; attempt < 200; attempt++)); do
     [[ -f "$TAW_FAKE_FZF_WAIT_FOR_FILE" ]] && break
@@ -749,7 +752,7 @@ test_normal_repo_picker_lists_deduped_branches() {
   remote_count="$(grep -F $'remote-only\e[0m\tbranch' "$fzf_log" | wc -l | tr -d ' ')"
   assert_eq "1" "$remote_count" "expected duplicate remote branches to dedupe to one picker row"
   assert_file_contains "$fzf_log" \
-    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\torigin/remote-only\t'
+    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\trefs/remotes/origin/remote-only\t'
   assert_file_not_contains "$fzf_log" $'\tbranch\tmain\t'
   assert_file_not_contains "$fzf_log" $'origin/main'
   assert_file_not_contains "$fzf_log" $'upstream/remote-only'
@@ -802,7 +805,6 @@ test_normal_repo_no_explicit_branch_without_fzf_opens_repo_unchanged() {
   branch="$(git -C "$repo" branch --show-current)"
   assert_eq "main" "$branch" "expected repo to remain on current branch"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\trepo\t-n\t🏡 repo\t-c\t'"$repo_real"$'\tvim'
-  assert_file_not_contains "$log" $'checkout\t'
 }
 
 test_normal_linked_worktree_resolves_primary_project() {
@@ -839,20 +841,28 @@ test_normal_repo_picker_cancel_returns_success_without_tmux() {
   [[ ! -f "$log" ]] || fail "expected tmux not to run after picker cancel"
 }
 
-test_normal_repo_picker_error_fails_without_tmux() {
-  local repo fake_bin log
+assert_automatic_picker_errors_stop_before_tmux() {
+  local fake_bin log status
 
-  repo="$TEST_TMPDIR/repo"
-  make_git_repo "$repo"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   log="$TEST_TMPDIR/tmux.log"
 
-  if EDITOR=vim TAW_FAKE_FZF_INDEX=99 TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$repo" -p "$repo"; then
-    fail "expected picker error to fail"
-  fi
-  [[ ! -f "$log" ]] || fail "expected tmux not to run after picker error"
+  for status in 1 2; do
+    if EDITOR=vim TAW_FAKE_FZF_STATUS="$status" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+      run_taw "$@" 2>"$TEST_TMPDIR/stderr"; then
+      fail "expected fzf status $status to fail branch selection"
+    fi
+    assert_file_contains "$TEST_TMPDIR/stderr" "branch selection failed"
+    [[ ! -f "$log" ]] || fail "expected tmux not to run after fzf status $status"
+  done
+}
+
+test_normal_repo_picker_error_fails_without_tmux() {
+  local repo="$TEST_TMPDIR/repo"
+
+  make_git_repo "$repo"
+  assert_automatic_picker_errors_stop_before_tmux "$repo" -p "$repo"
 }
 
 test_explicit_normal_origin_topic_local_branch_wins_over_remote() {
@@ -874,6 +884,34 @@ test_explicit_normal_origin_topic_local_branch_wins_over_remote() {
   assert_eq "main" "$(git -C "$repo" branch --show-current)" \
     "expected the primary worktree branch to remain unchanged"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\trepo\t-n\t🏡 repo'
+}
+
+check_remote_topic_collision() {
+  local repo="$TEST_TMPDIR/repo" fake_bin worktree
+  worktree="$repo/.worktrees/topic"
+  make_git_repo "$repo"
+  git -C "$repo" branch origin/topic main
+  git -C "$repo" remote add origin "$TEST_TMPDIR/origin.git"
+  git -C "$repo" update-ref refs/remotes/origin/topic refs/heads/develop
+  if [[ "$1" == existing ]]; then
+    git -C "$repo" worktree add -q --detach "$worktree" main
+  fi
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  printf 'y\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+    run_taw "$repo" -p "$repo" -b topic
+
+  assert_eq "refs/heads/topic" "$(git -C "$worktree" symbolic-ref HEAD)"
+  assert_eq "$(git -C "$repo" rev-parse refs/heads/develop)" "$(git -C "$worktree" rev-parse HEAD)"
+  assert_eq "refs/remotes/origin/topic" "$(git -C "$worktree" rev-parse --symbolic-full-name '@{u}')"
+}
+
+test_remote_topic_collision_new_worktree() {
+  check_remote_topic_collision new
+}
+
+test_remote_topic_collision_existing_worktree() {
+  check_remote_topic_collision existing
 }
 
 test_explicit_normal_longest_remote_prefix_resolves_to_nested_remote_branch() {
@@ -963,6 +1001,8 @@ test_explicit_normal_branch_rejects_refs_remotes_prefix() {
 
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
+  git -C "$repo" branch refs/remotes/origin/topic main
+  git -C "$repo" show-ref --verify --quiet refs/heads/refs/remotes/origin/topic
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
@@ -1028,8 +1068,6 @@ test_project_arg_plain_path_opens_plain_project() {
 
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tplain\t-n\t🏡 plain\t-c\t'"$plain_real"$'\tvim'
   assert_file_contains "$log" $'select-pane\t-t\t%1'
-  assert_file_not_contains "$log" $'checkout\t'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_plain_project_picker_target_opens_plain_directory() {
@@ -1054,14 +1092,13 @@ test_plain_project_picker_target_opens_plain_directory() {
 
   assert_file_contains "$fzf_log" "$plain"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tplain\t-n\t🏡 plain\t-c\t'"$plain_real"$'\tvim'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_plain_project_rejects_branch_and_operands() {
   local plain fake_bin log
 
   plain="$TEST_TMPDIR/plain"
-  mkdir -p "$plain"
+  mkdir -p "$plain" "$TEST_TMPDIR/elsewhere"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
@@ -1280,11 +1317,13 @@ test_project_arg_unresolved_create_refusal_makes_no_mutation() {
   log="$TEST_TMPDIR/tmux.log"
   sessions=$'alpha\t'"$repo_real"$'\n'
 
-  if printf 'n\n' | EDITOR=vim TAW_FAKE_TMUX_SESSIONS="$sessions" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+  if printf 'n\n' | PROJECTS_HOME= EDITOR=vim TAW_FAKE_TMUX_SESSIONS="$sessions" \
+    TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR/elsewhere" -p missing; then
     fail "expected unresolved -p project refusal to fail"
   fi
 
+  assert_not_exists "$TEST_TMPDIR/elsewhere/missing"
   assert_file_contains "$log" $'list-sessions\t-F\t#{session_id}\t#{session_name}\t#{session_path}'
   assert_file_not_contains "$log" $'new-session\t'
   assert_file_not_contains "$log" $'new-window\t'
@@ -1376,21 +1415,43 @@ test_outside_positional_unresolved_creates_repo_project() {
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tmissing\t-n\t🏡 missing\t-c\t'"$repo_real"$'\tvim'
 }
 
-test_unresolved_repo_branch_target_creates_worktree() {
-  local repo fake_bin log worktree_real
+test_unresolved_branch_target_creates_worktree() {
+  local kind target fake_bin log worktree_real
 
-  repo="$TEST_TMPDIR/repo"
   mkdir -p "$TEST_TMPDIR/elsewhere"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
-  printf 'y\nrepo\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$TEST_TMPDIR/elsewhere" -p "$repo" -b feature/topic
+  for kind in repo bare; do
+    target="$TEST_TMPDIR/$kind"
+    printf 'y\n%s\n' "$kind" | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+      run_taw "$TEST_TMPDIR/elsewhere" -p "$target" -b feature/topic
 
-  worktree_real="$(cd "$repo/.worktrees/feature/topic" && pwd -P)"
-  assert_eq "feature/topic" "$(git -C "$worktree_real" branch --show-current)" \
-    "expected the requested branch in a managed worktree"
-  assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
+    worktree_real="$(cd "$target/.worktrees/feature/topic" && pwd -P)"
+    assert_eq "feature/topic" "$(git -C "$worktree_real" branch --show-current)" \
+      "expected the requested branch in a managed worktree"
+    assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
+  done
+}
+
+test_unresolved_creation_rejects_checkout_shorthand_before_mkdir() {
+  local caller fake_bin kind target
+
+  caller="$TEST_TMPDIR/caller"
+  make_git_repo "$caller"
+  git -C "$caller" checkout -q --detach
+  git -C "$caller" checkout -q main
+  git -C "$caller" check-ref-format --branch '@{-1}' >/dev/null
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  for kind in repo bare; do
+    target="$TEST_TMPDIR/$kind"
+    if printf 'y\n%s\n' "$kind" | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+      run_taw "$caller" -p "$target" -b '@{-1}'; then
+      fail "expected $kind creation to reject checkout shorthand"
+    fi
+    assert_not_exists "$target"
+  done
 }
 
 test_unresolved_project_creation_rejects_invalid_repo_and_bare_names_before_mkdir() {
@@ -1427,13 +1488,15 @@ test_url_clone_failure_does_not_prompt_create() {
   make_fake_git_url_clone "$fake_bin"
   log="$TEST_TMPDIR/tmux.log"
 
-  if printf '%s\n\n' "$TEST_TMPDIR/cloned" | EDITOR=vim \
+  if printf '%s\n\ny\nplain\n' "$TEST_TMPDIR/cloned" | EDITOR=vim \
     TAW_FAKE_GIT_CLONE_SOURCE="$src" TAW_FAKE_GIT_CLONE_URL="https://example.invalid/repo.git" TAW_FAKE_GIT_CLONE_FAIL=1 \
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$TEST_TMPDIR/elsewhere" -p "https://example.invalid/repo.git"; then
     fail "expected clone failure to fail"
   fi
 
+  assert_not_exists "$TEST_TMPDIR/elsewhere/https:"
+  assert_not_exists "$TEST_TMPDIR/cloned"
   [[ ! -f "$log" ]] || fail "expected tmux not to run after clone failure"
 }
 
@@ -1668,6 +1731,26 @@ test_bare_project_without_worktree_opens_default_branch_worktree() {
   assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
 }
 
+test_bare_local_origin_head_preserves_branch_name() {
+  local project fake_bin no_fzf_path scenario branch
+
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+  for scenario in alone competing; do
+    project="$(make_bare_wrapper "$TEST_TMPDIR/$scenario" .git origin/topic)"
+    if [[ "$scenario" == competing ]]; then
+      git --git-dir "$project/.git" branch topic develop
+      git --git-dir "$project/.git" branch main develop
+    fi
+
+    EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$project/tmux.log" TAW_RUN_PATH="$no_fzf_path" \
+      run_taw "$TEST_TMPDIR" -p "$project"
+
+    branch="$(git -C "$project/.worktrees/origin/topic" symbolic-ref HEAD)"
+    assert_eq "refs/heads/origin/topic" "$branch" "expected local origin/topic ($scenario)"
+  done
+}
+
 test_bare_default_worktree_window_is_reused() {
   local project fake_bin log fzf_log branch worktree_real panes display sessions
 
@@ -1687,7 +1770,7 @@ test_bare_default_worktree_window_is_reused() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR" -p "$project"
 
-  display="$(grep -F $'\tbranch\tmain\tmain\t' "$fzf_log" | cut -f1)"
+  display="$(grep -F $'\tbranch\tmain\trefs/heads/main\t' "$fzf_log" | cut -f1)"
   assert_eq $'\e[36m+ main\e[0m' "$display" \
     "expected fzf to mark a branch assigned to a worktree"
   branch="$(git -C "$project/.worktrees/main" branch --show-current)"
@@ -1744,12 +1827,30 @@ test_bare_project_origin_head_only_creates_local_default_worktree() {
   assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
 }
 
+test_bare_nonlocal_head_does_not_select_local_namesake() {
+  local project fake_bin no_fzf_path
+
+  project="$(make_bare_wrapper "$TEST_TMPDIR")"
+  git --git-dir "$project/.git" symbolic-ref HEAD refs/remotes/origin/develop
+  git --git-dir "$project/.git" update-ref refs/heads/trunk refs/heads/main
+  git --git-dir "$project/.git" update-ref refs/remotes/origin/trunk refs/heads/trunk
+  git --git-dir "$project/.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+
+  EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" TAW_RUN_PATH="$no_fzf_path" \
+    run_taw "$TEST_TMPDIR" -p "$project"
+
+  assert_eq "trunk" "$(git -C "$project/.worktrees/trunk" branch --show-current)" \
+    "expected origin/HEAD to win over local develop"
+}
+
 test_bare_picker_preserves_custom_head_default() {
   local project worktree fake_bin no_fzf_path log default_commit
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
-  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
-  git --git-dir "$project/.git" update-ref refs/heads/trunk refs/heads/main
+  git --git-dir "$project/.git" update-ref refs/heads/trunk refs/heads/develop
+  default_commit="$(git --git-dir "$project/.git" rev-parse trunk)"
   git --git-dir "$project/.git" symbolic-ref HEAD refs/heads/trunk
   worktree="$project/.worktrees/feature/from-trunk"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -1771,7 +1872,8 @@ test_bare_picker_lists_deduped_branches() {
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   git --git-dir "$project/.git" worktree add "$project/.worktrees/main" main >/dev/null 2>&1
   git --git-dir "$project/.git" update-ref refs/remotes/origin/main refs/heads/develop
-  git --git-dir "$project/.git" update-ref refs/remotes/upstream/remote-only refs/heads/main
+  git --git-dir "$project/.git" remote add fork "$TEST_TMPDIR/fork.git"
+  git --git-dir "$project/.git" update-ref refs/remotes/fork/remote-only refs/heads/main
   git --git-dir "$project/.git" update-ref refs/remotes/origin/remote-only refs/heads/develop
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -1782,14 +1884,14 @@ test_bare_picker_lists_deduped_branches() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR" -p "$project"
 
-  main_count="$(grep -F $'\tbranch\tmain\tmain\t' "$fzf_log" | wc -l | tr -d ' ')"
+  main_count="$(grep -F $'\tbranch\tmain\trefs/heads/main\t' "$fzf_log" | wc -l | tr -d ' ')"
   remote_count="$(grep -F $'remote-only\e[0m\tbranch' "$fzf_log" | wc -l | tr -d ' ')"
   assert_eq "1" "$main_count" "expected assigned local main to suppress remote duplicates"
   assert_eq "1" "$remote_count" "expected duplicate remote branches to dedupe to one picker row"
   assert_file_contains "$fzf_log" \
-    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\torigin/remote-only\t'
+    $'  \e[31mremote-only\e[0m\tbranch\tremote-only\trefs/remotes/origin/remote-only\t'
   assert_file_not_contains "$fzf_log" $'origin/main'
-  assert_file_not_contains "$fzf_log" $'upstream/remote-only'
+  assert_file_not_contains "$fzf_log" $'fork/remote-only'
 }
 
 test_bare_picker_remote_branch_creates_local_worktree() {
@@ -1821,7 +1923,8 @@ test_bare_picker_prefers_origin_for_duplicate_remotes() {
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   git --git-dir "$project/.git" worktree add "$project/.worktrees/main" main >/dev/null 2>&1
-  git --git-dir "$project/.git" update-ref refs/remotes/upstream/remote-choice refs/heads/main
+  git --git-dir "$project/.git" remote add fork "$TEST_TMPDIR/fork.git"
+  git --git-dir "$project/.git" update-ref refs/remotes/fork/remote-choice refs/heads/main
   git --git-dir "$project/.git" update-ref refs/remotes/origin/remote-choice refs/heads/develop
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -1896,19 +1999,11 @@ test_bare_picker_without_fzf_falls_back_to_default_worktree() {
 }
 
 test_bare_picker_error_fails_without_tmux() {
-  local project fake_bin log
+  local project
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   git --git-dir "$project/.git" worktree add "$project/.worktrees/main" main >/dev/null 2>&1
-  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
-  make_fake_fzf "$fake_bin"
-  log="$TEST_TMPDIR/tmux.log"
-
-  if EDITOR=vim TAW_FAKE_FZF_INDEX=99 TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$TEST_TMPDIR" -p "$project"; then
-    fail "expected picker error to fail"
-  fi
-  [[ ! -f "$log" ]] || fail "expected tmux not to run after picker error"
+  assert_automatic_picker_errors_stop_before_tmux "$TEST_TMPDIR" -p "$project"
 }
 
 test_bare_remote_only_branch_sets_upstream_tracking() {
@@ -2045,7 +2140,6 @@ test_explicit_bare_worktree_subdir_without_operands_opens_containing_worktree_ro
   worktree_real="$(cd "$project/.worktrees/develop" && pwd -P)"
   assert_eq "develop" "$branch" "expected explicit bare subdir to open containing worktree"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project\t-c\t'"$worktree_real"$'\tvim'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_explicit_bare_worktree_root_without_operands_opens_containing_worktree_root() {
@@ -2063,7 +2157,6 @@ test_explicit_bare_worktree_root_without_operands_opens_containing_worktree_root
   worktree_real="$(cd "$project/.worktrees/develop" && pwd -P)"
   assert_eq "develop" "$branch" "expected explicit bare worktree root to open itself"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project\t-c\t'"$worktree_real"$'\tvim'
-  assert_file_not_contains "$log" $'worktree\tadd'
 }
 
 test_bare_branch_picker_opens_existing_default_branch_worktree() {
@@ -2085,6 +2178,49 @@ test_bare_branch_picker_opens_existing_default_branch_worktree() {
   assert_not_exists "$project/.worktrees/main"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project'
   assert_file_contains "$log" $'-c\t'"$existing_real"$'\tvim'
+}
+
+test_managed_worktree_destinations_reject_redirected_creation() {
+  local repo="$TEST_TMPDIR/repo" bare="$TEST_TMPDIR/bare" outside="$TEST_TMPDIR/outside"
+  local fake_bin log="$TEST_TMPDIR/tmux.log" error="$TEST_TMPDIR/error"
+
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_git_repo "$repo"
+  mkdir -p "$outside" "$bare/.worktrees"
+  git init -q --bare -b feature/start "$bare/.git"
+  ln -s "$outside" "$repo/.worktrees"
+  ln -s "$outside" "$bare/.worktrees/feature"
+
+  if TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$repo" -b develop 2>"$error"; then
+    fail "expected redirected named worktree to fail"
+  fi
+  assert_file_contains "$error" "worktree path must stay under .worktrees"
+  assert_not_exists "$outside/develop"
+
+  if TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$bare" 2>"$error"; then
+    fail "expected redirected orphan worktree to fail"
+  fi
+  assert_file_contains "$error" "worktree path must stay under .worktrees"
+  assert_not_exists "$outside/start"
+  [[ ! -f "$log" ]] || fail "expected no tmux calls for rejected destinations"
+}
+
+test_managed_worktree_destinations_reuse_registered_external_branch() {
+  local repo="$TEST_TMPDIR/repo" linked="$TEST_TMPDIR/linked"
+  local fake_bin log="$TEST_TMPDIR/tmux.log"
+
+  make_git_repo "$repo"
+  git -C "$repo" worktree add -q "$linked" develop
+  ln -s "$linked" "$repo/.worktrees"
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$repo" -b develop
+
+  assert_not_exists "$repo/.worktrees/develop"
+  assert_file_contains "$log" $'-c\t'"$(cd "$linked" && pwd -P)"$'\tvim'
 }
 
 test_bare_project_branch_with_slash_creates_nested_worktree() {
@@ -2109,7 +2245,7 @@ test_bare_project_local_slash_base_ref_stays_local() {
   local project fake_bin log branch expected actual worktree_real
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
-  git --git-dir "$project/.git" branch "feature/base" main
+  git --git-dir "$project/.git" branch "feature/base" develop
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
@@ -2392,6 +2528,21 @@ test_normal_repo_positional_rejects_refs_remotes_prefix() {
   [[ ! -f "$log" ]] || fail "expected tmux not to run after rejected remote syntax"
 }
 
+test_positional_branch_uses_local_head_named_like_remote_ref() {
+  local repo="$TEST_TMPDIR/repo" fake_bin worktree
+  worktree="$repo/.worktrees/new-topic"
+  make_git_repo "$repo"
+  git -C "$repo" checkout -qb refs/remotes/origin/topic main
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+    run_taw "$repo" -p "$repo" new-topic
+
+  assert_eq "refs/heads/new-topic" "$(git -C "$worktree" symbolic-ref HEAD)"
+  assert_eq "$(git -C "$repo" rev-parse HEAD)" "$(git -C "$worktree" rev-parse HEAD)"
+  assert_eq "" "$(git -C "$worktree" for-each-ref --format='%(upstream)' refs/heads/new-topic)"
+}
+
 test_normal_repo_positional_unresolved_slash_branch_uses_head() {
   local repo worktree fake_bin log
 
@@ -2426,6 +2577,39 @@ test_normal_repo_rejects_two_positional_operands() {
     "expected the first positional to name the worktree branch"
   assert_eq "$(git -C "$repo" rev-parse develop)" "$(git -C "$worktree" rev-parse HEAD)" \
     "expected the second positional to provide the base ref"
+}
+
+test_rejects_managed_paths_in_primary_checkout() {
+  local repo fake_bin log output branch status
+
+  repo="$TEST_TMPDIR/repo"
+  make_git_repo "$repo"
+  mkdir -p "$repo/.worktrees/develop"
+  git -C "$repo" branch feature-x
+  ln -s "$repo" "$repo/.worktrees/feature-x"
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  log="$TEST_TMPDIR/tmux.log"
+  output="$TEST_TMPDIR/taw.log"
+
+  for branch in develop feature-x; do
+    status=0
+    printf 'y\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+      run_taw "$repo" -p "$repo" -b "$branch" >"$output" 2>&1 || status=$?
+
+    assert_eq "main" "$(git -C "$repo" branch --show-current)" \
+      "expected the primary checkout to stay on main when opening $branch"
+    assert_eq 1 "$status" "expected invalid worktree path for $branch to fail: $(cat "$output")"
+    if [[ "$branch" == feature-x ]]; then
+      assert_file_contains "$output" "worktree path must stay under .worktrees:"
+    else
+      assert_file_contains "$output" "worktree path is not a linked worktree root:"
+    fi
+    assert_file_not_contains "$output" "switch to $branch?"
+    [[ ! -f "$log" ]] || fail "expected tmux not to run for $branch"
+  done
+
+  [[ -d "$repo/.worktrees/develop" ]] || fail "expected the existing directory to remain"
+  [[ -L "$repo/.worktrees/feature-x" ]] || fail "expected the existing symlink to remain"
 }
 
 test_rejects_unrelated_git_repo_at_worktree_path() {
@@ -2474,6 +2658,14 @@ test_existing_worktree_branch_switch_prompts() {
   git -C "$project" worktree add -b other "$project/.worktrees/feature-x" main >/dev/null 2>&1
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
+
+  if printf 'n\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$project" feature-x develop; then
+    fail "expected taw to fail when the branch switch is declined"
+  fi
+  branch="$(git -C "$project/.worktrees/feature-x" branch --show-current)"
+  assert_eq "other" "$branch" "expected existing worktree to stay on its original branch"
+  assert_not_exists "$log"
 
   printf 'y\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
     run_taw "$TEST_TMPDIR" -p "$project" feature-x develop
@@ -2570,7 +2762,7 @@ test_rejects_empty_project_and_branch_values() {
 test_prompts_for_existing_repo_when_not_inside_git() {
   local repo fake_bin log no_fzf_path
 
-  repo="$TEST_TMPDIR/repo"
+  repo="$TEST_TMPDIR/a path\with spaces/repo"
   make_git_repo "$repo"
   mkdir -p "$TEST_TMPDIR/elsewhere"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -2715,7 +2907,30 @@ test_empty_prompt_selects_project_from_tmux_sessionizer_config() {
 }
 
 test_empty_project_prompt_mentions_fzf() {
-  assert_file_contains "$REPO_ROOT/home/.local/share/zsh/functions/taw" "empty opens fzf"
+  local fake_bin
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_fake_fzf "$fake_bin"
+  mkdir -p "$TEST_TMPDIR/home" "$TEST_TMPDIR/elsewhere"
+  cd "$TEST_TMPDIR/elsewhere" || return 1
+  HOME="$TEST_TMPDIR/home" PATH="$fake_bin:$PATH" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+    zsh -fc '
+      unset TMUX
+      zmodload zsh/zpty || exit 1
+      fpath=("$1" $fpath)
+      autoload -Uz taw
+      zpty -b worker taw || exit 1
+      trap "zpty -d worker" EXIT
+      output=
+      for ((attempt = 0; attempt < 100; attempt++)); do
+        chunk=
+        zpty -r worker chunk
+        output+=$chunk
+        [[ "$output" == *"empty opens fzf"* ]] && exit 0
+        sleep 0.05
+      done
+      print -ru2 -- "Missing fzf hint in project prompt: $output"
+      exit 1
+    ' _ "$REPO_ROOT/home/.local/share/zsh/functions"
 }
 
 test_project_picker_uses_zsh_directory_traversal() {
@@ -3660,6 +3875,61 @@ test_project_picker_flag_error_fails_without_tmux_window() {
   assert_no_tmux_work_window "$log"
 }
 
+run_project_prompt_pty() {
+  zsh -fc '
+    zmodload zsh/zpty || exit 1
+    worker() {
+      [[ -t 0 && -t 1 ]] || exit 1
+      fpath=("$TAW_FUNC_DIR" $fpath)
+      autoload -U taw
+      taw
+      print "RESULT:${?}:end"
+    }
+    wait_for() {
+      local chunk output
+      repeat 200; do
+        chunk=
+        zpty -r prompt chunk
+        output+=$chunk
+        [[ "$output" == *"$1"* ]] && return 0
+        sleep 0.025
+      done
+      print -ru2 -- "Expected $1, saw: $output"
+      return 1
+    }
+    zpty -b prompt worker || exit 1
+    {
+      wait_for "empty opens fzf" && zpty -w -n prompt "$1" && wait_for "RESULT:0:end"
+    } always {
+      zpty -d prompt
+    }
+  ' taw "$1"
+}
+
+test_project_prompt_terminal() (
+  local fake_bin project
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_fake_fzf "$fake_bin"
+  export HOME="$TEST_TMPDIR/home" XDG_CONFIG_HOME="$TEST_TMPDIR/xdg"
+  export TAW_FUNC_DIR="$REPO_ROOT/home/.local/share/zsh/functions"
+  export PATH="$fake_bin:$PATH" TMUX="" EDITOR=vim TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log"
+  export TAW_FZF_INPUT_LOG="$TEST_TMPDIR/fzf.log" TAW_FAKE_FZF_CANCEL=1
+  project="$HOME/projects/a path\with spaces"
+  mkdir -p "$project" "$XDG_CONFIG_HOME/tmux-sessionizer"
+  printf 'TS_SEARCH_PATHS=("%s")\n' "$HOME/projects" >"$XDG_CONFIG_HOME/tmux-sessionizer/tmux-sessionizer.conf"
+  cd "$HOME" || exit 1
+
+  run_project_prompt_pty $'\e' || fail "Escape alone should cancel"
+  [[ ! -f "$TAW_TMUX_LOG" && ! -f "$TAW_FZF_INPUT_LOG" ]] || fail "Escape invoked tmux or fzf"
+
+  run_project_prompt_pty $'\r' || fail "Enter should open the picker"
+  assert_file_contains "$TAW_FZF_INPUT_LOG" "$project"
+  assert_no_tmux_work_window "$TAW_TMUX_LOG"
+
+  run_project_prompt_pty "$project"$'\r' || fail "typed path failed"
+  assert_file_contains "$TAW_TMUX_LOG" $'\t-c\t'"$(cd "$project" && pwd -P)"$'\tvim'
+)
+
 test_project_prompt_escape_returns_without_tmux_window() {
   local elsewhere fake_bin log rc
 
@@ -3679,7 +3949,7 @@ test_project_prompt_escape_returns_without_tmux_window() {
 }
 
 test_project_picker_flag_bypasses_current_repo_detection() {
-  local xdg projects_home current_repo picked_repo picked_real fake_bin log fzf_log no_fzf_path
+  local flag xdg projects_home current_repo picked_repo picked_real fake_bin log fzf_log no_fzf_path
 
   xdg="$TEST_TMPDIR/xdg"
   projects_home="$TEST_TMPDIR/projects"
@@ -3694,20 +3964,25 @@ test_project_picker_flag_bypasses_current_repo_detection() {
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   no_fzf_path="$(make_path_without_fzf "$fake_bin")"
-  log="$TEST_TMPDIR/tmux.log"
-  fzf_log="$TEST_TMPDIR/fzf-input.log"
 
-  XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored' TAW_FAKE_FZF_MATCH="$picked_repo" \
-    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$current_repo" --pick-project -agent "claude --resume" -ed "nvim ." -sh "npm test"
+  for flag in --pick-project --picker; do
+    log="$TEST_TMPDIR/tmux$flag.log"
+    fzf_log="$TEST_TMPDIR/fzf-input$flag.log"
 
-  assert_file_contains "$fzf_log" "$picked_repo"
-  assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tpicked\t-n\t🏡 picked\t-c\t'"$picked_real"$'\tnvim .'
-  assert_file_contains "$log" $'split-window\t-h\t-P\t-F\t#{pane_id}\t-t\t%1\t-c\t'"$picked_real"$'\tclaude --resume'
-  assert_file_contains "$log" $'split-window\t-v\t-P\t-F\t#{pane_id}\t-t\t%2\t-c\t'"$picked_real"$'\tnpm test'
-  assert_file_contains "$log" $'select-pane\t-t\t%1'
-  assert_file_not_contains "$log" $'ignored'
-  assert_file_not_contains "$log" $'-s\tcurrent'
+    XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored' TAW_FAKE_FZF_MATCH="$picked_repo" \
+      TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 \
+      TAW_FAKE_FZF_COUNT_FILE="$fzf_log.count" TAW_FZF_INPUT_LOG="$fzf_log" \
+      TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
+      run_taw "$current_repo" "$flag" -agent "claude --resume" -ed "nvim ." -sh "npm test"
+
+    assert_file_contains "$fzf_log" "$picked_repo"
+    assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tpicked\t-n\t🏡 picked\t-c\t'"$picked_real"$'\tnvim .'
+    assert_file_contains "$log" $'split-window\t-h\t-P\t-F\t#{pane_id}\t-t\t%1\t-c\t'"$picked_real"$'\tclaude --resume'
+    assert_file_contains "$log" $'split-window\t-v\t-P\t-F\t#{pane_id}\t-t\t%2\t-c\t'"$picked_real"$'\tnpm test'
+    assert_file_contains "$log" $'select-pane\t-t\t%1'
+    assert_file_not_contains "$log" $'ignored'
+    assert_file_not_contains "$log" $'-s\tcurrent'
+  done
 }
 
 test_project_picker_flag_cancel_returns_without_tmux_window() {
@@ -3739,6 +4014,7 @@ test_project_picker_flag_cancel_returns_without_tmux_window() {
 
 test_project_picker_flag_ignores_taw_agent_without_explicit_agent() {
   local xdg projects_home repo current_repo picked_real fake_bin log fzf_log no_fzf_path
+  local rc last_tmux=none fzf_status=not-started
 
   xdg="$TEST_TMPDIR/xdg"
   projects_home="$TEST_TMPDIR/projects"
@@ -3757,8 +4033,17 @@ test_project_picker_flag_ignores_taw_agent_without_explicit_agent() {
   fzf_log="$TEST_TMPDIR/fzf-input.log"
 
   XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored-agent' TAW_FAKE_FZF_MATCH="$repo" \
-    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$current_repo" --pick-project -sh "npm test" -sh "echo later"
+    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" \
+    TAW_FAKE_FZF_STARTED_FILE="$TEST_TMPDIR/fzf-started" TAW_FAKE_FZF_EXIT_FILE="$TEST_TMPDIR/fzf-exit" \
+    TAW_FAKE_TMUX_BIN="$fake_bin" \
+    TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
+    run_taw "$current_repo" --pick-project -sh "npm test" -sh "echo later" || {
+      rc=$?
+      [[ ! -s "$log" ]] || last_tmux="$(tail -n 1 "$log" | cut -f1)"
+      [[ ! -f "$TEST_TMPDIR/fzf-started" ]] || fzf_status=started
+      [[ ! -s "$TEST_TMPDIR/fzf-exit" ]] || fzf_status="$(<"$TEST_TMPDIR/fzf-exit")"
+      fail "taw exited $rc (fzf=$fzf_status, last tmux command=$last_tmux)"
+    }
 
   assert_file_contains "$fzf_log" "$repo"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\trepo\t-n\t🏡 repo\t-c\t'"$picked_real"$'\tvim'
@@ -3796,22 +4081,6 @@ test_project_picker_flag_opens_bare_wrapper_default_worktree_without_second_pick
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tproject\t-n\t🏡 project\t-c\t'"$project_real"$'\tvim'
   assert_file_not_contains "$log" $'split-window\t'
   assert_file_contains "$log" $'select-pane\t-t\t%1'
-}
-
-test_project_picker_flag_rejects_project_arg() {
-  local repo fake_bin log
-
-  repo="$TEST_TMPDIR/repo"
-  make_git_repo "$repo"
-  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
-  log="$TEST_TMPDIR/tmux.log"
-
-  if EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$repo" --pick-project -p "$repo"; then
-    fail "expected --pick-project with -p to fail"
-  fi
-
-  [[ ! -f "$log" ]] || fail "expected tmux not to run after invalid picker/project args"
 }
 
 test_unresolved_project_creation_rejects_two_pending_operands_before_mkdir() {
@@ -3916,40 +4185,6 @@ test_project_picker_aliases_reject_project_branch_and_positionals() {
   done
 }
 
-test_project_picker_aliases_allow_agent_editor_and_shells() {
-  local xdg projects_home current_repo picked_repo picked_real fake_bin no_fzf_path log fzf_log
-
-  xdg="$TEST_TMPDIR/xdg"
-  projects_home="$TEST_TMPDIR/projects"
-  current_repo="$TEST_TMPDIR/current"
-  picked_repo="$projects_home/picked"
-  mkdir -p "$xdg/tmux-sessionizer" "$projects_home"
-  printf 'TS_SEARCH_PATHS=("%s")\n' "$projects_home" >"$xdg/tmux-sessionizer/tmux-sessionizer.conf"
-  make_git_repo "$current_repo"
-  make_git_repo "$picked_repo"
-  picked_real="$(cd "$picked_repo" && pwd -P)"
-
-  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
-  make_fake_fzf "$fake_bin"
-  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
-
-  log="$TEST_TMPDIR/tmux.log"
-  fzf_log="$TEST_TMPDIR/fzf.log"
-
-  XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored' TAW_FAKE_FZF_MATCH="$picked_repo" \
-    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 \
-    TAW_FZF_INPUT_LOG="$fzf_log" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$current_repo" --picker -agent "claude --resume" -ed "nvim ." -sh "npm test"
-
-  assert_file_contains "$fzf_log" "$picked_repo"
-  assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tpicked\t-n\t🏡 picked\t-c\t'"$picked_real"$'\tnvim .'
-  assert_file_contains "$log" $'split-window\t-h\t-P\t-F\t#{pane_id}\t-t\t%1\t-c\t'"$picked_real"$'\tclaude --resume'
-  assert_file_contains "$log" $'split-window\t-v\t-P\t-F\t#{pane_id}\t-t\t%2\t-c\t'"$picked_real"$'\tnpm test'
-  assert_file_contains "$log" $'select-pane\t-t\t%1'
-  assert_file_not_contains "$log" $'ignored'
-}
-
 test_explicit_picker_mode_aliases_are_accepted() {
   local repo fake_bin no_fzf_path mode log fzf_log
 
@@ -3966,7 +4201,7 @@ test_explicit_picker_mode_aliases_are_accepted() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$repo" --mode="$mode"
 
-  assert_file_contains "$fzf_log" $'\tbranch\tdevelop\tdevelop\t'
+  assert_file_contains "$fzf_log" $'\tbranch\tdevelop\trefs/heads/develop\t'
   assert_file_contains "$log" $'-c\t'"$(cd "$repo/.worktrees/develop" && pwd -P)"$'\tvim'
 }
 
@@ -4016,7 +4251,7 @@ test_branch_picker_marks_assigned_and_omits_current_worktree() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$repo" --mode=branch
 
-  assert_file_contains "$fzf_log" $'\e[36m+ develop\e[0m\tbranch\tdevelop\tdevelop\t'"$linked_real"
+  assert_file_contains "$fzf_log" $'\e[36m+ develop\e[0m\tbranch\tdevelop\trefs/heads/develop\t'"$linked_real"
   assert_file_not_contains "$fzf_log" $'\tbranch\tmain\t'
   assert_file_not_contains "$fzf_log" detached-worktree
   assert_file_contains "$args_log" '--ansi'
@@ -4031,7 +4266,7 @@ test_branch_picker_marks_assigned_and_omits_current_worktree() {
   EDITOR=vim TAW_FAKE_FZF_MATCH=main TAW_FZF_INPUT_LOG="$fzf_log" \
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$linked" --mode=branch
-  assert_file_contains "$fzf_log" $'\e[36m+ main\e[0m\tbranch\tmain\tmain\t'"$repo_real"
+  assert_file_contains "$fzf_log" $'\e[36m+ main\e[0m\tbranch\tmain\trefs/heads/main\t'"$repo_real"
   assert_file_not_contains "$fzf_log" $'\tbranch\tdevelop\t'
   assert_file_contains "$log" $'-c\t'"$repo_real"$'\tvim'
 }
@@ -4053,7 +4288,7 @@ test_branch_picker_skips_control_characters_in_worktree_paths() {
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$repo" --mode=branch
 
-  assert_file_contains "$fzf_log" $'  develop\tbranch\tdevelop\tdevelop\t'
+  assert_file_contains "$fzf_log" $'  develop\tbranch\tdevelop\trefs/heads/develop\t'
   assert_file_not_contains "$fzf_log" unsafe
   assert_file_contains "$log" $'-c\t'"$(cd "$repo/.worktrees/develop" && pwd -P)"$'\tvim'
 }
@@ -4099,7 +4334,7 @@ test_branch_mode_opens_existing_worktree_without_checkout() {
     TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" run_taw "$repo" --mode=b
 
   assert_file_contains "$fzf_log" \
-    $'\e[36m+ develop\e[0m\tbranch\tdevelop\tdevelop\t'"$linked_real"
+    $'\e[36m+ develop\e[0m\tbranch\tdevelop\trefs/heads/develop\t'"$linked_real"
   assert_file_contains "$log" $'new-window\t-d\t-P\t-F\t#{window_id} #{pane_id}'
   assert_file_contains "$log" $'-c\t'"$linked_real"$'\tvim'
   assert_file_not_contains "$log" $'new-session\t'
@@ -4225,8 +4460,11 @@ test_branch_picker_creates_from_main_when_primary_is_on_feature() {
 
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
-  default_commit="$(git -C "$repo" rev-parse main)"
   git -C "$repo" checkout -qb feature/current
+  git -C "$repo" commit -q --allow-empty -m 'feature commit'
+  default_commit="$(git -C "$repo" rev-parse main)"
+  [[ "$default_commit" != "$(git -C "$repo" rev-parse feature/current)" ]] \
+    || fail "expected feature/current to differ from main"
   worktree="$repo/.worktrees/feature/from-main"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -4247,6 +4485,7 @@ test_branch_picker_creates_with_no_alternate_rows() {
 
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
+  git -C "$repo" branch -D develop >/dev/null
   worktree="$repo/.worktrees/feature/first-picker-branch"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -4487,7 +4726,25 @@ test_explicit_branch_picker_creates_new_bare_worktree_from_default_branch() {
   assert_file_contains "$log" $'-c\t'"$worktree_real"$'\tvim'
 }
 
-test_picker_creation_from_remote_default_does_not_track_default() {
+test_picker_creation_honors_local_auto_setup_merge() {
+  local repo="$TEST_TMPDIR/repo" fake_bin no_fzf_path
+  make_git_repo "$repo"
+  git -C "$repo" config branch.autoSetupMerge always
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_fake_fzf "$fake_bin"
+  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+
+  EDITOR=vim TAW_FAKE_FZF_NO_MATCH_QUERY=feature/from-main \
+    TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" TAW_RUN_PATH="$no_fzf_path" \
+    run_taw "$repo" --mode=branch
+
+  assert_eq "refs/heads/main" \
+    "$(git -C "$repo" for-each-ref --format='%(upstream)' refs/heads/feature/from-main)" \
+    "expected branch.autoSetupMerge=always to track the local default"
+}
+
+check_picker_creation_from_remote_default() {
+  local collision_tag="${1:-}"
   local project worktree default_commit fake_bin no_fzf_path log upstream
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
@@ -4496,6 +4753,9 @@ test_picker_creation_from_remote_default_does_not_track_default() {
   git --git-dir "$project/.git" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   git --git-dir "$project/.git" symbolic-ref HEAD refs/heads/missing
   git --git-dir "$project/.git" update-ref -d refs/heads/main
+  if [[ -n "$collision_tag" ]]; then
+    git --git-dir "$project/.git" tag "$collision_tag" refs/heads/develop
+  fi
   worktree="$project/.worktrees/feature/from-remote-default"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -4512,21 +4772,33 @@ test_picker_creation_from_remote_default_does_not_track_default() {
   assert_eq "" "$upstream" "expected picker creation not to track the default remote"
 }
 
-test_bare_picker_preserves_detached_head_branch_default() {
+test_picker_creation_from_remote_default_does_not_track_default() {
+  check_picker_creation_from_remote_default
+}
+
+test_picker_creation_from_remote_default_wins_over_tag() {
+  check_picker_creation_from_remote_default origin/main
+}
+
+check_bare_picker_detached_head_default() {
+  local source_branch="$1" collision_tag="${2:-}"
   local project temp_worktree trunk_commit worktree default_commit fake_bin no_fzf_path log
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
-  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
   temp_worktree="$TEST_TMPDIR/trunk-source"
-  git --git-dir "$project/.git" worktree add -q "$temp_worktree" main
+  git --git-dir "$project/.git" worktree add -q -b "$source_branch" "$temp_worktree" main
   git -C "$temp_worktree" config user.name Test
   git -C "$temp_worktree" config user.email test@example.com
   printf 'trunk\n' >"$temp_worktree/TRUNK"
   git -C "$temp_worktree" add TRUNK
   git -C "$temp_worktree" commit -qm 'trunk commit'
-  trunk_commit="$(git -C "$temp_worktree" rev-parse HEAD)"
-  git --git-dir "$project/.git" branch trunk "$trunk_commit"
   git --git-dir "$project/.git" worktree remove -f "$temp_worktree"
+  trunk_commit="$(git --git-dir "$project/.git" rev-parse "refs/heads/$source_branch")"
+  default_commit="$(git --git-dir "$project/.git" rev-parse refs/heads/main)"
+  [[ "$trunk_commit" != "$default_commit" ]] || fail "expected trunk to differ from main"
+  if [[ -n "$collision_tag" ]]; then
+    git --git-dir "$project/.git" tag "$collision_tag" "$default_commit"
+  fi
   git --git-dir "$project/.git" update-ref --no-deref HEAD "$trunk_commit"
   worktree="$project/.worktrees/feature/from-detached-head"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -4540,8 +4812,18 @@ test_bare_picker_preserves_detached_head_branch_default() {
 
   assert_eq "$trunk_commit" "$(git -C "$worktree" rev-parse HEAD)" \
     "expected picker creation to use the detached HEAD branch history"
-  [[ "$default_commit" != "$(git -C "$worktree" rev-parse HEAD)" ]] \
-    || fail "expected detached HEAD history to differ from main"
+}
+
+test_bare_picker_preserves_detached_head_branch_default() {
+  check_bare_picker_detached_head_default trunk
+}
+
+test_bare_picker_detached_head_branch_wins_over_tag() {
+  check_bare_picker_detached_head_default trunk trunk
+}
+
+test_bare_picker_detached_head_keeps_heads_prefixed_branch() {
+  check_bare_picker_detached_head_default heads/trunk
 }
 
 test_branch_picker_rejects_invalid_new_branch_before_mutation() {
@@ -4662,6 +4944,9 @@ exercise_picker_worktree_removal() {
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+  if [[ "${4:-}" = hold-publication ]]; then
+    hold_branch_publication "$fake_bin"
+  fi
   log="$TEST_TMPDIR/tmux.log"
   args_log="$TEST_TMPDIR/fzf-args.log"
   rows_log="$TEST_TMPDIR/fzf-rows.log"
@@ -4684,7 +4969,7 @@ exercise_picker_worktree_removal() {
   fi
   assert_file_contains "$args_log" 'Removed worktree:'
   assert_file_not_contains "$args_log" $'--query=develop\t'
-  assert_file_contains "$rows_log" $'  develop\tbranch\tdevelop\tdevelop\t'
+  assert_file_contains "$rows_log" $'  develop\tbranch\tdevelop\trefs/heads/develop\t'
   assert_no_tmux_work_window "$log"
   assert_file_not_contains "$log" 'kill-window'
   assert_file_not_contains "$log" 'kill-pane'
@@ -4718,8 +5003,38 @@ test_picker_worktree_removal_legacy_explicit() {
   exercise_picker_worktree_removal normal explicit 0.52.1
 }
 
+hold_branch_publication() {
+  local bin="$1"
+  export TAW_REAL_MV
+  TAW_REAL_MV="$(command -v mv)"
+  # Release each fzf invocation only when the matching branch rename is in flight.
+  export TAW_FAKE_FZF_WAIT_FOR_FILE="$TEST_TMPDIR/publishing"
+  rm "$bin/mv"
+  cat >"$bin/mv" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+[[ "$target" == */branch.status ]] || exec "$TAW_REAL_MV" "$@"
+
+trap 'rm -f "$TAW_FAKE_FZF_WAIT_FOR_FILE"; echo stopped >>"$TEST_TMPDIR/events"; exit 0' TERM
+echo started >>"$TEST_TMPDIR/events"
+: >"$TAW_FAKE_FZF_WAIT_FOR_FILE"
+for ((i = 0; i < 200; i++)); do
+  [[ -d "${target%/*}" ]] || break
+  sleep 0.01
+done
+exit 1
+EOF
+  chmod +x "$bin/mv"
+}
+
 test_picker_worktree_removal_early_accept() {
   TAW_FAKE_FZF_CLOSE_EARLY=1 exercise_picker_worktree_removal normal explicit 0.74.2
+}
+
+test_picker_stops_pending_publications() {
+  TAW_FAKE_FZF_CLOSE_EARLY=1 exercise_picker_worktree_removal normal explicit 0.74.2 hold-publication
+  assert_eq $'started\nstopped\nstarted\nstopped' "$(cat "$TEST_TMPDIR/events")" \
+    "expected refresh and cancellation to stop each pending branch publication"
 }
 
 test_picker_worktree_removal_transform_is_inert() {
@@ -4773,12 +5088,12 @@ exercise_picker_worktree_removal_refusal() {
     primary)
       invoke_dir="$worktree"
       panes=$'%7\t'"$TEST_TMPDIR"
-      selection=$'main\tbranch\tmain\tmain\t'"$(cd "$repo" && pwd -P)"
+      selection=$'main\tbranch\tmain\trefs/heads/main\t'"$(cd "$repo" && pwd -P)"
       expected='Removal failed:'
       ;;
     invoking)
       invoke_dir="$worktree"
-      selection=$'develop\tbranch\tdevelop\tdevelop\t'"$(cd "$worktree" && pwd -P)"
+      selection=$'develop\tbranch\tdevelop\trefs/heads/develop\t'"$(cd "$worktree" && pwd -P)"
       ;;
     stale)
       hook="$TEST_TMPDIR/change-assignment.sh"
@@ -5812,7 +6127,12 @@ test_peer_links_resolved_bare_worktree() {
 
 
 test_global_gitignore_excludes_managed_worktrees() {
-  assert_file_contains "$REPO_ROOT/home/.config/git/ignore" ".worktrees/"
+  local repo="$TEST_TMPDIR/repo"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+  git init -q --template= "$repo"
+  git -C "$repo" -c core.excludesFile="$REPO_ROOT/home/.config/git/ignore" \
+    check-ignore -q .worktrees/branch/file
 }
 
 test_removed_convert_option_is_rejected() {
@@ -5904,6 +6224,8 @@ test_case "taw: normal repo picker error fails" \
   test_normal_repo_picker_error_fails_without_tmux
 test_case "taw: explicit normal origin/topic local branch wins" \
   test_explicit_normal_origin_topic_local_branch_wins_over_remote
+test_case "taw: remote topic collision in new worktree" test_remote_topic_collision_new_worktree
+test_case "taw: remote topic collision in existing worktree" test_remote_topic_collision_existing_worktree
 test_case "taw: explicit normal longest remote prefix resolves" \
   test_explicit_normal_longest_remote_prefix_resolves_to_nested_remote_branch
 test_case "taw: explicit normal remote-only branch tracks upstream" \
@@ -5946,8 +6268,10 @@ test_case "taw: prompt input creates repo project" \
   test_prompt_input_unresolved_creates_repo_project
 test_case "taw: outside positional shorthand creates repo project" \
   test_outside_positional_unresolved_creates_repo_project
-test_case "taw: unresolved repo branch target creates worktree" \
-  test_unresolved_repo_branch_target_creates_worktree
+test_case "taw: unresolved repo and bare branch targets create worktrees" \
+  test_unresolved_branch_target_creates_worktree
+test_case "taw: unresolved creation rejects checkout shorthand before mkdir" \
+  test_unresolved_creation_rejects_checkout_shorthand_before_mkdir
 test_case "taw: unresolved creation rejects invalid repo and bare names" \
   test_unresolved_project_creation_rejects_invalid_repo_and_bare_names_before_mkdir
 test_case "taw: unresolved creation rejects two pending operands before mkdir" \
@@ -5986,12 +6310,16 @@ test_case "taw: conventional bare worktree detection keeps project root" \
   test_conventional_bare_worktree_detection_keeps_project_root
 test_case "taw: bare project without worktree opens default branch worktree" \
   test_bare_project_without_worktree_opens_default_branch_worktree
+test_case "taw: bare local origin/topic HEAD wins with and without competing defaults" \
+  test_bare_local_origin_head_preserves_branch_name
 test_case "taw: bare default worktree reuses existing window" \
   test_bare_default_worktree_window_is_reused
 test_case "taw: bare project without default falls back to master" \
   test_bare_project_without_default_falls_back_to_master
 test_case "taw: bare project with only origin HEAD creates local default worktree" \
   test_bare_project_origin_head_only_creates_local_default_worktree
+test_case "taw: bare nonlocal HEAD falls back to origin HEAD" \
+  test_bare_nonlocal_head_does_not_select_local_namesake
 test_case "taw: bare picker preserves custom HEAD default" \
   test_bare_picker_preserves_custom_head_default
 test_case "taw: bare default worktree fails when refs exist but no default resolves" \
@@ -6026,6 +6354,10 @@ test_case "taw: explicit bare worktree root without operands opens containing wo
   test_explicit_bare_worktree_root_without_operands_opens_containing_worktree_root
 test_case "taw: bare branch picker opens existing default branch worktree" \
   test_bare_branch_picker_opens_existing_default_branch_worktree
+test_case "taw: managed worktree destinations reject redirected creation" \
+  test_managed_worktree_destinations_reject_redirected_creation
+test_case "taw: managed worktree destinations reuse registered external branch" \
+  test_managed_worktree_destinations_reuse_registered_external_branch
 test_case "taw: bare project branch with slash creates nested worktree" \
   test_bare_project_branch_with_slash_creates_nested_worktree
 test_case "taw: bare project local slash base ref stays local" \
@@ -6054,10 +6386,14 @@ test_case "taw: normal repo positional missing configured remote ref fails" \
   test_normal_repo_positional_missing_configured_remote_ref_fails
 test_case "taw: normal repo positional rejects refs/remotes prefix" \
   test_normal_repo_positional_rejects_refs_remotes_prefix
+test_case "taw: positional branch uses local HEAD named like a remote ref" \
+  test_positional_branch_uses_local_head_named_like_remote_ref
 test_case "taw: normal repo positional unresolved slash branch uses HEAD" \
   test_normal_repo_positional_unresolved_slash_branch_uses_head
 test_case "taw: normal repo accepts worktree path and base ref" \
   test_normal_repo_rejects_two_positional_operands
+test_case "taw: rejects managed paths in the primary checkout" \
+  test_rejects_managed_paths_in_primary_checkout
 test_case "taw: rejects unrelated git repo at worktree path" \
   test_rejects_unrelated_git_repo_at_worktree_path
 test_case "taw: rejects empty required command values" \
@@ -6140,6 +6476,7 @@ test_case "taw: project picker tmux row rejects replacement after revalidation" 
   test_project_picker_tmux_row_rejects_replacement_after_revalidation
 test_case "taw: empty project prompt picker cancel returns without tmux window" \
   test_empty_prompt_project_picker_cancel_returns_without_tmux_window
+test_case "taw: project prompt terminal input" test_project_prompt_terminal
 test_case "taw: project prompt escape returns without tmux window" \
   test_project_prompt_escape_returns_without_tmux_window
 test_case "taw: project picker flag bypasses current repo detection" \
@@ -6152,12 +6489,8 @@ test_case "taw: project picker flag ignores TAW_AGENT without explicit agent" \
   test_project_picker_flag_ignores_taw_agent_without_explicit_agent
 test_case "taw: project picker flag opens bare wrapper default worktree without second picker" \
   test_project_picker_flag_opens_bare_wrapper_default_worktree_without_second_picker
-test_case "taw: project picker flag rejects -p" \
-  test_project_picker_flag_rejects_project_arg
 test_case "taw: project picker aliases reject project, branch, and positionals" \
   test_project_picker_aliases_reject_project_branch_and_positionals
-test_case "taw: project picker aliases allow agent, editor, and shells" \
-  test_project_picker_aliases_allow_agent_editor_and_shells
 test_case "taw: explicit picker mode aliases are accepted" \
   test_explicit_picker_mode_aliases_are_accepted
 test_case "taw: session mode aliases use project picker" \
@@ -6200,10 +6533,18 @@ test_case "taw: legacy empty branch picker falls back to primary worktree" \
   test_legacy_empty_branch_picker_falls_back_to_primary_worktree
 test_case "taw: explicit branch picker creates new bare worktree from default branch" \
   test_explicit_branch_picker_creates_new_bare_worktree_from_default_branch
+test_case "taw: picker creation honors local autoSetupMerge" \
+  test_picker_creation_honors_local_auto_setup_merge
 test_case "taw: picker creation from remote default does not track default" \
   test_picker_creation_from_remote_default_does_not_track_default
+test_case "taw: picker creation from remote default wins over tag" \
+  test_picker_creation_from_remote_default_wins_over_tag
 test_case "taw: bare picker preserves detached HEAD branch default" \
   test_bare_picker_preserves_detached_head_branch_default
+test_case "taw: bare picker detached HEAD branch wins over tag" \
+  test_bare_picker_detached_head_branch_wins_over_tag
+test_case "taw: bare picker detached HEAD keeps heads-prefixed branch" \
+  test_bare_picker_detached_head_keeps_heads_prefixed_branch
 test_case "taw: branch picker rejects invalid new branch before mutation" \
   test_branch_picker_rejects_invalid_new_branch_before_mutation
 test_case "taw: branch mode tolerates dirty primary checkout" \
@@ -6277,6 +6618,8 @@ test_case "taw: picker worktree removal supports explicit legacy fzf" \
   test_picker_worktree_removal_legacy_explicit
 test_case "taw: picker worktree removal refreshes after early acceptance" \
   test_picker_worktree_removal_early_accept
+test_case "taw: picker stops pending branch publication on refresh and cancellation" \
+  test_picker_stops_pending_publications
 test_case "taw: picker worktree removal transform ignores absent targets" \
   test_picker_worktree_removal_transform_is_inert
 test_case "taw: picker worktree removal ignores remote and message rows" \
