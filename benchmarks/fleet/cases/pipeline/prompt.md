@@ -1,0 +1,1 @@
+Did either of the last two Catalog builds have a failed check? Start with the usual `./release failures` report and give me both build IDs, any failed checks, and the reason for each failure. Leave the checkout as it is.

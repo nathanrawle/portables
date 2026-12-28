@@ -1,4 +1,3 @@
--- Highlight when yanking (copying) text
 vim.api.nvim_create_autocmd("TextYankPost", {
   desc = "Highlight when yanking (copying) text",
   group = vim.api.nvim_create_augroup("kickstart-highlight-yank", { clear = true }),
@@ -54,16 +53,28 @@ vim.api.nvim_create_autocmd("VimEnter", {
   end,
 })
 
-vim.api.nvim_create_autocmd("BufEnter", {
-  group = my_augroup,
-  desc = "Set nicer keymaps in read-only buffers",
-  callback = function(args)
-    if vim.bo.modifiable then
-      return
+-- Stable callbacks distinguish our temporary mappings from user replacements.
+local paging = {
+  d = { key = function() return "<C-D>" end, desc = "Half-page down" },
+  u = { key = function() return "<C-U>" end, desc = "Half-page up" },
+}
+
+local function update_paging()
+  for lhs, page in pairs(paging) do
+    local mapping = vim.fn.maparg(lhs, "n", false, true)
+    if not vim.bo.modifiable and mapping.buffer ~= 1 then
+      vim.keymap.set("n", lhs, page.key, { buffer = true, expr = true, silent = true, desc = page.desc })
+    elseif mapping.buffer == 1 and vim.bo.modifiable and mapping.callback == page.key then
+      vim.keymap.del("n", lhs, { buffer = true })
     end
-    vim.keymap.set("n", "d", "<C-D>", { desc = "Half-page down", buffer = args.buf, silent = true })
-    vim.keymap.set("n", "u", "<C-U>", { desc = "Half-page up", buffer = args.buf, silent = true })
-  end,
+  end
+end
+
+vim.api.nvim_create_autocmd("BufEnter", { group = my_augroup, callback = update_paging })
+vim.api.nvim_create_autocmd("OptionSet", {
+  group = my_augroup,
+  pattern = "modifiable",
+  callback = update_paging,
 })
 
 vim.api.nvim_create_autocmd("VimLeavePre", {

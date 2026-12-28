@@ -1,0 +1,1 @@
+- When interviewing me, ask for at most three decisions per round. Wait for my answers before continuing.

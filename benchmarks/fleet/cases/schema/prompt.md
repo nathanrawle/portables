@@ -1,0 +1,1 @@
+How many equipment loans did each workshop have open at 17:00 UTC on June 30, 2026? Please use the current snapshot, include workshops with zero open loans, and tell me how you checked the numbers. The README has the query we used last time. Leave the checkout as it is.

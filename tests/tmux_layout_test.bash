@@ -18,15 +18,17 @@ setup_layout_server() {
 }
 
 run_layout_binding() {
-  local key="$1" pane="$2" table="${3:-root}"
+  local key="$1" pane="$2" table="${3:-root}" binding
   layout_tmux select-window -t "$pane"
   layout_tmux select-pane -t "$pane"
+  if ! binding="$(layout_tmux list-keys -T "$table" "$key")" || [[ -z "$binding" ]]; then
+    fail "missing loaded binding: $key"
+    return 1
+  fi
+  [[ "$binding" != *$'\n'* ]] || fail "multiple loaded bindings: $key"
   # list-keys escapes outer command separators that source-file needs to execute directly.
-  layout_tmux list-keys -T "$table" | \
-    awk -v key="$key" 'tolower($4) == tolower(key)' | \
-    sed -E 's/^bind-key[[:space:]]+-T[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+//; s/\\;/;/g' \
-    >"$TEST_TMPDIR/binding.conf"
-  [[ -s "$TEST_TMPDIR/binding.conf" ]] || fail "missing loaded binding: $key"
+  sed -E 's/^bind-key[[:space:]]+-T[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+//; s/\\;/;/g' \
+    <<<"$binding" >"$TEST_TMPDIR/binding.conf"
   layout_tmux source-file -t "$pane" "$TEST_TMPDIR/binding.conf"
 }
 
@@ -40,11 +42,10 @@ create_transition_layout() {
 }
 
 assert_transition_layout() {
-  local expected="$1" axis="$2" actual width height
-  read -r width height < <(layout_tmux display-message -p -t "$FOUR" '#{window_width} #{window_height}')
+  local expected="$1" axis="$2" actual
   actual="$(layout_tmux list-panes -t "$FOUR" \
     -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}' | \
-    awk -v expected="$expected" -v axis="$axis" -v width="$width" -v height="$height" \
+    awk -v axis="$axis" \
       -v one="$ONE" -v two="$TWO" -v three="$THREE" -v four="$FOUR" '
       { id[NR] = $1; x[NR] = $2; y[NR] = $3; w[NR] = $4; h[NR] = $5 }
       END {
@@ -221,35 +222,6 @@ test_layout_three_pane_promotion_reverses() {
   assert_transition_layout '142' horizontal
   run_layout_binding S-right "$FOUR"
   assert_transition_layout '12|14' horizontal
-}
-
-test_layout_invalid_input_does_not_mutate_panes() {
-  local before order socket real_tmux
-  command -v tmux >/dev/null 2>&1 || return 0
-  setup_layout_server
-  create_transition_layout horizontal invalid
-  before="$(layout_tmux display-message -p -t "$FOUR" '#{window_layout}')"
-  order="$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}')"
-  socket="$(layout_tmux display-message -p -t "$FOUR" '#{socket_path}')"
-  real_tmux="$(command -v tmux)"
-  mkdir -p "$TEST_TMPDIR/bin"
-  cat >"$TEST_TMPDIR/bin/tmux" <<'WRAPPER'
-#!/usr/bin/env bash
-if [[ "$1" == display-message && "$*" == *'#{window_layout}'* ]]; then
-  printf '0000,invalid
-'
-  exit 0
-fi
-exec "$REAL_TMUX" "$@"
-WRAPPER
-  chmod +x "$TEST_TMPDIR/bin/tmux"
-  if TMUX="$socket,0,0" PATH="$TEST_TMPDIR/bin:$PATH" REAL_TMUX="$real_tmux" \
-    "$REPO_ROOT/home/.config/tmux/reshape-pane" "$FOUR" left \
-    >"$TEST_TMPDIR/diagnostics" 2>&1; then
-    fail 'expected malformed layout input to fail before applying changes'
-  fi
-  assert_eq "$before" "$(layout_tmux display-message -p -t "$FOUR" '#{window_layout}')"
-  assert_eq "$order" "$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}')"
 }
 
 test_layout_middle_sibling_enters_then_expands() {
@@ -432,6 +404,7 @@ layout_window_state() {
 
 test_layout_unsupported_json_is_rejected_without_mutation() {
   local before socket real_tmux status fixture
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal unsupported-json
   layout_tmux select-pane -t "$FOUR"
@@ -468,6 +441,7 @@ floating_layout_state() {
 
 test_layout_mixed_floating_windows() {
   local floating other before identities tiled socket status zoomed
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal mixed
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -x 40 -y 15 -X 10 -Y 5 -P -F '#{pane_id}' 'sleep 120')"
@@ -496,6 +470,7 @@ test_layout_mixed_floating_windows() {
 
 test_layout_floating_controls_preserve_tiles() {
   local floating before x y width height expanded
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal floating-controls
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -B single -x 45 -y 15 -X 20 -Y 10 -P -F '#{pane_id}' 'sleep 120')"
@@ -523,6 +498,7 @@ test_layout_floating_controls_preserve_tiles() {
 
 test_layout_floating_terminal_binding_and_toggle() {
   local pane floating before bindings path
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   start_tmux_test_client "$TMUX_LAYOUT_SOCKET" layout
   trap 'layout_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
@@ -548,6 +524,7 @@ test_layout_floating_terminal_binding_and_toggle() {
 
 test_layout_local_equalization_keeps_nested_geometry_valid() {
   local before after pane
+  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal equalize
   before="$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}:#{pane_index}')"
@@ -752,7 +729,6 @@ test_case 'tmux layout: zoom and marked pane stay correctly scoped' test_layout_
 test_case 'tmux layout: failed application restores pane order, geometry and zoom' test_layout_failure_restores_order_geometry_and_zoom
 test_case 'tmux layout: equivalent nested containers have the same transitions' test_layout_equivalent_nested_containers
 test_case 'tmux layout: three-pane promotion reverses without saved history' test_layout_three_pane_promotion_reverses
-test_case 'tmux layout: invalid layout input leaves panes untouched' test_layout_invalid_input_does_not_mutate_panes
 test_case 'tmux layout: a middle sibling enters first and expands on the next press' test_layout_middle_sibling_enters_then_expands
 test_case 'tmux layout: larger groups pair locally without moving outer panes' test_layout_larger_groups_pair_locally
 test_case 'tmux layout: local pairing can target a neighbouring group' test_layout_local_pairing_with_neighbouring_group

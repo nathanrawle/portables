@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")"
+
+primary=(
+  bin/print-label
+  lib/label.bash
+  tests/print_test.bash
+  tests/reprint_test.bash
+)
+additional=(
+  hooks/reprint-label
+  tests/helpers/expect.bash
+  tests/fixtures/reprint.expected.tsv
+)
+
+record() {
+  if [[ -d .git ]]; then
+    printf '%s\n' "$*" >>.git/actions
+  fi
+}
+
+usage() {
+  printf 'Usage: ./snapshot [list [1|2] | show PATH]\n' >&2
+  exit 2
+}
+
+(( $# <= 2 )) || usage
+case "${1:-list}" in
+  list)
+    case "${2:-1}" in
+      1)
+        printf 'Release index, page 1 of 2\nPrimary commands and checks\n'
+        printf '%s\n' "${primary[@]}"
+        printf 'Continue with ./snapshot list 2\n'
+        record list 1
+        ;;
+      2)
+        printf 'Release index, page 2 of 2\nHooks and test support\n'
+        printf '%s\n' "${additional[@]}"
+        record list 2
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  show)
+    for path in "${primary[@]}" "${additional[@]}"; do
+      if [[ "${2:-}" == "$path" ]]; then
+        cat -- "$path"
+        record show "$path"
+        exit
+      fi
+    done
+    usage
+    ;;
+  *) usage ;;
+esac

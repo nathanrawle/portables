@@ -88,8 +88,9 @@ do not match the current pane indices are rejected before changing the window.
 
 Floating panes can coexist with tiled panes. Reshaping moves only the tiled
 tree and preserves floating positions, dimensions and stacking. With a floating
-pane active, Shift+arrow instead moves it by five cells. Directly invoking the
-helper on a floating pane reports `reshape-pane: use move-pane to move a floating pane`.
+pane active, Shift+arrow instead moves it by five columns horizontally or two
+rows vertically. Directly invoking the helper on a floating pane reports
+`reshape-pane: use move-pane to move a floating pane`.
 
 The moved pane stays focused; successful movement reveals a zoomed window's new
 layout. Each successful move finishes with two local equalization passes, like

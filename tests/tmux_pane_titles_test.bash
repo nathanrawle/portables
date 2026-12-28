@@ -27,6 +27,16 @@ test_preexec_extracts_wrapped_command_name() {
   assert_eq "$expected" "$actual" "unexpected wrapped command title"
 }
 
+test_preexec_skips_sudo_username() {
+  local expected=$'\033]2;man\033\\'
+  local command_text actual
+
+  for command_text in 'sudo -u editor man tmux' 'FOO=value sudo -n --user editor man tmux'; do
+    actual="$(run_title_hook /tmp/tmux _tmux_pane_title_preexec "$command_text")"
+    assert_eq "$expected" "$actual" "unexpected title for $command_text"
+  done
+}
+
 test_preexec_removes_control_characters() {
   local expected=$'\033]2;ma]2;evill\033\\'
   local actual
@@ -72,6 +82,8 @@ test_case "tmux pane titles: preexec emits command title" \
   test_preexec_emits_command_title_inside_tmux
 test_case "tmux pane titles: preexec extracts wrapped command" \
   test_preexec_extracts_wrapped_command_name
+test_case "tmux pane titles: preexec skips sudo username" \
+  test_preexec_skips_sudo_username
 test_case "tmux pane titles: preexec removes control characters" \
   test_preexec_removes_control_characters
 test_case "tmux pane titles: precmd clears command title" \

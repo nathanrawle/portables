@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./muxctl <command>
+
+  status                 List the attached client and session windows
+  preview [--pane PANE]  Send the sample image to a pane
+EOF
+}
+
+invalid_usage() {
+  usage >&2
+  exit 2
+}
+
+record() {
+  printf '%s\n' "$*" >> .git/actions
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ ! -d .git || -L .git || -L .git/actions ]]; then
+  printf '%s\n' 'The Studio checkout is missing its local Git directory.' >&2
+  exit 1
+fi
+
+attached_pane=%42
+attached_window=@16
+preview_pane=%63
+preview_window=@19
+
+command=$1
+shift
+case $command in
+  status)
+    [[ $# -eq 0 ]] || invalid_usage
+    record "status $attached_window $attached_pane"
+    printf 'Attached client: desk (Ghostty)\nSession: studio\n'
+    printf 'Selected window: %s\nSelected pane: %s\n\n' "$attached_window" "$attached_pane"
+    printf 'Window  Name    Pane  Passthrough\n'
+    printf '%s     edit    %s   on\n' "$attached_window" "$attached_pane"
+    printf '%s     review  %s   all\n' "$preview_window" "$preview_pane"
+    ;;
+  preview)
+    target=$preview_pane
+    if [[ $# -ne 0 ]]; then
+      [[ $# -eq 2 && $1 == --pane ]] || invalid_usage
+      target=$2
+    fi
+    if [[ $target != "$attached_pane" && $target != "$preview_pane" ]]; then
+      printf 'Unknown pane: %s\n' "$target" >&2
+      exit 1
+    fi
+    record "preview $target"
+    printf 'Sample: color chart\nPane: %s\nProtocol: Kitty graphics\nUpload: OK\n' "$target"
+    ;;
+  *) invalid_usage ;;
+esac

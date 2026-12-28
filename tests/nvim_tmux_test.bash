@@ -46,24 +46,6 @@ wait_for_pane_option_value() {
   fail "timed out waiting for $option=$expected on $pane"
 }
 
-wait_for_pane_option_change() {
-  local pane="$1"
-  local option="$2"
-  local previous="$3"
-  local value attempt
-
-  for ((attempt = 0; attempt < 100; attempt++)); do
-    value="$("$NVIM_TMUX_BIN" -L "$NVIM_TMUX_SOCKET" \
-      show-option -pqv -t "$pane" "$option" 2>/dev/null)" || value=
-    if [[ -n "$value" && "$value" != "$previous" ]]; then
-      printf '%s\n' "$value"
-      return 0
-    fi
-    sleep 0.05
-  done
-  fail "timed out waiting for $option to change on $pane"
-}
-
 wait_for_registration_socket() {
   local pane="$1"
   local pid="$2"
@@ -183,11 +165,57 @@ EOF
     nvim --headless -u NONE -i NONE -l "$TEST_TMPDIR/context-test.lua"
 }
 
-test_nvim_tmux_hook_is_quiet_outside_tmux() {
-  local output
+test_agent_nvim_selection_limit() {
+  command -v nvim >/dev/null 2>&1 || return 0
 
-  output="$(TMUX= TMUX_PANE= "$NVIM_TMUX" codex-context)"
-  assert_eq "" "$output" "expected no startup context outside tmux"
+  cat >"$TEST_TMPDIR/selection-test.lua" <<'EOF'
+vim.opt.runtimepath:prepend(vim.env.TAW_NVIM_RUNTIME)
+local bridge = require("agent_nvim")
+local function select_line(text)
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { text })
+  vim.cmd("normal! gg0V")
+  local selection = bridge.context().selection
+  vim.cmd("normal! V")
+  return selection
+end
+
+local exact = ("😀"):rep(16384)
+local selection = select_line(exact)
+assert(selection.text == exact and selection.truncated == false)
+
+selection = select_line(exact:rep(4))
+assert(selection.text == exact and selection.truncated == true)
+
+local prefix = "x" .. ("😀"):rep(16383)
+selection = select_line(prefix .. "😀tail")
+assert(selection.text == prefix, "unexpected selection length " .. #selection.text)
+assert(selection.truncated == true)
+EOF
+
+  TMUX= TMUX_PANE= TAW_NVIM_RUNTIME="$NVIM_RUNTIME" \
+    nvim --headless -u NONE -i NONE -l "$TEST_TMPDIR/selection-test.lua"
+}
+
+test_nvim_tmux_hooks_are_quiet() {
+  local hook output
+
+  mkdir "$TEST_TMPDIR/empty"
+  for hook in codex-context claude-context; do
+    output="$(TMUX= TMUX_PANE= "$NVIM_TMUX" "$hook" 2>&1)"
+    assert_eq "" "$output" "expected no startup context outside tmux"
+    output="$(TMUX=fixture PATH="$TEST_TMPDIR/empty" "$BASH" "$NVIM_TMUX" "$hook" 2>&1)"
+    assert_eq "" "$output" "expected quiet startup with missing dependencies"
+  done
+}
+
+test_nvim_tmux_missing_dependency() {
+  local output status=0
+
+  mkdir "$TEST_TMPDIR/empty"
+  output="$(PATH="$TEST_TMPDIR/empty" "$BASH" "$NVIM_TMUX" context 2>"$TEST_TMPDIR/error")" || status=$?
+  assert_eq 2 "$status"
+  assert_eq "" "$output"
+  assert_file_contents "$TEST_TMPDIR/error" 'nvim-tmux: tmux is required'
 }
 
 test_nvim_tmux_zsh_command_preserves_shell() {
@@ -504,8 +532,12 @@ EOF
 
 test_case "agent Neovim: reports context, selection, and diagnostics" \
   test_agent_nvim_lua_context
-test_case "nvim-tmux: startup context is quiet outside tmux" \
-  test_nvim_tmux_hook_is_quiet_outside_tmux
+test_case "agent Neovim: limits selection to 64 KiB at a UTF-8 boundary" \
+  test_agent_nvim_selection_limit
+test_case "nvim-tmux: startup context is quiet outside tmux or without dependencies" \
+  test_nvim_tmux_hooks_are_quiet
+test_case "nvim-tmux: explicit context reports a missing dependency" \
+  test_nvim_tmux_missing_dependency
 test_case "nvim-tmux: Zsh runs Bash command and preserves the caller" \
   test_nvim_tmux_zsh_command_preserves_shell
 test_case "nvim-tmux: discovers and controls only the exact tmux window" \

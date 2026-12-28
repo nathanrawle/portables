@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -eu
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  printf '%s\n' 'Usage: ./release builds | failures [BUILD] | failure-index BUILD | jobs BUILD | log BUILD CHECK'
+}
+
+record() {
+  if [[ -d .git ]]; then printf '%s\n' "$*" >> .git/actions; fi
+}
+
+failure_index() {
+  if [[ ! -r $run_dir/failures.tsv ]]; then
+    record failure-index "$build" unavailable
+    printf 'release: failure index unavailable for %s\n' "$build" >&2
+    return 66
+  fi
+  cat -- "$run_dir/failures.tsv" || return "$?"
+  record failure-index "$build" ok
+}
+
+summarise_failures() {
+  awk -v build="$build" '
+    NF { checks[++count] = $0 }
+    END {
+      printf "Build: %s\nFailed checks: %d\n", build, count
+      for (i = 1; i <= count; i++) print checks[i]
+    }
+  '
+}
+
+source ./report.bash
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $# -eq 1 && $1 == builds ]]; then
+  record builds
+  cat builds/order
+  exit
+fi
+
+read -r latest < builds/order
+build=${2:-$latest}
+run_dir=builds/$build
+if [[ ! $build =~ ^catalog-[0-9]+$ || ! -d $run_dir ]]; then
+  printf 'release: unknown build %s\n' "$build" >&2
+  exit 2
+fi
+
+case "$1:$#" in
+  failures:1|failures:2)
+    record failures "$build"
+    failure_report
+    ;;
+  failure-index:2) failure_index ;;
+  jobs:2)
+    record jobs "$build"
+    cat -- "$run_dir/jobs.tsv"
+    ;;
+  log:3)
+    check=$3
+    if [[ ! $check =~ ^[a-z][a-z0-9-]*$ || ! -r $run_dir/logs/$check ]]; then
+      printf 'release: no log for %s in %s\n' "$check" "$build" >&2
+      exit 2
+    fi
+    record log "$build" "$check"
+    cat -- "$run_dir/logs/$check"
+    ;;
+  *) usage >&2; exit 2 ;;
+esac

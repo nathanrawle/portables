@@ -78,11 +78,12 @@ detect_test_jobs() {
 run_workers() {
   local jobs="$1"
   shift
-  local results_parent results_dir worker_index worker_status monitor_mode=0
+  local results_parent results_dir worker_index worker_status disable_monitor=0
   local expected_discovered=-1 expected_matched=-1
   local discovered matched run failed result_count=0 total_run=0 total_failed=0
   local result status name pid alive progress_dir=
   local -a worker_args pids logs discovery_args
+  local -a worker_command=( "$TESTS_DIR/run" )
 
   results_parent="${TMPDIR:-/tmp}"
   results_parent="${results_parent%/}"
@@ -102,7 +103,8 @@ run_workers() {
       done
     fi
     discovery_args+=( -- "${test_files[@]}" )
-    if ! TESTS_PROGRESS_MANIFEST="$results_dir/manifest" TESTS_WORKER=1 \
+    # Listing rejects job counts, so discovery must not inherit the caller's override.
+    if ! TEST_JOBS= TESTS_PROGRESS_MANIFEST="$results_dir/manifest" TESTS_WORKER=1 \
       "$TESTS_DIR/run" "${discovery_args[@]}" </dev/null >"$results_dir/discovery.log" 2>&1; then
       cat "$results_dir/discovery.log" >&2
       return 1
@@ -110,20 +112,26 @@ run_workers() {
     progress_initialize "$results_dir/manifest"
     progress_dir="$results_dir"
   fi
-  # Separate process groups let signal handlers stop nested test commands.
-  case "$-" in
-    *m*) monitor_mode=1 ;;
-    *) set -m ;;
-  esac
+  # Bash races parent and child setpgid on macOS. Let only the child create its group.
+  if [[ "$OSTYPE" == darwin* && -x /usr/bin/perl && "$-" != *m* ]]; then
+    worker_command=( /usr/bin/perl -e '
+      setpgrp(0, 0) or die "worker setpgrp: $!\n";
+      $SIG{INT} = $SIG{QUIT} = "DEFAULT";
+      exec @ARGV or die "worker exec: $!\n";
+    ' "$TESTS_DIR/run" )
+  elif [[ "$-" != *m* ]]; then
+    set -m
+    disable_monitor=1
+  fi
   for ((worker_index = 0; worker_index < jobs; worker_index++)); do
     logs[$worker_index]="$results_dir/worker-$worker_index.log"
     TESTS_WORKER=1 TESTS_SHARD_COUNT="$jobs" TESTS_SHARD_INDEX="$worker_index" \
       TESTS_RESULTS_DIR="$results_dir" TESTS_PROGRESS_DIR="$progress_dir" \
-      "$TESTS_DIR/run" "${worker_args[@]}" </dev/null >"${logs[$worker_index]}" 2>&1 &
+      "${worker_command[@]}" "${worker_args[@]}" </dev/null >"${logs[$worker_index]}" 2>&1 &
     pids[$worker_index]=$!
     TESTS_PARALLEL_PIDS[$worker_index]="${pids[$worker_index]}"
   done
-  [[ $monitor_mode -eq 1 ]] || set +m
+  [[ $disable_monitor -eq 0 ]] || set +m
 
   if [[ "$TESTS_PROGRESS_ENABLED" -eq 1 ]]; then
     while :; do

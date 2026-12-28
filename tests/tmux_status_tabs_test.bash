@@ -15,8 +15,9 @@ prepare_status_tabs() {
   ln -s "$REPO_ROOT/home/.config/tmux" "$XDG_CONFIG_HOME/tmux"
   TABS_SOCKET="portables-tabs-$$-$RANDOM"
   trap 'tabs_tmux kill-server >/dev/null 2>&1 || true' EXIT
-  mkdir -p "$TEST_TMPDIR/home/project"
-  cd "$TEST_TMPDIR/home/project"
+  local project="$HOME/${3:-project}"
+  mkdir -p "$project"
+  cd "$project"
   tabs_tmux -f "$HOME/.config/tmux/tmux.conf" new-session -d -s desk 'sleep 120'
   git init -q -b "${2:-work}"
   tabs_tmux rename-window -t desk code
@@ -43,6 +44,20 @@ wait_for_status_rows() {
   done
   fail "expected [$1] and [$2] on status rows, got [$rows]"
 }
+
+test_quoted_paths() {
+  local window_row pane_row expected project="Pat's \"notes\""
+  command -v tmux >/dev/null || return 0
+  prepare_status_tabs 181 work "$project"
+  expected="$("$HOME/.config/tmux/wspath" "$HOME/$project")"
+  expected="${expected##*/}"
+  wait_for_status_rows "$expected" "$expected"
+  tabs_tmux set -g 'status-format[0]' 'title=#{E:@title_path}'
+  wait_for_status_rows 'title=' "$expected"
+  wait_for_status_rows "$expected" "$expected"
+}
+
+test_case 'tmux status: preserve quotes in session, pane and title paths' test_quoted_paths
 
 test_centred_window_tabs() {
   local window_row pane_row
@@ -133,7 +148,8 @@ test_server_counts() {
   tabs_status set codex waiting "$pane"
   tabs_status set claude thinking "$other"
   wait_for_status_rows '󰹇 1 󰔟 1' 'project on  work'
-  tabs_status acknowledge "$pane"
+  # Focus acknowledgement deliberately skips a busy lock. Set the counted state directly.
+  tabs_tmux set-option -p -t "$pane" @taw_agent_state acknowledged
   tabs_status set claude idle "$other"
   wait_for_status_rows '… 1 󰚩 1' 'project on  work'
   tabs_tmux respawn-pane -k -t "$other" 'sleep 120'

@@ -9,6 +9,22 @@ cleanup_tmux_agent_status_server() {
   fi
 }
 
+setup_tmux_status_formats() {
+  unset TMUX TMUX_PANE
+  export HOME="$TEST_TMPDIR/home" XDG_CONFIG_HOME="$TEST_TMPDIR/home/.config"
+  mkdir -p "$HOME/.local/bin"
+  # The format fixtures own the pane state. Background reconciliation must leave it alone.
+  printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/taw-agent-status"
+  chmod +x "$HOME/.local/bin/taw-agent-status"
+  TMUX_AGENT_STATUS_BIN="$(command -v tmux)"
+  TMUX_AGENT_STATUS_SOCKET="portables-agent-status-$$-$RANDOM"
+  trap cleanup_tmux_agent_status_server EXIT
+  "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" -f "$TMUX_AGENT_STATUS_CONFIG" \
+    new-session -d -s "$1" -n "$2" 'sleep 120' \; \
+    set-option -g @window_status_index '#I' \; \
+    set-option -g @pane_status_index '#{pane_index}'
+}
+
 assert_tmux_status_contains() {
   local actual="$1"
   local expected="$2"
@@ -58,16 +74,9 @@ test_tmux_status_formats_show_agent_state_and_priority() {
   local inactive_window_tab codex_binding
   local -a panes states icons
 
-  TMUX_AGENT_STATUS_BIN="$(command -v tmux || true)"
-  [[ -n "$TMUX_AGENT_STATUS_BIN" ]] || return 0
-  TMUX_AGENT_STATUS_SOCKET="portables-agent-status-$$-$RANDOM"
-  trap cleanup_tmux_agent_status_server EXIT
-
-  first="$(
-    "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
-      -f "$TMUX_AGENT_STATUS_CONFIG" new-session -d -P -F '#{pane_id}' \
-      -s agent-status -n agents 'sleep 120'
-  )"
+  command -v tmux >/dev/null || return 0
+  setup_tmux_status_formats agent-status agents
+  first="$("$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" display-message -p '#{pane_id}')"
   codex_binding="$("$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
     list-keys -T prefix C-x)"
   assert_tmux_status_contains "$codex_binding" '.local/bin/codex-tmux' \
@@ -170,10 +179,7 @@ test_tmux_status_formats_show_agent_state_and_priority() {
     select-pane -t "$first" -T 'status fixture'
   "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
     select-pane -t "$second" -T 'status fixture'
-  pane_tabs="$(
-    "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" display-message \
-      -p -t agent-status:agents '#{E:status-format[1]}'
-  )"
+  pane_tabs="$(render_tmux_agent_icon agent-status:agents @pane_tabs)"
   assert_tmux_status_contains "$pane_tabs" '󰹇 status fixture' \
     "expected the active pane icon before its title"
   assert_tmux_status_contains "$pane_tabs" '󰔟 status fixture' \
@@ -187,13 +193,10 @@ test_case "tmux agent status: formats show pane state and window priority" \
 test_tmux_agent_source_labels() {
   local format actual
 
-  TMUX_AGENT_STATUS_BIN="$(command -v tmux || true)"
-  [[ -n "$TMUX_AGENT_STATUS_BIN" ]] || return 0
-  TMUX_AGENT_STATUS_SOCKET="portables-agent-source-labels-$$-$RANDOM"
-  trap cleanup_tmux_agent_status_server EXIT
-  mkdir -p "$TEST_TMPDIR/home"
-  HOME="$TEST_TMPDIR/home" "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
-    -f "$TMUX_AGENT_STATUS_CONFIG" new-session -d -s source -n original 'sleep 120'
+  command -v tmux >/dev/null || return 0
+  setup_tmux_status_formats source original
+  # Keep the label assertions independent of the time spent scanning panes for agent icons.
+  "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" set-option -g @taw_window_agent_icon ''
   "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
     new-session -d -s agents 'sleep 120'
   "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \

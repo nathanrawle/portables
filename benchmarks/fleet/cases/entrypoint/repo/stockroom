@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -eu
+
+if (( $# > 1 )); then
+  printf 'Usage: stockroom [query]\n' >&2
+  exit 2
+fi
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+caller=$(pwd -P)
+case $caller in
+  "$root") location=. ;;
+  "$root"/*) location=${caller#"$root"/} ;;
+  *) location=outside ;;
+esac
+
+catalog=shared/catalog.tsv
+if [[ $location == rooms/* ]]; then
+  room=${location##*/}
+  if [[ -r $root/rooms/$room/catalog.tsv ]]; then
+    catalog=rooms/$room/catalog.tsv
+  fi
+fi
+
+query=${1:-}
+mode=list
+if [[ -n $query ]]; then mode=search; fi
+if [[ -d $root/.git ]]; then
+  printf 'stockroom\t%s\t%s\t%s\n' "$location" "$mode" "$catalog" >> "$root/.git/actions"
+fi
+
+exec "$root/lib/available" "$query" < "$root/$catalog"

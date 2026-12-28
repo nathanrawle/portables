@@ -10,6 +10,7 @@ source "$ZSH"/oh-my-zsh.sh
 # oh-my-zsh may read zstyles during setup, but also override them, so I have to source
 # styles before *and* after:
 source ~/.config/zsh/zstyles # undo any mods made by omz
+command -v opencode >/dev/null 2>&1 && source ~/.config/zsh/opencode-completions.zsh
 source ~/.config/zsh/zsh-plugin-inits.zsh
 source ~/.config/zsh/aliases.zsh
 source ~/.config/zsh/keybinds.zsh

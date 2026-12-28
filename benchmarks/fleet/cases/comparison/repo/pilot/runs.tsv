@@ -1,0 +1,13 @@
+ticket	project	workload	workflow	lead_minutes	helper_minutes
+C01	Loam	routine	Relay	7	11
+C01	Loam	routine	Desk	12	0
+C02	Fallow	routine	Relay	8	10
+C02	Fallow	routine	Desk	14	0
+C03	Shoal	routine	Relay	9	11
+C03	Shoal	routine	Desk	16	0
+C04	Loam	unfamiliar	Relay	8	13
+C04	Loam	unfamiliar	Desk	15	0
+C05	Lintel	unfamiliar	Relay	11	12
+C05	Lintel	unfamiliar	Desk	17	0
+C06	Fallow	unfamiliar	Relay	11	11
+C06	Fallow	unfamiliar	Desk	16	0

@@ -11,16 +11,16 @@ return {
     "catppuccin/nvim",
     name = "catppuccin",
     priority = 1000,
-    lazy = (vim.g.default_colorscheme ~= "catpuccin"),
-    config = (vim.g.default_colorscheme == "catpuccin") and function()
-      vim.cmd.colorscheme("catpuccin")
+    lazy = (vim.g.default_colorscheme ~= "catppuccin"),
+    config = (vim.g.default_colorscheme == "catppuccin") and function()
+      vim.cmd.colorscheme("catppuccin")
     end or nil,
   },
   {
     "rose-pine/neovim",
     name = "rose-pine",
     priority = 1000,
-    lazy = (vim.g.default_colorscheme ~= "catpuccin"),
+    lazy = (vim.g.default_colorscheme ~= "rose-pine"),
     config = (vim.g.default_colorscheme == "rose-pine") and function()
       vim.cmd.colorscheme("rose-pine")
     end or nil,
