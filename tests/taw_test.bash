@@ -966,6 +966,8 @@ test_explicit_normal_branch_rejects_refs_remotes_prefix() {
 
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
+  git -C "$repo" branch refs/remotes/origin/topic main
+  git -C "$repo" show-ref --verify --quiet refs/heads/refs/remotes/origin/topic
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
