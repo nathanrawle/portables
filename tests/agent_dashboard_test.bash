@@ -1573,8 +1573,10 @@ test_dashboard_preserves_state_when_rebuild_fails() {
     run_dashboard "$wrapper" open
   first_session="$(awk -F '\t' '$1 == "terminal" { print $3; exit }' \
     "$TEST_TMPDIR/dashboard.state")"
-  second_session="$(awk -F '\t' '$1 == "terminal" { print $3; exit }' \
-    "$TEST_TMPDIR/dashboard.state" | tail -n 1)"
+  second_session="$(awk -F '\t' '$1 == "terminal" && ++count == 2 { print $3; exit }' \
+    "$TEST_TMPDIR/dashboard.state")"
+  [[ -n "$first_session" && -n "$second_session" && "$first_session" != "$second_session" ]] || \
+    fail "expected two distinct private sessions before rebuild"
   old_state="$(<"$TEST_TMPDIR/dashboard.state")"
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
