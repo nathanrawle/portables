@@ -1,5 +1,7 @@
 # Do the personal defaults change agent behaviour?
 
+For editable projects with skills, system guidance and local tool variants, use the [fleet eval](../fleet/README.md). The runner's `--fleet` mode accepts profile directories and has a separate offline preparation step.
+
 Compare the [personal defaults](../../home/.codex/AGENTS.md) with no global instructions, a draft or the previous version. See the [Codex and Claude comparison](comparison.md) for results and the [research note](../../docs/global-instructions-research.md) for the design. The [first pilot](pilot.md) used an earlier harness.
 
 ## Run a comparison

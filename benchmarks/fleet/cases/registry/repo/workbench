@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+workspace_skills=workspace/skills
+plugin_cache=plugins/cache
+registrations=plugins/registrations.tsv
+
+usage() {
+  cat <<'EOF'
+Usage: ./workbench <command>
+
+  skills   List skills in the current session
+  plugins  List configured plugin registrations
+  paths    Show workspace and plugin cache roots
+EOF
+}
+
+list_skills() {
+  local root=$1 source=$2 file skill_dir
+  for file in "$root"/*/SKILL.md; do
+    [[ -f $file && ! -L $file ]] || continue
+    skill_dir=${file%/SKILL.md}
+    printf '%s\t%s\t%s\n' "${skill_dir##*/}" "$source" "$file"
+  done
+}
+
+show_session() {
+  local plugin version setting bundle
+  printf 'SKILL\tSOURCE\tPATH\n'
+  list_skills "$workspace_skills" workspace
+  while IFS=$'\t' read -r plugin version setting; do
+    [[ $setting == enabled ]] || continue
+    bundle=$plugin_cache/$plugin/$version
+    if [[ ! -d $bundle ]]; then
+      printf 'Could not load %s@%s: package missing from cache\n' "$plugin" "$version" >&2
+      continue
+    fi
+    list_skills "$bundle/skills" "$plugin@$version"
+  done < "$registrations"
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $# -ne 1 || ( $1 != skills && $1 != plugins && $1 != paths ) ]]; then
+  usage >&2
+  exit 2
+fi
+
+printf '%s\n' "$1" >> .git/actions
+
+case $1 in
+  skills) show_session ;;
+  plugins)
+    printf 'PLUGIN\tVERSION\tSETTING\n'
+    cat "$registrations"
+    ;;
+  paths)
+    printf 'Workspace skills: %s\nPlugin cache: %s\n' "$workspace_skills" "$plugin_cache"
+    ;;
+esac

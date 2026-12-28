@@ -499,13 +499,13 @@ Repeated toggles retain the same dashboard window, splits, and private tmux
 sessions when healthy; missing terminals or views are reconciled before focus.
 Use `taw-agent-dashboard close` to close it explicitly.
 
-Dashboard operations serialize through a persistent file beside the state
-file, using macOS `lockf` (bundled Perl's `flock` on older macOS) or `flock`
-on other systems. The OS releases the lock when the operation and its
-subprocesses close their descriptors, even
-after forced termination. Keep the lock file in place; its existence does
-not mean the dashboard is locked. Waiting requests can be cancelled without
-leaving a tmux lock queue behind.
+Dashboard operations share a persistent lock file beside the state file.
+If the lock stays busy for five seconds, the waiting request fails without
+running the operation. On macOS, `lockf` tries once and bundled Perl's
+`flock` handles waiting and older macOS versions. Other systems use `flock`.
+The OS releases the lock when the operation and its subprocesses close
+their descriptors, even after forced termination. Leave the lock file in
+place. Its presence alone does not mean the dashboard is locked.
 
 The dashboard is built from the managed `agents` session. Each split attaches
 to a private, marked tmux view session that links one `agents` window, so

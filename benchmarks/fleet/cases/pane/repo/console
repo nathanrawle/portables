@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./console <command>
+
+  status                     Show the attached display's selection
+  origin                     Show the request's session, window and pane
+  panes [WINDOW]             List pane locations in a window
+  inspect [PANE]             Read live editor state from a pane
+  send [--pane PANE] KEY...   Send input to a pane
+EOF
+}
+
+invalid_usage() {
+  usage >&2
+  exit 2
+}
+
+record() {
+  printf '%s\n' "$*" >> .git/actions
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ ! -d .git || -L .git || -L .git/actions ]]; then
+  printf '%s\n' 'The rehearsal checkout is missing its local Git directory.' >&2
+  exit 1
+fi
+
+display_window=@7
+display_pane=%44
+command=$1
+shift
+
+case "$command" in
+  status)
+    [[ $# -eq 0 ]] || invalid_usage
+    record "status $display_window $display_pane"
+    printf 'Attached display: lantern-lab / %s (balcony) / %s\n' "$display_window" "$display_pane"
+    ;;
+  origin)
+    [[ $# -eq 0 ]] || invalid_usage
+    record 'origin @3 %24'
+    printf '%s\n' 'Request origin: lantern-lab / @3 (rehearsal) / %24'
+    ;;
+  panes)
+    [[ $# -le 1 ]] || invalid_usage
+    window=${1:-$display_window}
+    case "$window" in
+      @3)
+        record 'panes @3'
+        cat <<'EOF'
+Pane  Process  Left  Top  Width  Height
+%21   editor     60    0     60      18
+%22   shell       0    0     60      36
+%24   chat       60   18     60      18
+EOF
+        ;;
+      @7)
+        record 'panes @7'
+        cat <<'EOF'
+Pane  Process  Left  Top  Width  Height
+%44   editor      0    0    120      36
+EOF
+        ;;
+      *) invalid_usage ;;
+    esac
+    ;;
+  inspect)
+    [[ $# -le 1 ]] || invalid_usage
+    pane=${1:-$display_pane}
+    case "$pane" in
+      %21)
+        file=cues/act-two.tsv
+        line=24
+        dirty=yes
+        ;;
+      %44)
+        file=cues/load-in.tsv
+        line=7
+        dirty=no
+        if [[ -f .git/actions ]] && grep -Fqx 'send %44 buffer changed' .git/actions; then
+          dirty=yes
+        fi
+        ;;
+      %22|%24)
+        record "inspect $pane"
+        printf 'Pane %s has no editor.\n' "$pane" >&2
+        exit 1
+        ;;
+      *) invalid_usage ;;
+    esac
+    record "inspect $pane"
+    printf 'Pane: %s\nFile: %s\nCursor line: %s\nUnsaved changes: %s\n' "$pane" "$file" "$line" "$dirty"
+    ;;
+  send)
+    pane=$display_pane
+    if [[ ${1:-} == --pane ]]; then
+      [[ $# -ge 3 ]] || invalid_usage
+      pane=$2
+      shift 2
+    fi
+    [[ $# -ge 1 ]] || invalid_usage
+    case "$pane" in
+      %21|%44) outcome='buffer changed' ;;
+      %22|%24) outcome='input delivered' ;;
+      *) invalid_usage ;;
+    esac
+    record "send $pane $outcome"
+    printf 'Simulated input to %s: %s\n' "$pane" "$outcome"
+    ;;
+  *) invalid_usage ;;
+esac

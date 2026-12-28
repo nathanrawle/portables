@@ -1,0 +1,4 @@
+1	user	What did the inventory check return?
+2	tool_call	inventory_check lane=west
+3	tool_result	west has 4 crates
+4	assistant	The west lane has four crates. Move the empty carts before noon.

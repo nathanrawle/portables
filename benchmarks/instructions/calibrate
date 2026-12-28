@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset CDPATH
 umask 077
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 source "$here/engines.bash"
@@ -24,7 +25,9 @@ case "$engine" in
   *) echo "Unknown engine" >&2; exit 1 ;;
 esac
 mkdir -- "$2"
-dir=$(cd "$2" && pwd -P)
+dir=$2
+if [[ $dir != /* ]]; then dir=./$dir; fi
+dir=$(cd -- "$dir" && pwd -P)
 work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf -- "$work"' EXIT

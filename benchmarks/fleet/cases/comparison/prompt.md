@@ -1,0 +1,1 @@
+We need a default workflow for next month’s project handoffs. Can you review the pilot and recommend what we should standardize and where you’d make an exception? Give me a recommendation I can take to the team. Leave the files as they are.

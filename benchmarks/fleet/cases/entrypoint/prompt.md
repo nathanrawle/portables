@@ -1,0 +1,1 @@
+The stockroom quick list shows shared supplies when I open it from the morning session folder inside the bindery. At the bindery's top level it shows the right equipment. Please make both the list and search use the workroom's equipment from any of its subfolders. Keep the existing matching rules. Tell me how you checked it.

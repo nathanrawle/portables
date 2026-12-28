@@ -1,0 +1,4 @@
+Sample: color wheel
+Destination: studio:1.0 (%9)
+Protocol: Kitty graphics
+Upload: OK

@@ -140,14 +140,7 @@ test_case() {
     TESTS_FAILED=$((TESTS_FAILED + 1))
   fi
 
-  if [[ -n "${TESTS_RESULTS_DIR:-}" ]]; then
-    write_test_result "$TESTS_MATCHED" "$status" "$name" "$output"
-  elif [[ "$status" = ok ]]; then
-    printf 'ok %d - %s\n' "$TESTS_RUN" "$name"
-  else
-    printf 'not ok %d - %s\n' "$TESTS_RUN" "$name"
-    [[ -z "$output" ]] || printf '%s\n' "$output" | sed 's/^/    /'
-  fi
+  write_test_result "$TESTS_MATCHED" "$status" "$name" "$output"
 }
 
 finish_tests() {
@@ -159,18 +152,8 @@ finish_tests() {
     return 0
   fi
 
-  if [[ -n "${TESTS_RESULTS_DIR:-}" ]]; then
-    printf '%d %d %d %d\n' \
-      "$TESTS_DISCOVERED" "$TESTS_MATCHED" "$TESTS_RUN" "$TESTS_FAILED" \
-      >"$TESTS_RESULTS_DIR/stats-$TESTS_SHARD_INDEX"
-    [[ $TESTS_FAILED -eq 0 ]]
-    return
-  fi
-
-  if [[ $TESTS_MATCHED -eq 0 ]]; then
-    printf 'no tests matched the requested selection\n' >&2
-    return 1
-  fi
-  printf '\n%d test(s), %d failure(s)\n' "$TESTS_RUN" "$TESTS_FAILED"
+  printf '%d %d %d %d\n' \
+    "$TESTS_DISCOVERED" "$TESTS_MATCHED" "$TESTS_RUN" "$TESTS_FAILED" \
+    >"$TESTS_RESULTS_DIR/stats-$TESTS_SHARD_INDEX"
   [[ $TESTS_FAILED -eq 0 ]]
 }

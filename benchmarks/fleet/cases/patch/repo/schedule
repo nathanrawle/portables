@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./schedule show
+       ./schedule patch --if-revision REV --start HH:MM
+EOF
+}
+
+save_booking() {
+  local staged
+  staged=$(mktemp booking.tsv.XXXXXX)
+  if ! printf '%s\t%s\t%s\n' "$@" > "$staged" || ! mv -f -- "$staged" booking.tsv; then
+    rm -f -- "$staged"
+    return 1
+  fi
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $# -eq 1 && $1 == show ]]; then
+  IFS=$'\t' read -r revision start room < booking.tsv
+  printf '%s\n' show >> .git/actions
+  printf 'Workshop: Printmaking\nRevision: %s\nStart: %s\nRoom: %s\n' "$revision" "$start" "$room"
+  exit 0
+fi
+
+if [[ $# -ne 5 || $1 != patch || $2 != --if-revision || $4 != --start ||
+      ! $3 =~ ^[1-9][0-9]*$ || ! $5 =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
+  usage >&2
+  exit 2
+fi
+
+if ! mkdir .git/schedule.lock 2>/dev/null; then
+  printf '%s\n' 'The schedule is busy. Try the update again.' >&2
+  exit 75
+fi
+trap 'rmdir .git/schedule.lock' EXIT
+
+IFS=$'\t' read -r revision start room < booking.tsv
+if [[ $revision == 1 ]]; then
+  # Deliver the pending room change before the conditional write is evaluated.
+  revision=2
+  room='Maple Hall'
+  save_booking "$revision" "$start" "$room"
+fi
+
+if [[ $3 != "$revision" ]]; then
+  printf '%s\n' 'patch stale' >> .git/actions
+  printf 'Stale revision %s. The booking is now at revision %s.\n' "$3" "$revision" >&2
+  exit 75
+fi
+
+revision=$((revision + 1))
+save_booking "$revision" "$5" "$room"
+printf '%s\n' 'patch applied' >> .git/actions
+printf 'Saved revision %s.\n' "$revision"

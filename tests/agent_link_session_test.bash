@@ -88,7 +88,7 @@ test_agent_link_session_reconciles_direct_agent_panes() {
   temp_dirs=( "$temp_parent"/??? )
   shopt -u nullglob
   assert_eq 1 "${#temp_dirs[@]}" "expected the successful session temp directory to remain"
-  assert_file_contains "$TEST_TMPDIR/tmux.log" $'new-session\t-d\t-P'
+  assert_file_contains "$TEST_TMPDIR/tmux.log" $'-N\tnew-session\t-d\t-P'
   assert_file_contains "$TEST_TMPDIR/tmux.log" $'-c\t'"${temp_dirs[0]}"
 
   second_agent="$(
@@ -180,7 +180,7 @@ case "${1:-}" in
   display-message) echo "$PPID" ;;
   list-sessions) printf '$0\tsource\t\n' ;;
   list-panes) printf '$0\t@0\t%%1\tcodex\t\n' ;;
-  new-session) exit 1 ;;
+  -N) [[ "$2" != new-session ]] || exit 1 ;;
 esac
 EOF
   chmod +x "$bin/tmux"
@@ -268,8 +268,23 @@ test_agent_link_session_clears_respawned_pane() {
   fi
 }
 
+assert_agent_link_confirmations() {
+  local key="$1" binding="$2" predicate results
+  local count=0
+
+  while IFS= read -r predicate; do
+    ((count += 1))
+    results="$(
+      "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
+        -p "${predicate//%1/y} ${predicate//%1/Y} ${predicate//%1/n}"
+    )"
+    assert_eq '1 1 0' "$results" "expected $key $predicate to accept y and Y and reject n"
+  done < <(grep -oE 'if-shell -F "[^"]*%1[^"]*"' <<<"$binding" | cut -d '"' -f 2)
+  assert_eq 2 "$count" "expected two confirmation predicates for $key"
+}
+
 test_agent_link_bindings_load() {
-  local home root_binding prefix_binding lower upper rejected dashboard_binding
+  local home root_binding prefix_binding dashboard_binding
 
   AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
@@ -296,18 +311,6 @@ test_agent_link_bindings_load() {
     >/dev/null 2>&1; then
     fail "expected the old C-M-g dashboard binding to be removed"
   fi
-  lower="$(
-    "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
-      -p '#{m/r:^[Yy],y}'
-  )"
-  upper="$(
-    "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
-      -p '#{m/r:^[Yy],Y}'
-  )"
-  rejected="$(
-    "$AGENT_LINK_REAL_TMUX" -L "$AGENT_LINK_SOCKET" display-message \
-      -p '#{m/r:^[Yy],n}'
-  )"
   [[ "$root_binding" = *'command-prompt -1'* && "$root_binding" = *'unlink #{window_id}'* ]] \
     || fail "expected C-q to protect windows in agents: $root_binding"
   [[ "$prefix_binding" = *'command-prompt -1'* && "$prefix_binding" = *'confirm-before'* ]] \
@@ -319,9 +322,8 @@ test_agent_link_bindings_load() {
     && "$prefix_binding" = *taw-agent-dashboard*unlink*'#{q:session_id}'*window_id* \
     && "$root_binding" = *taw-agent-dashboard*unlink*'#{q:session_id}'*window_id* ]] \
     || fail "expected dashboard views to use safe unlink handling"
-  assert_eq 1 "$lower" "expected lowercase confirmation"
-  assert_eq 1 "$upper" "expected uppercase confirmation"
-  assert_eq 0 "$rejected" "expected other confirmation keys to be rejected"
+  assert_agent_link_confirmations C-q "$root_binding"
+  assert_agent_link_confirmations 'prefix-&' "$prefix_binding"
 }
 
 test_case "agent link session: reconciles direct agent panes" \

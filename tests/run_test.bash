@@ -160,6 +160,7 @@ test_runner_reports_worker_crashes() {
 test_runner_interrupts_parallel_workers() {
   local test_file fixture_file marker output rc kind pid deadline
   local -a pids survivors
+  local -a reset_int=(env --default-signal=INT)
 
   test_file="$TEST_TMPDIR/interrupt_test.bash"
   fixture_file="$TEST_TMPDIR/interrupt_fixture.bash"
@@ -181,9 +182,14 @@ test_case 'fixture: first worker waits' test_fixture_wait
 test_case 'fixture: second worker waits' test_fixture_wait
 EOF
 
+  # Bash cannot trap SIGINT if a background launcher left it ignored.
+  if ! "${reset_int[@]}" true 2>/dev/null; then
+    reset_int=(perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or die $!')
+  fi
   if output="$(
     RUNNER_UNDER_TEST="$RUNNER_UNDER_TEST" TEST_FILE="$test_file" \
-      RUNNER_MARKER="$marker" RUNNER_FIXTURE="$fixture_file" bash -c '
+      RUNNER_MARKER="$marker" RUNNER_FIXTURE="$fixture_file" \
+      "${reset_int[@]}" bash -c '
         target=$$
         (
           attempts=0
@@ -304,7 +310,7 @@ test_runner_validates_report_and_keeps_list_plain() {
   for argument in --report --report= --report=invalid; do
     rc=0
     output="$(RUNNER_MARKER="$TEST_TMPDIR/executed" "$RUNNER_UNDER_TEST" \
-      "$argument" 2>&1)" || rc=$?
+      "$test_file" "$argument" 2>&1)" || rc=$?
     assert_eq 2 "$rc"
   done
   assert_not_exists "$TEST_TMPDIR/executed"
@@ -417,6 +423,33 @@ test_runner_terminal_suppression_and_small_panel() {
   assert_runner_output_contains "$output" 'first test (0/6) QUEUED'
   assert_runner_output_contains "$output" 'first test (6/6) PASS'
   assert_eq 1 "$(grep -c QUEUED "$log")" 'the same file must form one group'
+}
+
+test_runner_terminal_honors_job_override() {
+  local test_file="$TEST_TMPDIR/jobs_test.bash" log="$TEST_TMPDIR/terminal.log"
+  local shards="$TEST_TMPDIR/shards" output rc=0
+  command -v script >/dev/null 2>&1 || return 0
+  cat >"$test_file" <<'EOF'
+[[ -z "${TESTS_SHARD_COUNT:-}" ]] || printf '%s\n' "$TESTS_SHARD_COUNT" >>"$RUNNER_SHARDS"
+test_fixture_pass() { return 0; }
+test_case 'fixture: only case' test_fixture_pass
+EOF
+  export RUNNER_SHARDS="$shards"
+  TEST_JOBS=2 run_runner_terminal "$log" 24 "$test_file" >"$TEST_TMPDIR/script.log" 2>&1 || rc=$?
+  output="$(cat "$log")"
+  assert_eq 0 "$rc" "terminal run failed: $output"
+  assert_runner_output_contains "$output" 'jobs test (1/1) PASS'
+  assert_runner_output_contains "$output" '1 test(s), 0 failure(s)'
+  assert_eq $'2\n2' "$(cat "$shards")" 'TEST_JOBS must set the worker count'
+
+  rm "$shards"
+  TEST_JOBS=2 run_runner_terminal "$log" 24 --jobs 1 "$test_file" >"$TEST_TMPDIR/script.log" 2>&1
+  assert_eq 1 "$(cat "$shards")" '--jobs must override TEST_JOBS'
+
+  rc=0
+  output="$(TEST_JOBS=2 "$RUNNER_UNDER_TEST" --list "$test_file" 2>&1)" || rc=$?
+  assert_eq 2 "$rc"
+  assert_runner_output_contains "$output" '--jobs cannot be used with --list'
 }
 
 test_runner_terminal_worker_crash_finishes_groups() {
@@ -595,6 +628,8 @@ test_case 'test runner: terminal groups publish before completion' \
   test_runner_terminal_groups_publish_before_completion
 test_case 'test runner: terminal suppression and small panel' \
   test_runner_terminal_suppression_and_small_panel
+test_case 'test runner: terminal honors job override' \
+  test_runner_terminal_honors_job_override
 test_case 'test runner: terminal worker crash finishes groups' \
   test_runner_terminal_worker_crash_finishes_groups
 test_case 'test runner: progress resize and cancellation' \
