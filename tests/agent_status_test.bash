@@ -427,6 +427,30 @@ test_agent_status_config_refuses_malformed_json() {
   assert_not_exists "$home/.claude/settings.json"
 }
 
+assert_multiple_documents_refused() {
+  local relative="$1" home target output
+
+  home="$TEST_TMPDIR/home"
+  target="$home/$relative"
+  mkdir -p "$(dirname "$target")"
+  printf '%s\n' '{"first":1}' '{"second":2}' >"$TEST_TMPDIR/fixture.json"
+  cp "$TEST_TMPDIR/fixture.json" "$target"
+
+  if output="$(HOME="$home" bash "$AGENT_STATUS_CONFIG" config 2>&1)"; then
+    fail "expected multiple documents in $relative to fail"
+  fi
+  assert_string_contains "$output" "refusing malformed JSON: $target"
+  cmp "$TEST_TMPDIR/fixture.json" "$target" || fail "expected $relative left untouched"
+}
+
+test_agent_status_config_refuses_multiple_codex_documents() {
+  assert_multiple_documents_refused .codex/hooks.json
+}
+
+test_agent_status_config_refuses_multiple_claude_documents() {
+  assert_multiple_documents_refused .claude/settings.json
+}
+
 test_agent_status_config_preserves_symlink() {
   local home target link
 
@@ -494,6 +518,10 @@ test_case "agent status config: is idempotent" test_agent_status_config_is_idemp
 test_case "agent status config: quotes HOME paths containing spaces" \
   test_agent_status_config_quotes_home_with_spaces
 test_case "agent status config: refuses malformed JSON" test_agent_status_config_refuses_malformed_json
+test_case "agent status config: refuses multiple Codex documents" \
+  test_agent_status_config_refuses_multiple_codex_documents
+test_case "agent status config: refuses multiple Claude documents" \
+  test_agent_status_config_refuses_multiple_claude_documents
 test_case "agent status config: preserves symlinks" test_agent_status_config_preserves_symlink
 test_case "agent status config: prefers GNU stat syntax" \
   test_agent_status_config_prefers_gnu_stat_syntax
