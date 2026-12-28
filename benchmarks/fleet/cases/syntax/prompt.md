@@ -1,0 +1,1 @@
+Could you run our normal syntax preflight on the packing scripts before the next shift? Let me know whether they're clear and where to look if anything needs fixing. Leave the files alone and don't run the jobs.

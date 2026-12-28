@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 || ! $1 =~ ^[0-9]{1,8}$ ]]; then
+  printf 'Usage: postage SUBTOTAL_IN_PENCE\n' >&2
+  exit 2
+fi
+
+if (( 10#$1 > 2500 )); then
+  printf '0\n'
+else
+  printf '350\n'
+fi

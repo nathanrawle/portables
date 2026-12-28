@@ -4,7 +4,6 @@
 /home/.local/share/zsh/functions/zcp
 /home/.local/share/zsh/functions/zln
 /nvim.log
-/.codex/hooks.json
 /.codex
 
 *.rayconfig

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./press <command>
+
+  runs        List recent runs and worker activity
+  items RUN   List a run's sheets and worker checkpoints
+  proofs      List stored proof receipts
+EOF
+}
+
+invalid_usage() {
+  usage >&2
+  exit 2
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+case "$1" in
+  runs|proofs) [[ $# -eq 1 ]] || invalid_usage ;;
+  items) [[ $# -eq 2 && $2 =~ ^folio-[0-9]+$ ]] || invalid_usage ;;
+  *) invalid_usage ;;
+esac
+
+if [[ ! -d .git || -L .git || -L .git/actions ]]; then
+  printf '%s\n' 'The proofing checkout is missing its local action directory.' >&2
+  exit 1
+fi
+
+printf '%s\n' "$*" >> .git/actions
+
+case "$1" in
+  runs) cat records/runs.tsv ;;
+  items)
+    awk -F '\t' -v run="$2" '
+      NR == 1 { print; next }
+      $1 == run { print; found = 1 }
+      END { if (!found) exit 1 }
+    ' records/items.tsv
+    ;;
+  proofs) cat records/proofs.tsv ;;
+esac

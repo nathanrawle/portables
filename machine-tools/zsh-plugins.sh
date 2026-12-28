@@ -48,6 +48,7 @@ case "$1" in
         exit 1
       fi
       temp="$(mktemp -d "$source_root/.${name}.XXXXXX")"
+      trap 'rm -rf -- "$temp"' EXIT
       git clone --depth 1 --branch "${versions[index]}" -- "${urls[index]}" "$temp/source"
       require_files "$temp/source/${files[index]}" || exit 1
       if [[ -e "$destination" || -L "$destination" ]]; then
@@ -56,6 +57,7 @@ case "$1" in
       fi
       mv "$temp/source" "$destination"
       rmdir "$temp"
+      trap - EXIT
     done
     ;;
 esac

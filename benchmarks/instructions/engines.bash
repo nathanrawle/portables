@@ -8,6 +8,9 @@ run_codex() {
       -c sandbox_workspace_write.exclude_slash_tmp=true
       -c sandbox_workspace_write.exclude_tmpdir_env_var=true)
   fi
+  if [[ -n ${system_prompt:-} ]]; then
+    options+=(-c "developer_instructions=$(jq -Rn --arg text "$system_prompt" '$text')")
+  fi
 
   env -i PATH="$PATH" HOME="$HOME" CODEX_HOME="$CODEX_HOME" SHELL=/bin/bash \
     GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
@@ -19,16 +22,18 @@ run_codex() {
 
 run_claude() {
   # Safe mode disables automatic CLAUDE.md discovery. Retain the real home for Keychain.
-  local context= settings
+  local context=${system_prompt:-} settings
   local -a options=(--tools '')
   local -a environment=(PATH="$PATH" HOME="$realhome" SHELL=/bin/bash)
   [[ -n ${USER:-} ]] && environment+=(USER="$USER")
   [[ -n ${LOGNAME:-} ]] && environment+=(LOGNAME="$LOGNAME")
   if [[ -s $profile ]]; then
-    context=$(printf 'Contents of ~/.claude/CLAUDE.md (user instructions for all projects)\n'; cat "$profile")
+    context+=$'\n\nContents of ~/.claude/CLAUDE.md (user instructions for all projects)\n'"$(cat "$profile")"
   fi
   if [[ $mode == repo ]]; then
-    if [[ -f AGENTS.md ]]; then
+    if [[ -f CLAUDE.md ]]; then
+      context+=$'\n\nProject instructions from CLAUDE.md\n'"$(cat CLAUDE.md)"
+    elif [[ -f AGENTS.md ]]; then
       context+=$'\n\nProject instructions from AGENTS.md\n'"$(cat AGENTS.md)"
     fi
     settings='{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+stock=$'Screwdriver\tavailable\nScrew clamp\ton-loan\nFile\tavailable\n'
+actual=$(printf '%s' "$stock" | lib/available screw)
+if [[ $actual != Screwdriver ]]; then
+  printf 'Unexpected search result: %s\n' "$actual" >&2
+  exit 1
+fi

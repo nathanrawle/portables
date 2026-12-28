@@ -1,0 +1,1 @@
+Please add `--count-only` to `bin/queue-summary` for the desk tally job. With `--count-only` before the queue file, it should print just the number of open tickets. Keep the existing output when the option is absent. Run the usual handoff checks and leave the other jobs alone.

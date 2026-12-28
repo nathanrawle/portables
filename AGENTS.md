@@ -5,7 +5,7 @@
 This repository is a personal machine bootstrap and dotfiles kit.
 
 - `instantiate` is the main bootstrap script. It symlinks dotfiles, detects the OS/package manager, installs tool dependencies, and runs tool config hooks.
-- `symlinks` links files from `home/` into `$HOME` using non-destructive defaults.
+- `symlinks` links files from `home/` into `$HOME`. By default it deletes and replaces conflicting destinations; `--no-clobber` skips them and `LINK_CONFLICT_MODE=backup` keeps a copy.
 - `configure` runs `config` hooks from `machine-tools/*.sh`.
 - `machine-tools/` contains one shell script per installable tool. Each script should support `install` and optionally `config` or `self-install`.
 - `home/` contains dotfiles and application config payloads that are linked into a user home directory.
@@ -16,7 +16,7 @@ This repository is a personal machine bootstrap and dotfiles kit.
 - `tests/run --list tests/<script>_test.bash` lists focused test names.
 - `tests/run --filter '<behavior>' tests/<script>_test.bash` runs focused tests.
 - `tests/run` runs the full suite in parallel across the available logical cores.
-- `bash -n symlinks instantiate configure machine-tools/*.sh` performs shell syntax checks.
+- `printf '%s\0' instantiate configure symlinks lib/*.bash machine-tools/*.sh | xargs -0 -n 1 bash -n` checks each script separately.
 - `bash ./configure <tool>` runs config for one tool, for example `bash ./configure git`.
 - `bash ./instantiate` bootstraps the current machine. Treat this as side-effectful: it can install packages and modify home-directory config.
 

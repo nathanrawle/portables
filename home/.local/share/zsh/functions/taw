@@ -8,7 +8,7 @@ local -a _taw_shell_cmds _taw_positionals _taw_picker_modes
 local -A _taw_picker_producer_pids
 local _taw_project_arg _taw_project_picker_requested _taw_explicit_picker_requested _taw_picker_mode
 local _taw_picker_context_resolved _taw_picker_layout _taw_agent_cmd _taw_editor_cmd _taw_named_branch
-local _taw_agent_arg_provided _taw_editor_arg_provided _taw_agent_enabled _taw_created_repo_branch_applied _taw_debug
+local _taw_agent_arg_provided _taw_editor_arg_provided _taw_agent_enabled _taw_debug
 local _taw_agent_env_override _taw_editor_enabled _taw_shell_enabled _taw_shell_arg_provided
 local _taw_peer _taw_force _taw_current_session_id
 local _taw_worktree_arg _taw_base_ref _taw_window_dir _taw_window_name
@@ -63,10 +63,10 @@ _taw_prompt() {
 }
 
 _taw_prompt_project() {
-  local _taw_prompt_text="$1" _taw_key _taw_rest _taw_reply
+  local _taw_key
 
   if [[ -t 0 && -t 1 ]]; then
-    IFS= read -r -k 1 "_taw_key?$_taw_prompt_text" || return 1
+    IFS= read -r -k 1 "_taw_key?$1" || return 1
     case "$_taw_key" in
       $'\e')
         print
@@ -74,20 +74,18 @@ _taw_prompt_project() {
         ;;
       $'\n'|$'\r')
         print
+        REPLY=
         return 0
         ;;
-      *)
-        print -n -- "$_taw_key"
-        IFS= read -r _taw_rest || return 1
-        print -r -- "$_taw_key$_taw_rest"
-        ;;
     esac
-    return
+    print -rn -- "$_taw_key"
+    IFS= read -r REPLY || return 1
+    REPLY="$_taw_key$REPLY"
+  else
+    IFS= read -r "REPLY?$1" || return 1
+    [[ "$REPLY" == $'\e' ]] && return 130
   fi
-
-  _taw_reply="$(_taw_prompt "$_taw_prompt_text")" || return 1
-  [[ "$_taw_reply" == $'\e' ]] && return 130
-  print -r -- "$_taw_reply"
+  return 0
 }
 
 _taw_confirm() {
@@ -474,7 +472,7 @@ _taw_prompt_create_project() {
       fi
       if [[ -n "$_taw_repo_branch" ]]; then
         _taw_validate_relative_bare_worktree_input "$_taw_repo_branch" || return 1
-        git check-ref-format --branch "$_taw_repo_branch" >/dev/null 2>&1 || {
+        _taw_valid_branch_name "$_taw_repo_branch" || {
           _taw_die "invalid repo branch: $_taw_repo_branch"
           return 1
         }
@@ -506,7 +504,7 @@ _taw_prompt_create_project() {
         _taw_worktree_branch="$_taw_worktree_input"
       fi
       if [[ -n "$_taw_worktree_branch" ]]; then
-        git check-ref-format --branch "$_taw_worktree_branch" >/dev/null 2>&1 || {
+        _taw_valid_branch_name "$_taw_worktree_branch" || {
           _taw_die "invalid bare worktree branch: $_taw_worktree_branch"
           return 1
         }
@@ -1054,6 +1052,33 @@ _taw_remove_picker_worktree() {
   return 1
 }
 
+_taw_resolve_unmatched_branch_query() {
+  local _taw_query="$1"
+
+  _taw_require_picker_safe "picker query" "$_taw_query" || return 1
+  if [[ "$_taw_query" == refs/remotes/* ]]; then
+    _taw_die "remote ref syntax is not a branch query: $_taw_query"
+    return 1
+  fi
+  if _taw_resolve_branch_target "$_taw_query"; then
+    _taw_picker_kind=branch
+    _taw_picker_branch="$_taw_branch_target_name"
+    _taw_picker_ref="$_taw_branch_target_ref"
+    _taw_picker_path=
+    return 0
+  fi
+  if [[ "$_taw_project_kind" == normal ]] \
+    && _taw_has_configured_remote_prefix "$_taw_query"; then
+    _taw_die "configured remote branch does not exist: $_taw_query"
+    return 1
+  fi
+  _taw_picker_kind=create
+  _taw_picker_branch="$_taw_query"
+  _taw_picker_ref=
+  _taw_picker_path=
+  return 0
+}
+
 _taw_resolve_explicit_picker() {
   local _taw_output _taw_status _taw_producer_status _taw_query= _taw_key _taw_choice
   local _taw_stream_status _taw_errors _taw_fzf_exit_marker _taw_fzf_status
@@ -1183,28 +1208,8 @@ _taw_resolve_explicit_picker() {
       if [[ "$_taw_key" == create ]]; then
         [[ "$_taw_picker_mode" == branch && -n "$_taw_query" ]] || return 1
         _taw_ensure_picker_project_context || return 1
-        _taw_require_picker_safe "picker query" "$_taw_query" || return 1
-        [[ "$_taw_query" != refs/remotes/* ]] || {
-          _taw_die "remote ref syntax is not a branch query: $_taw_query"
-          return 1
-        }
-        if _taw_resolve_branch_target "$_taw_query"; then
-          _taw_picker_kind=branch
-          _taw_picker_branch="$_taw_branch_target_name"
-          _taw_picker_ref="$_taw_branch_target_ref"
-          _taw_picker_path=
-          return 0
-        fi
-        if [[ "$_taw_project_kind" == normal ]] \
-          && _taw_has_configured_remote_prefix "$_taw_query"; then
-          _taw_die "configured remote branch does not exist: $_taw_query"
-          return 1
-        fi
-        _taw_picker_kind=create
-        _taw_picker_branch="$_taw_query"
-        _taw_picker_ref=
-        _taw_picker_path=
-        return 0
+        _taw_resolve_unmatched_branch_query "$_taw_query"
+        return $?
       fi
 
       if [[ "$_taw_key" == ctrl-d && "$_taw_picker_mode" == branch \
@@ -1266,7 +1271,7 @@ _taw_resolve_explicit_picker() {
 }
 
 _taw_resolve_project() {
-  local _taw_input _taw_status
+  local REPLY
 
   if [[ "$_taw_explicit_picker_requested" == true ]]; then
     if [[ -n "$_taw_project_arg" || -n "$_taw_named_branch" || ${#_taw_positionals[@]} -gt 0 ]]; then
@@ -1274,15 +1279,6 @@ _taw_resolve_project() {
       return 1
     fi
     _taw_resolve_explicit_picker
-    return
-  fi
-
-  if [[ "$_taw_project_picker_requested" == true ]]; then
-    if [[ -n "$_taw_project_arg" || -n "$_taw_named_branch" || ${#_taw_positionals[@]} -gt 0 ]]; then
-      _taw_die "--pick-project cannot be combined with -p, -b, or positionals"
-      return 1
-    fi
-    _taw_resolve_project_from_picker
     return
   fi
 
@@ -1308,21 +1304,15 @@ _taw_resolve_project() {
 
     case "${#_taw_positionals[@]}" in
       0)
-        _taw_input="$(_taw_prompt_project "Project, GitHub URL, or git repository directory (empty opens fzf): ")"
-        _taw_status=$?
-        case "$_taw_status" in
-          0) ;;
-          130) return 130 ;;
-          *) return 1 ;;
-        esac
+        _taw_prompt_project "Project, GitHub URL, or git repository directory (empty opens fzf): " || return
 
-        if [[ -z "$_taw_input" ]]; then
+        if [[ -z "$REPLY" ]]; then
           _taw_project_picker_requested=true
           _taw_resolve_project_from_picker
           return
         fi
 
-        _taw_project_arg="$_taw_input"
+        _taw_project_arg="$REPLY"
         ;;
       1)
         _taw_project_arg="${_taw_positionals[1]}"
@@ -1331,10 +1321,6 @@ _taw_resolve_project() {
       2)
         _taw_project_arg="${_taw_positionals[1]}"
         _taw_positionals=( "${_taw_positionals[2]}" )
-        ;;
-      *)
-        _taw_die "expected at most project plus one positional outside a project"
-        return 1
         ;;
     esac
   fi
@@ -1397,55 +1383,13 @@ _taw_classify_operands() {
         return 1
       fi
       ;;
-    normal)
-      if [[ -n "$_taw_named_branch" ]]; then
-        if (( _taw_positionals_count == 0 )); then
-          _taw_base_ref="$_taw_named_branch"
-        else
-          _taw_die "normal projects do not accept positional operands with -b"
-          return 1
-        fi
-      else
-        case "$_taw_positionals_count" in
-          0) ;;
-          1)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            ;;
-          2)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            _taw_base_ref="${_taw_positionals[2]}"
-            ;;
-          *)
-            _taw_die "normal projects accept at most two positional operands"
-            return 1
-            ;;
-        esac
+    normal|bare)
+      if [[ -n "$_taw_named_branch" && $_taw_positionals_count -gt 0 ]]; then
+        _taw_die "$_taw_project_kind projects do not accept positional operands with -b"
+        return 1
       fi
-      ;;
-    bare)
-      if [[ -n "$_taw_named_branch" ]]; then
-        if (( _taw_positionals_count == 0 )); then
-          _taw_base_ref="$_taw_named_branch"
-        else
-          _taw_die "bare projects do not accept positional operands with -b"
-          return 1
-        fi
-      else
-        case "$_taw_positionals_count" in
-          0) ;;
-          1)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            ;;
-          2)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            _taw_base_ref="${_taw_positionals[2]}"
-            ;;
-          *)
-            _taw_die "bare projects accept at most two positional operands"
-            return 1
-            ;;
-        esac
-      fi
+      _taw_worktree_arg="${_taw_positionals[1]}"
+      _taw_base_ref="${_taw_named_branch:-${_taw_positionals[2]}}"
       ;;
   esac
 }
@@ -1557,8 +1501,7 @@ _taw_local_branch_for_commit() {
 }
 
 _taw_resolve_branch_target() {
-  local _taw_input="$1" _taw_fallback_branch="${2:-}" _taw_fallback_ref="${3:-}"
-  local _taw_remote_target _taw_remote _taw_branch _taw_commit
+  local _taw_input="$1" _taw_remote_target _taw_remote _taw_branch
 
   _taw_branch_target_name=
   _taw_branch_target_ref=
@@ -1589,12 +1532,6 @@ _taw_resolve_branch_target() {
     _taw_branch="${_taw_remote_target#*	}"
     _taw_branch_target_name="$_taw_branch"
     _taw_branch_target_ref="$_taw_remote/$_taw_branch"
-    return 0
-  fi
-
-  if [[ -n "$_taw_fallback_branch" ]]; then
-    _taw_branch_target_name="$_taw_fallback_branch"
-    _taw_branch_target_ref="${_taw_fallback_ref:-$_taw_fallback_branch}"
     return 0
   fi
 
@@ -1693,6 +1630,14 @@ _taw_bare_worktree_count() {
   print -r -- "$_taw_count"
 }
 
+_taw_local_head_branch() {
+  local _taw_ref
+
+  _taw_ref="$(_taw_git symbolic-ref --quiet HEAD 2>/dev/null)" || return 1
+  [[ "$_taw_ref" == refs/heads/* ]] || return 1
+  print -r -- "${_taw_ref#refs/heads/}"
+}
+
 _taw_default_bare_target() {
   local _taw_head_branch _taw_refs
 
@@ -1703,7 +1648,7 @@ _taw_default_bare_target() {
   _taw_refs="$(_taw_git for-each-ref --count=1 --format='%(refname)' 2>/dev/null)" || return 1
   [[ -n "$_taw_refs" ]] && return 1
 
-  if _taw_head_branch="$(_taw_git symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
+  if _taw_head_branch="$(_taw_local_head_branch)"; then
     _taw_default_branch_result="$_taw_head_branch"
     _taw_default_base_ref=
     return 0
@@ -1718,10 +1663,7 @@ _taw_default_branch() {
   _taw_default_branch_result=
   _taw_default_base_ref=
 
-  if _taw_branch="$(_taw_git symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
-    _taw_branch="${_taw_branch#refs/heads/}"
-    _taw_branch="${_taw_branch#heads/}"
-    _taw_branch="${_taw_branch#origin/}"
+  if _taw_branch="$(_taw_local_head_branch)"; then
     _taw_current_branch="$_taw_branch"
     if [[ "$_taw_is_bare" == true ]] && _taw_branch_exists "$_taw_branch"; then
       _taw_default_branch_result="$_taw_branch"
@@ -1804,6 +1746,32 @@ _taw_prepare_picker_created_branch() {
   return 1
 }
 
+_taw_apply_picker_target() {
+  if [[ "$_taw_picker_kind" == create ]]; then
+    _taw_prepare_picker_created_branch "$_taw_picker_branch" || return 1
+  elif [[ -n "$_taw_picker_path" ]]; then
+    _taw_window_dir="${_taw_picker_path:A}"
+    _taw_skip_prepare_worktree=true
+  else
+    _taw_branch_worktree="$_taw_picker_branch"
+    _taw_branch_ref="$_taw_picker_ref"
+  fi
+}
+
+_taw_apply_default_target() {
+  if [[ "$_taw_project_kind" == normal ]]; then
+    _taw_window_dir="$_taw_project_dir"
+    _taw_skip_prepare_worktree=true
+  else
+    _taw_default_bare_target || {
+      _taw_die "could not determine default branch for bare project"
+      return 1
+    }
+    _taw_branch_worktree="$_taw_default_branch_result"
+    _taw_branch_ref="$_taw_default_base_ref"
+  fi
+}
+
 _taw_select_branch_target_with_fzf() {
   local _taw_rows _taw_choice _taw_status _taw_query= _taw_modern_fzf=false
   local _taw_enter_bind _taw_key _taw_header
@@ -1832,11 +1800,9 @@ _taw_select_branch_target_with_fzf() {
       _taw_choice="$(print -r -- "$_taw_rows" | fzf --ansi --delimiter=$'\t' --with-nth=1 --prompt='branch> ' \
         --print-query --expect=ctrl-d "--query=$_taw_query" "--header=$_taw_header")" || _taw_status=$?
     fi
-    _taw_status=${_taw_status:-0}
     case "$_taw_status" in
       0) ;;
       130) return 130 ;;
-      2) return 2 ;;
       1)
         if [[ "$_taw_modern_fzf" == true ]]; then
           [[ "$_taw_choice" == *$'\ncreate'* ]] || return 1
@@ -1854,28 +1820,8 @@ _taw_select_branch_target_with_fzf() {
     _taw_key="${_taw_output_lines[2]}"
     if [[ "$_taw_key" == create && "$_taw_modern_fzf" == true ]]; then
       [[ -n "$_taw_query" ]] || return 1
-      _taw_require_picker_safe "picker query" "$_taw_query" || return 1
-      if [[ "$_taw_query" == refs/remotes/* ]]; then
-        _taw_die "remote ref syntax is not a branch query: $_taw_query"
-        return 1
-      fi
-      if _taw_resolve_branch_target "$_taw_query"; then
-        _taw_picker_kind=branch
-        _taw_picker_branch="$_taw_branch_target_name"
-        _taw_picker_ref="$_taw_branch_target_ref"
-        _taw_picker_path=
-        return 0
-      fi
-      if [[ "$_taw_project_kind" == normal ]] \
-        && _taw_has_configured_remote_prefix "$_taw_query"; then
-        _taw_die "configured remote branch does not exist: $_taw_query"
-        return 1
-      fi
-      _taw_picker_kind=create
-      _taw_picker_branch="$_taw_query"
-      _taw_picker_ref=
-      _taw_picker_path=
-      return 0
+      _taw_resolve_unmatched_branch_query "$_taw_query"
+      return $?
     fi
     if [[ "$_taw_key" == ctrl-d && -z "${_taw_output_lines[3]-}" ]]; then
       continue
@@ -1941,7 +1887,6 @@ _taw_current_head_ref() {
 
 _taw_checkout_existing_worktree_branch() {
   local _taw_path="$1" _taw_expected_branch="$2" _taw_existing_branch _taw_ref="$3"
-  local _taw_confirm_switch="${4:-true}"
   local _taw_remote_target _taw_remote_name _taw_remote_branch _taw_start_point _taw_is_remote_ref=false
 
   _taw_existing_branch="$(git -C "$_taw_path" symbolic-ref --quiet --short HEAD 2>/dev/null)" \
@@ -1950,8 +1895,7 @@ _taw_checkout_existing_worktree_branch() {
 
   [[ "$_taw_existing_branch" == "$_taw_expected_branch" ]] && return 0
 
-  [[ "$_taw_confirm_switch" != true ]] \
-    || _taw_confirm "Worktree $_taw_path is on $_taw_existing_branch; switch to $_taw_expected_branch?" || {
+  _taw_confirm "Worktree $_taw_path is on $_taw_existing_branch; switch to $_taw_expected_branch?" || {
     _taw_die "worktree branch mismatch"
     return 1
   }
@@ -1984,7 +1928,7 @@ _taw_checkout_existing_worktree_branch() {
 }
 
 _taw_prepare_worktree() {
-  local _taw_path="$1" _taw_branch="$2" _taw_ref="$3" _taw_existing_common
+  local _taw_path="$1" _taw_branch="$2" _taw_ref="$3" _taw_existing_top _taw_existing_common
   local _taw_remote_target _taw_remote_name _taw_remote_branch _taw_start_point _taw_is_remote_ref=false
 
   [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]] || return 1
@@ -1994,10 +1938,12 @@ _taw_prepare_worktree() {
   }
 
   if [[ -e "$_taw_path" ]]; then
-    git -C "$_taw_path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
-      _taw_die "worktree path exists but is not a git worktree: $_taw_path"
+    if ! _taw_existing_top="$(git -C "$_taw_path" rev-parse --show-toplevel 2>/dev/null)" \
+      || [[ "${_taw_existing_top:A}" != "${_taw_path:A}" ]] \
+      || [[ "$_taw_project_kind" == normal && "${_taw_existing_top:A}" == "$_taw_project_dir" ]]; then
+      _taw_die "worktree path is not a linked worktree root: $_taw_path"
       return 1
-    }
+    fi
     _taw_existing_common="$(git -C "$_taw_path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
       _taw_die "could not inspect worktree git dir: $_taw_path"
       return 1
@@ -2039,6 +1985,16 @@ _taw_prepare_worktree() {
   fi
 }
 
+_taw_managed_worktree_path() {
+  local _taw_path="${1:A}"
+
+  if [[ "$_taw_path" != "${_taw_project_dir:A}/.worktrees"/* ]]; then
+    _taw_die "worktree path must stay under .worktrees: ${2:-$1}"
+    return 1
+  fi
+  print -r -- "$_taw_path"
+}
+
 _taw_resolve_bare_worktree_arg() {
   local _taw_arg="$1" _taw_worktree_root _taw_path _taw_branch _taw_branch_start
 
@@ -2051,17 +2007,11 @@ _taw_resolve_bare_worktree_arg() {
     return 1
   fi
   _taw_worktree_root="${_taw_project_dir:A}/.worktrees"
-  if [[ "$_taw_arg" == /* ]]; then
-    _taw_path="${_taw_arg:A}"
-  else
+  _taw_path="$_taw_arg"
+  if [[ "$_taw_arg" != /* ]]; then
     _taw_path="${_taw_worktree_root}/$_taw_arg"
-    _taw_path="${_taw_path:A}"
   fi
-
-  if [[ "$_taw_path" != "$_taw_worktree_root"/* ]]; then
-    _taw_die "worktree path must stay under .worktrees: $_taw_arg"
-    return 1
-  fi
+  _taw_path="$(_taw_managed_worktree_path "$_taw_path" "$_taw_arg")" || return 1
 
   _taw_branch_start=$(( ${#_taw_worktree_root} + 2 ))
   _taw_branch="${_taw_path[$_taw_branch_start,-1]}"
@@ -2082,6 +2032,7 @@ _taw_prepare_orphan_worktree() {
     return 1
   }
 
+  _taw_path="$(_taw_managed_worktree_path "$_taw_path")" || return 1
   if [[ -e "$_taw_path" ]]; then
     git -C "$_taw_path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
       _taw_die "worktree path exists but is not a git worktree: $_taw_path"
@@ -2119,7 +2070,7 @@ _taw_open_managed_worktree() {
     return 0
   fi
 
-  _taw_window_dir="${_taw_path:A}"
+  _taw_window_dir="$(_taw_managed_worktree_path "$_taw_path")" || return 1
   _taw_prepare_worktree "$_taw_window_dir" "$_taw_branch" "$_taw_ref"
 }
 
@@ -2314,7 +2265,7 @@ _taw_can_reuse_existing_window() {
 _taw_create_tmux_window() {
   local _taw_created _taw_created_window _taw_created_pane _taw_window_id _taw_initial_pane
   local _taw_tmux_window_name="$_taw_window_name"
-  local _taw_editor_pane _taw_focus_pane _taw_shell_is_initial=false
+  local _taw_shell_is_initial=false
   local _taw_created_session_id _taw_created_session_name _taw_session_status
   local _taw_agent_pane _taw_last_shell_pane _taw_shell_cmd _taw_existing_window
   local _taw_shell_anchor_pane _taw_shell_direction=-h
@@ -2400,11 +2351,7 @@ _taw_create_tmux_window() {
   fi
   _taw_window_id="$_taw_created_window"
   _taw_initial_pane="$_taw_created_pane"
-  if [[ "$_taw_editor_enabled" == true ]]; then
-    _taw_editor_pane="$_taw_initial_pane"
-  elif [[ "$_taw_agent_enabled" == true ]]; then
-    _taw_agent_pane="$_taw_initial_pane"
-  else
+  if [[ "$_taw_shell_is_initial" == true ]]; then
     _taw_last_shell_pane="$_taw_initial_pane"
   fi
   tmux set-window-option -t "$_taw_window_id" automatic-rename off >/dev/null || return 1
@@ -2414,7 +2361,7 @@ _taw_create_tmux_window() {
   _taw_shell_anchor_pane="$_taw_initial_pane"
   if [[ "$_taw_agent_enabled" == true && "$_taw_editor_enabled" == true ]]; then
     _taw_agent_pane="$(tmux split-window -h -P -F '#{pane_id}' \
-      -t "$_taw_editor_pane" -c "$_taw_window_dir" "$_taw_agent_cmd")" || return 1
+      -t "$_taw_initial_pane" -c "$_taw_window_dir" "$_taw_agent_cmd")" || return 1
     _taw_shell_anchor_pane="$_taw_agent_pane"
     _taw_shell_direction=-v
   fi
@@ -2441,8 +2388,7 @@ _taw_create_tmux_window() {
     done
   fi
 
-  _taw_focus_pane="${_taw_editor_pane:-$_taw_initial_pane}"
-  tmux select-pane -t "$_taw_focus_pane" >/dev/null 2>&1 || return 1
+  tmux select-pane -t "$_taw_initial_pane" >/dev/null 2>&1 || return 1
   _taw_switch_to_tmux_window "$_taw_window_id"
 }
 
@@ -2662,15 +2608,7 @@ elif [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]]; then
 
   _taw_skip_prepare_worktree=false
   if [[ "$_taw_explicit_picker_requested" == true && "$_taw_picker_mode" == branch ]]; then
-    if [[ "$_taw_picker_kind" == create ]]; then
-      _taw_prepare_picker_created_branch "$_taw_picker_branch" || return 1
-    elif [[ -n "$_taw_picker_path" ]]; then
-      _taw_window_dir="${_taw_picker_path:A}"
-      _taw_skip_prepare_worktree=true
-    else
-      _taw_branch_worktree="$_taw_picker_branch"
-      _taw_branch_ref="$_taw_picker_ref"
-    fi
+    _taw_apply_picker_target || return 1
   elif [[ -n "$_taw_selected_worktree_dir" && -z "$_taw_base_ref" ]]; then
     _taw_window_dir="$_taw_selected_worktree_dir"
     _taw_skip_prepare_worktree=true
@@ -2695,28 +2633,10 @@ elif [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]]; then
             _taw_die "selected branch is incomplete"
             return 1
           }
-          if [[ "$_taw_picker_kind" == create ]]; then
-            _taw_prepare_picker_created_branch "$_taw_picker_branch" || return 1
-          elif [[ -n "$_taw_picker_path" ]]; then
-            _taw_window_dir="${_taw_picker_path:A}"
-            _taw_skip_prepare_worktree=true
-          else
-            _taw_branch_worktree="$_taw_picker_branch"
-            _taw_branch_ref="$_taw_picker_ref"
-          fi
+          _taw_apply_picker_target || return 1
           ;;
         2)
-          if [[ "$_taw_project_kind" == normal ]]; then
-            _taw_window_dir="$_taw_project_dir"
-            _taw_skip_prepare_worktree=true
-          else
-            _taw_default_bare_target || {
-              _taw_die "could not determine default branch for bare project"
-              return 1
-            }
-            _taw_branch_worktree="$_taw_default_branch_result"
-            _taw_branch_ref="$_taw_default_base_ref"
-          fi
+          _taw_apply_default_target || return 1
           ;;
         130)
           return 0
@@ -2726,16 +2646,8 @@ elif [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]]; then
           return 1
           ;;
       esac
-    elif [[ "$_taw_project_kind" == normal ]]; then
-      _taw_window_dir="$_taw_project_dir"
-      _taw_skip_prepare_worktree=true
     else
-      _taw_default_bare_target || {
-        _taw_die "could not determine default branch for bare project"
-        return 1
-      }
-      _taw_branch_worktree="$_taw_default_branch_result"
-      _taw_branch_ref="$_taw_default_base_ref"
+      _taw_apply_default_target || return 1
     fi
   fi
 
@@ -2749,7 +2661,6 @@ elif [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]]; then
   fi
 else
   _taw_window_dir="$_taw_project_dir"
-  _taw_window_name="${_taw_project_dir:t}"
 fi
 
 _taw_window_name="${_taw_window_dir:t}"
