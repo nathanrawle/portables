@@ -839,20 +839,28 @@ test_normal_repo_picker_cancel_returns_success_without_tmux() {
   [[ ! -f "$log" ]] || fail "expected tmux not to run after picker cancel"
 }
 
-test_normal_repo_picker_error_fails_without_tmux() {
-  local repo fake_bin log
+assert_automatic_picker_errors_stop_before_tmux() {
+  local fake_bin log status
 
-  repo="$TEST_TMPDIR/repo"
-  make_git_repo "$repo"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   log="$TEST_TMPDIR/tmux.log"
 
-  if EDITOR=vim TAW_FAKE_FZF_INDEX=99 TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$repo" -p "$repo"; then
-    fail "expected picker error to fail"
-  fi
-  [[ ! -f "$log" ]] || fail "expected tmux not to run after picker error"
+  for status in 1 2; do
+    if EDITOR=vim TAW_FAKE_FZF_STATUS="$status" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+      run_taw "$@" 2>"$TEST_TMPDIR/stderr"; then
+      fail "expected fzf status $status to fail branch selection"
+    fi
+    assert_file_contains "$TEST_TMPDIR/stderr" "branch selection failed"
+    [[ ! -f "$log" ]] || fail "expected tmux not to run after fzf status $status"
+  done
+}
+
+test_normal_repo_picker_error_fails_without_tmux() {
+  local repo="$TEST_TMPDIR/repo"
+
+  make_git_repo "$repo"
+  assert_automatic_picker_errors_stop_before_tmux "$repo" -p "$repo"
 }
 
 test_explicit_normal_origin_topic_local_branch_wins_over_remote() {
@@ -1896,19 +1904,11 @@ test_bare_picker_without_fzf_falls_back_to_default_worktree() {
 }
 
 test_bare_picker_error_fails_without_tmux() {
-  local project fake_bin log
+  local project
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   git --git-dir "$project/.git" worktree add "$project/.worktrees/main" main >/dev/null 2>&1
-  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
-  make_fake_fzf "$fake_bin"
-  log="$TEST_TMPDIR/tmux.log"
-
-  if EDITOR=vim TAW_FAKE_FZF_INDEX=99 TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    run_taw "$TEST_TMPDIR" -p "$project"; then
-    fail "expected picker error to fail"
-  fi
-  [[ ! -f "$log" ]] || fail "expected tmux not to run after picker error"
+  assert_automatic_picker_errors_stop_before_tmux "$TEST_TMPDIR" -p "$project"
 }
 
 test_bare_remote_only_branch_sets_upstream_tracking() {
