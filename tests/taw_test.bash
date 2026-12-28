@@ -1774,7 +1774,8 @@ test_bare_picker_lists_deduped_branches() {
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   git --git-dir "$project/.git" worktree add "$project/.worktrees/main" main >/dev/null 2>&1
   git --git-dir "$project/.git" update-ref refs/remotes/origin/main refs/heads/develop
-  git --git-dir "$project/.git" update-ref refs/remotes/upstream/remote-only refs/heads/main
+  git --git-dir "$project/.git" remote add fork "$TEST_TMPDIR/fork.git"
+  git --git-dir "$project/.git" update-ref refs/remotes/fork/remote-only refs/heads/main
   git --git-dir "$project/.git" update-ref refs/remotes/origin/remote-only refs/heads/develop
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -1792,7 +1793,7 @@ test_bare_picker_lists_deduped_branches() {
   assert_file_contains "$fzf_log" \
     $'  \e[31mremote-only\e[0m\tbranch\tremote-only\torigin/remote-only\t'
   assert_file_not_contains "$fzf_log" $'origin/main'
-  assert_file_not_contains "$fzf_log" $'upstream/remote-only'
+  assert_file_not_contains "$fzf_log" $'fork/remote-only'
 }
 
 test_bare_picker_remote_branch_creates_local_worktree() {
@@ -1824,7 +1825,8 @@ test_bare_picker_prefers_origin_for_duplicate_remotes() {
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
   git --git-dir "$project/.git" worktree add "$project/.worktrees/main" main >/dev/null 2>&1
-  git --git-dir "$project/.git" update-ref refs/remotes/upstream/remote-choice refs/heads/main
+  git --git-dir "$project/.git" remote add fork "$TEST_TMPDIR/fork.git"
+  git --git-dir "$project/.git" update-ref refs/remotes/fork/remote-choice refs/heads/main
   git --git-dir "$project/.git" update-ref refs/remotes/origin/remote-choice refs/heads/develop
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
