@@ -1939,10 +1939,41 @@ _taw_current_head_ref() {
     || print -r -- HEAD
 }
 
+# Both callers declare the start point and remote fields locally for these two steps.
+_taw_resolve_branch_start() {
+  local _taw_ref="$1" _taw_remote_target
+  shift
+
+  [[ -n "$_taw_ref" ]] || _taw_ref="$(_taw_current_head_ref)"
+  if _taw_branch_exists "$_taw_ref" || [[ "$_taw_ref" != */* ]]; then
+    _taw_start_point="$_taw_ref"
+    return 0
+  fi
+
+  _taw_remote_target="$(_taw_remote_branch_for_path "$_taw_ref")" || return 1
+  _taw_remote_name="${_taw_remote_target%%$'\t'*}"
+  _taw_remote_branch="${_taw_remote_target#*$'\t'}"
+  _taw_start_point="$("$@" rev-parse --verify --quiet \
+    "refs/remotes/$_taw_remote_name/$_taw_remote_branch^{commit}" 2>/dev/null)" || return 1
+}
+
+_taw_set_branch_tracking() {
+  local _taw_branch="$1"
+  shift
+
+  [[ -n "$_taw_remote_name" ]] || return 0
+  if ! "$@" config --get "remote.$_taw_remote_name.url" >/dev/null 2>&1; then
+    "$@" config "remote.$_taw_remote_name.url" "$_taw_git_dir" || return 1
+  fi
+  _taw_ensure_remote_fetch_refspec "$_taw_remote_name" || return 1
+  "$@" config "branch.$_taw_branch.remote" "$_taw_remote_name" || return 1
+  "$@" config "branch.$_taw_branch.merge" "refs/heads/$_taw_remote_branch" || return 1
+}
+
 _taw_checkout_existing_worktree_branch() {
   local _taw_path="$1" _taw_expected_branch="$2" _taw_existing_branch _taw_ref="$3"
   local _taw_confirm_switch="${4:-true}"
-  local _taw_remote_target _taw_remote_name _taw_remote_branch _taw_start_point _taw_is_remote_ref=false
+  local _taw_start_point _taw_remote_name= _taw_remote_branch
 
   _taw_existing_branch="$(git -C "$_taw_path" symbolic-ref --quiet --short HEAD 2>/dev/null)" \
     || _taw_existing_branch="$(git -C "$_taw_path" rev-parse --short HEAD 2>/dev/null)" \
@@ -1959,33 +1990,15 @@ _taw_checkout_existing_worktree_branch() {
   if git -C "$_taw_path" show-ref --verify --quiet "refs/heads/$_taw_expected_branch"; then
     git -C "$_taw_path" checkout "$_taw_expected_branch" || return 1
   else
-    [[ -n "$_taw_ref" ]] || _taw_ref="$(_taw_current_head_ref)"
-    if _taw_branch_exists "$_taw_ref"; then
-      _taw_start_point="$_taw_ref"
-    elif [[ "$_taw_ref" == */* ]]; then
-      _taw_remote_target="$(_taw_remote_branch_for_path "$_taw_ref")" || return 1
-      _taw_remote_name="${_taw_remote_target%%$'\t'*}"
-      _taw_remote_branch="${_taw_remote_target#*$'\t'}"
-      _taw_start_point="$(git -C "$_taw_path" rev-parse --verify --quiet "refs/remotes/$_taw_remote_name/$_taw_remote_branch^{commit}" 2>/dev/null)" || return 1
-      _taw_is_remote_ref=true
-    else
-      _taw_start_point="$_taw_ref"
-    fi
+    _taw_resolve_branch_start "$_taw_ref" git -C "$_taw_path" || return 1
     git -C "$_taw_path" checkout -b "$_taw_expected_branch" "$_taw_start_point" || return 1
-    if [[ "$_taw_is_remote_ref" == true ]]; then
-      if ! git -C "$_taw_path" config --get "remote.$_taw_remote_name.url" >/dev/null 2>&1; then
-        git -C "$_taw_path" config "remote.$_taw_remote_name.url" "$_taw_git_dir" || return 1
-      fi
-      _taw_ensure_remote_fetch_refspec "$_taw_remote_name" || return 1
-      git -C "$_taw_path" config "branch.$_taw_expected_branch.remote" "$_taw_remote_name" || return 1
-      git -C "$_taw_path" config "branch.$_taw_expected_branch.merge" "refs/heads/$_taw_remote_branch" || return 1
-    fi
+    _taw_set_branch_tracking "$_taw_expected_branch" git -C "$_taw_path" || return 1
   fi
 }
 
 _taw_prepare_worktree() {
   local _taw_path="$1" _taw_branch="$2" _taw_ref="$3" _taw_existing_common
-  local _taw_remote_target _taw_remote_name _taw_remote_branch _taw_start_point _taw_is_remote_ref=false
+  local _taw_start_point _taw_remote_name= _taw_remote_branch
 
   [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]] || return 1
   _taw_valid_branch_name "$_taw_branch" || {
@@ -2015,27 +2028,9 @@ _taw_prepare_worktree() {
   if _taw_branch_exists "$_taw_branch"; then
     _taw_git worktree add "$_taw_path" "$_taw_branch" || return 1
   else
-    [[ -n "$_taw_ref" ]] || _taw_ref="$(_taw_current_head_ref)"
-    if _taw_branch_exists "$_taw_ref"; then
-      _taw_start_point="$_taw_ref"
-    elif [[ "$_taw_ref" == */* ]]; then
-      _taw_remote_target="$(_taw_remote_branch_for_path "$_taw_ref")" || return 1
-      _taw_remote_name="${_taw_remote_target%%$'\t'*}"
-      _taw_remote_branch="${_taw_remote_target#*$'\t'}"
-      _taw_start_point="$(_taw_git rev-parse --verify --quiet "refs/remotes/$_taw_remote_name/$_taw_remote_branch^{commit}" 2>/dev/null)" || return 1
-      _taw_is_remote_ref=true
-    else
-      _taw_start_point="$_taw_ref"
-    fi
+    _taw_resolve_branch_start "$_taw_ref" _taw_git || return 1
     _taw_git worktree add -b "$_taw_branch" "$_taw_path" "$_taw_start_point" || return 1
-    if [[ "$_taw_is_remote_ref" == true ]]; then
-      if ! _taw_git config --get "remote.$_taw_remote_name.url" >/dev/null 2>&1; then
-        _taw_git config "remote.$_taw_remote_name.url" "$_taw_git_dir" || return 1
-      fi
-      _taw_ensure_remote_fetch_refspec "$_taw_remote_name" || return 1
-      _taw_git config "branch.$_taw_branch.remote" "$_taw_remote_name" || return 1
-      _taw_git config "branch.$_taw_branch.merge" "refs/heads/$_taw_remote_branch" || return 1
-    fi
+    _taw_set_branch_tracking "$_taw_branch" _taw_git || return 1
   fi
 }
 
