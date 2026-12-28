@@ -4413,8 +4413,11 @@ test_branch_picker_creates_from_main_when_primary_is_on_feature() {
 
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
-  default_commit="$(git -C "$repo" rev-parse main)"
   git -C "$repo" checkout -qb feature/current
+  git -C "$repo" commit -q --allow-empty -m 'feature commit'
+  default_commit="$(git -C "$repo" rev-parse main)"
+  [[ "$default_commit" != "$(git -C "$repo" rev-parse feature/current)" ]] \
+    || fail "expected feature/current to differ from main"
   worktree="$repo/.worktrees/feature/from-main"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
@@ -4704,17 +4707,17 @@ test_bare_picker_preserves_detached_head_branch_default() {
   local project temp_worktree trunk_commit worktree default_commit fake_bin no_fzf_path log
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
-  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
   temp_worktree="$TEST_TMPDIR/trunk-source"
-  git --git-dir "$project/.git" worktree add -q "$temp_worktree" main
+  git --git-dir "$project/.git" worktree add -q -b trunk "$temp_worktree" main
   git -C "$temp_worktree" config user.name Test
   git -C "$temp_worktree" config user.email test@example.com
   printf 'trunk\n' >"$temp_worktree/TRUNK"
   git -C "$temp_worktree" add TRUNK
   git -C "$temp_worktree" commit -qm 'trunk commit'
-  trunk_commit="$(git -C "$temp_worktree" rev-parse HEAD)"
-  git --git-dir "$project/.git" branch trunk "$trunk_commit"
   git --git-dir "$project/.git" worktree remove -f "$temp_worktree"
+  trunk_commit="$(git --git-dir "$project/.git" rev-parse trunk)"
+  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
+  [[ "$trunk_commit" != "$default_commit" ]] || fail "expected trunk to differ from main"
   git --git-dir "$project/.git" update-ref --no-deref HEAD "$trunk_commit"
   worktree="$project/.worktrees/feature/from-detached-head"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -4728,8 +4731,6 @@ test_bare_picker_preserves_detached_head_branch_default() {
 
   assert_eq "$trunk_commit" "$(git -C "$worktree" rev-parse HEAD)" \
     "expected picker creation to use the detached HEAD branch history"
-  [[ "$default_commit" != "$(git -C "$worktree" rev-parse HEAD)" ]] \
-    || fail "expected detached HEAD history to differ from main"
 }
 
 test_branch_picker_rejects_invalid_new_branch_before_mutation() {
