@@ -1274,15 +1274,6 @@ _taw_resolve_project() {
     return
   fi
 
-  if [[ "$_taw_project_picker_requested" == true ]]; then
-    if [[ -n "$_taw_project_arg" || -n "$_taw_named_branch" || ${#_taw_positionals[@]} -gt 0 ]]; then
-      _taw_die "--pick-project cannot be combined with -p, -b, or positionals"
-      return 1
-    fi
-    _taw_resolve_project_from_picker
-    return
-  fi
-
   if [[ "$_taw_peer" == true && -z "$_taw_project_arg" \
     && ${#_taw_positionals[@]} -gt 0 ]]; then
     _taw_project_arg="${_taw_positionals[1]}"
