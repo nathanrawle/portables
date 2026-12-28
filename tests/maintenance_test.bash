@@ -871,17 +871,21 @@ test_maintenance_git_refuses_source_writes() {
 
 test_maintenance_restart_responses() {
   maintenance_fixture
-  export WRAPPER_REPO="$REPO_ROOT" PORTABLES="$FIXTURE" SHELL="$TEST_TMPDIR/fake-shell"
+  export WRAPPER_DIR="$REPO_ROOT/home/.local/share/zsh/functions" PORTABLES="$FIXTURE" SHELL="$TEST_TMPDIR/fake-shell"
   printf '#!/bin/sh\nprintf "RESULT:replaced:end\\n"\n' >"$SHELL"
   printf '#!/bin/sh\n: >"%s/fallback-used"\n' "$TEST_TMPDIR" >"$TEST_TMPDIR/fallback-shell"
   chmod +x "$SHELL"
   chmod +x "$TEST_TMPDIR/fallback-shell"
   cat >"$TEST_TMPDIR/wrapper.zsh" <<'EOF'
-fpath=( "$WRAPPER_REPO/home/.local/share/zsh/functions" $fpath )
+fpath=( "$WRAPPER_DIR" $fpath )
 autoload -Uz relink
 [[ -z "${FALLBACK_SHELL:-}" ]] || commands[zsh]="$FALLBACK_SHELL"
-relink
-print "RESULT:return:${?}:end"
+original_fpath=$FPATH
+reply=original shell=original
+relink "$@"
+rc=$?
+[[ $FPATH = "$original_fpath" && $reply = original && $shell = original ]] || exit 1
+print "RESULT:return:${rc}:end"
 EOF
   zsh -fc '
     zmodload zsh/zpty || exit 1
@@ -913,8 +917,13 @@ EOF
         *) [[ "$output" = *RESULT:return:0:end* ]] || exit 1 ;;
       esac
     done
-    export SHELL=-zsh FALLBACK_SHELL="$1/fallback-shell"
-    zpty -b worker zsh -fi "$1/wrapper.zsh"
+    # Only relink is installed. The restart helper must load from the checkout.
+    functions_dir=.local/share/zsh/functions
+    mkdir -p "$HOME/$functions_dir" "$PORTABLES/home/$functions_dir"
+    cp "$WRAPPER_DIR/portables-restart-shell" "$PORTABLES/home/$functions_dir/"
+    cp "$WRAPPER_DIR/relink" "$HOME/$functions_dir/"
+    export WRAPPER_DIR="$HOME/$functions_dir" SHELL=-zsh FALLBACK_SHELL="$1/fallback-shell"
+    zpty -b worker zsh -fi "$1/wrapper.zsh" .zshrc
     output= ready=0 chunk=
     for ((attempt = 0; attempt < 200; attempt++)); do
       chunk=
