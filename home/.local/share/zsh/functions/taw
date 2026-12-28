@@ -1564,7 +1564,7 @@ _taw_resolve_branch_target() {
 
   if _taw_branch_exists "$_taw_input"; then
     _taw_branch_target_name="$_taw_input"
-    _taw_branch_target_ref="$_taw_input"
+    _taw_branch_target_ref="refs/heads/$_taw_input"
     return 0
   fi
 
@@ -1574,7 +1574,7 @@ _taw_resolve_branch_target() {
       _taw_branch="${_taw_remote_target#*	}"
       if _taw_git rev-parse --verify --quiet "refs/remotes/$_taw_remote/$_taw_branch^{commit}" >/dev/null; then
         _taw_branch_target_name="$_taw_branch"
-        _taw_branch_target_ref="$_taw_remote/$_taw_branch"
+        _taw_branch_target_ref="refs/remotes/$_taw_remote/$_taw_branch"
         return 0
       fi
       return 1
@@ -1585,13 +1585,13 @@ _taw_resolve_branch_target() {
     _taw_remote="${_taw_remote_target%%	*}"
     _taw_branch="${_taw_remote_target#*	}"
     _taw_branch_target_name="$_taw_branch"
-    _taw_branch_target_ref="$_taw_remote/$_taw_branch"
+    _taw_branch_target_ref="refs/remotes/$_taw_remote/$_taw_branch"
     return 0
   fi
 
   if [[ -n "$_taw_fallback_branch" ]]; then
     _taw_branch_target_name="$_taw_fallback_branch"
-    _taw_branch_target_ref="${_taw_fallback_ref:-$_taw_fallback_branch}"
+    _taw_branch_target_ref="${_taw_fallback_ref:-refs/heads/$_taw_fallback_branch}"
     return 0
   fi
 
@@ -1629,7 +1629,7 @@ _taw_picker_branch_rows() {
     else
       _taw_display="  $_taw_branch"
     fi
-    _taw_emit_picker_row "$_taw_display"$'\t'"branch"$'\t'"$_taw_branch"$'\t'"$_taw_branch"$'\t'"$_taw_worktree_path" || return 1
+    _taw_emit_picker_row "$_taw_display"$'\t'"branch"$'\t'"$_taw_branch"$'\t'"$_taw_ref"$'\t'"$_taw_worktree_path" || return 1
   done
 
   _taw_remote_refs="$(_taw_git for-each-ref --sort=refname --format='%(refname)' refs/remotes 2>/dev/null)" \
@@ -1661,7 +1661,7 @@ _taw_picker_branch_rows() {
       _taw_remote_branch="${_taw_branch_by_ref[$_taw_ref]-}"
       [[ "$_taw_row_remote" == "$_taw_remote_name" && -n "$_taw_remote_branch" && -z "${_taw_seen_by_branch[$_taw_remote_branch]-}" ]] || continue
       _taw_seen_by_branch[$_taw_remote_branch]=remote
-      _taw_emit_picker_row $'  \e[31m'"$_taw_remote_branch"$'\e[0m'$'\t'"branch"$'\t'"$_taw_remote_branch"$'\t'"$_taw_remote_name/$_taw_remote_branch"$'\t' || return 1
+      _taw_emit_picker_row $'  \e[31m'"$_taw_remote_branch"$'\e[0m'$'\t'"branch"$'\t'"$_taw_remote_branch"$'\t'"$_taw_ref"$'\t' || return 1
     done
   done
 }
@@ -1722,7 +1722,7 @@ _taw_default_branch() {
     _taw_current_branch="$_taw_branch"
     if [[ "$_taw_is_bare" == true ]] && _taw_branch_exists "$_taw_branch"; then
       _taw_default_branch_result="$_taw_branch"
-      _taw_default_base_ref="$_taw_branch"
+      _taw_default_base_ref="refs/heads/$_taw_branch"
       return 0
     fi
   fi
@@ -1731,7 +1731,7 @@ _taw_default_branch() {
     && _taw_head_commit="$(_taw_git rev-parse --verify --quiet HEAD^{commit} 2>/dev/null)" \
     && _taw_branch="$(_taw_local_branch_for_commit "$_taw_head_commit")"; then
     _taw_default_branch_result="$_taw_branch"
-    _taw_default_base_ref="$_taw_branch"
+    _taw_default_base_ref="refs/heads/$_taw_branch"
     return 0
   fi
 
@@ -1739,12 +1739,12 @@ _taw_default_branch() {
     _taw_branch="${_taw_remote_head#origin/}"
     if _taw_branch_exists "$_taw_branch"; then
       _taw_default_branch_result="$_taw_branch"
-      _taw_default_base_ref="$_taw_branch"
+      _taw_default_base_ref="refs/heads/$_taw_branch"
       return 0
     fi
     if _taw_git rev-parse --verify --quiet "refs/remotes/origin/$_taw_branch^{commit}" >/dev/null; then
       _taw_default_branch_result="$_taw_branch"
-      _taw_default_base_ref="origin/$_taw_branch"
+      _taw_default_base_ref="refs/remotes/origin/$_taw_branch"
       return 0
     fi
   fi
@@ -1752,20 +1752,20 @@ _taw_default_branch() {
   for _taw_branch in main master; do
     _taw_branch_exists "$_taw_branch" || continue
     _taw_default_branch_result="$_taw_branch"
-    _taw_default_base_ref="$_taw_branch"
+    _taw_default_base_ref="refs/heads/$_taw_branch"
     return 0
   done
 
   if [[ -n "$_taw_current_branch" ]] && _taw_branch_exists "$_taw_current_branch"; then
     _taw_default_branch_result="$_taw_current_branch"
-    _taw_default_base_ref="$_taw_current_branch"
+    _taw_default_base_ref="refs/heads/$_taw_current_branch"
     return 0
   fi
 
   if _taw_head_commit="$(_taw_git rev-parse --verify --quiet HEAD^{commit} 2>/dev/null)"; then
     if _taw_branch="$(_taw_local_branch_for_commit "$_taw_head_commit")"; then
       _taw_default_branch_result="$_taw_branch"
-      _taw_default_base_ref="$_taw_branch"
+      _taw_default_base_ref="refs/heads/$_taw_branch"
       return 0
     fi
   fi
@@ -1784,9 +1784,10 @@ _taw_prepare_picker_created_branch() {
   _taw_branch_worktree="$_taw_branch"
   if _taw_default_branch; then
     _taw_branch_ref="$_taw_default_base_ref"
-    if [[ "$_taw_branch_ref" == */* ]]; then
+    # Only simple local defaults should inherit Git's automatic tracking policy.
+    if [[ "${_taw_branch_ref#refs/heads/}" == */* ]]; then
       _taw_branch_ref="$(_taw_git rev-parse --verify --quiet \
-        "$_taw_branch_ref^{commit}")" || return 1
+        "${_taw_branch_ref}^{commit}")" || return 1
     fi
     return 0
   fi
@@ -1932,7 +1933,7 @@ _taw_existing_worktree_for_branch() {
 }
 
 _taw_current_head_ref() {
-  _taw_git symbolic-ref --quiet --short HEAD 2>/dev/null \
+  _taw_git symbolic-ref --quiet HEAD 2>/dev/null \
     || print -r -- HEAD
 }
 
@@ -1957,13 +1958,11 @@ _taw_checkout_existing_worktree_branch() {
     git -C "$_taw_path" checkout "$_taw_expected_branch" || return 1
   else
     [[ -n "$_taw_ref" ]] || _taw_ref="$(_taw_current_head_ref)"
-    if _taw_branch_exists "$_taw_ref"; then
-      _taw_start_point="$_taw_ref"
-    elif [[ "$_taw_ref" == */* ]]; then
-      _taw_remote_target="$(_taw_remote_branch_for_path "$_taw_ref")" || return 1
+    if [[ "$_taw_ref" == refs/remotes/* ]]; then
+      _taw_remote_target="$(_taw_remote_branch_for_path "${_taw_ref#refs/remotes/}")" || return 1
       _taw_remote_name="${_taw_remote_target%%$'\t'*}"
       _taw_remote_branch="${_taw_remote_target#*$'\t'}"
-      _taw_start_point="$(git -C "$_taw_path" rev-parse --verify --quiet "refs/remotes/$_taw_remote_name/$_taw_remote_branch^{commit}" 2>/dev/null)" || return 1
+      _taw_start_point="$(git -C "$_taw_path" rev-parse --verify --quiet "${_taw_ref}^{commit}" 2>/dev/null)" || return 1
       _taw_is_remote_ref=true
     else
       _taw_start_point="$_taw_ref"
@@ -2013,13 +2012,11 @@ _taw_prepare_worktree() {
     _taw_git worktree add "$_taw_path" "$_taw_branch" || return 1
   else
     [[ -n "$_taw_ref" ]] || _taw_ref="$(_taw_current_head_ref)"
-    if _taw_branch_exists "$_taw_ref"; then
-      _taw_start_point="$_taw_ref"
-    elif [[ "$_taw_ref" == */* ]]; then
-      _taw_remote_target="$(_taw_remote_branch_for_path "$_taw_ref")" || return 1
+    if [[ "$_taw_ref" == refs/remotes/* ]]; then
+      _taw_remote_target="$(_taw_remote_branch_for_path "${_taw_ref#refs/remotes/}")" || return 1
       _taw_remote_name="${_taw_remote_target%%$'\t'*}"
       _taw_remote_branch="${_taw_remote_target#*$'\t'}"
-      _taw_start_point="$(_taw_git rev-parse --verify --quiet "refs/remotes/$_taw_remote_name/$_taw_remote_branch^{commit}" 2>/dev/null)" || return 1
+      _taw_start_point="$(_taw_git rev-parse --verify --quiet "${_taw_ref}^{commit}" 2>/dev/null)" || return 1
       _taw_is_remote_ref=true
     else
       _taw_start_point="$_taw_ref"
