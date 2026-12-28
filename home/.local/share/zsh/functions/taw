@@ -2252,7 +2252,7 @@ _taw_can_reuse_existing_window() {
 _taw_create_tmux_window() {
   local _taw_created _taw_created_window _taw_created_pane _taw_window_id _taw_initial_pane
   local _taw_tmux_window_name="$_taw_window_name"
-  local _taw_editor_pane _taw_focus_pane _taw_shell_is_initial=false
+  local _taw_shell_is_initial=false
   local _taw_created_session_id _taw_created_session_name _taw_session_status
   local _taw_agent_pane _taw_shell_pane _taw_last_shell_pane _taw_shell_cmd _taw_existing_window
   local _taw_shell_anchor_pane
@@ -2338,12 +2338,7 @@ _taw_create_tmux_window() {
   fi
   _taw_window_id="$_taw_created_window"
   _taw_initial_pane="$_taw_created_pane"
-  if [[ "$_taw_editor_enabled" == true ]]; then
-    _taw_editor_pane="$_taw_initial_pane"
-  elif [[ "$_taw_agent_enabled" == true ]]; then
-    _taw_agent_pane="$_taw_initial_pane"
-  else
-    _taw_shell_pane="$_taw_initial_pane"
+  if [[ "$_taw_shell_is_initial" == true ]]; then
     _taw_last_shell_pane="$_taw_initial_pane"
   fi
   tmux set-window-option -t "$_taw_window_id" automatic-rename off >/dev/null || return 1
@@ -2353,7 +2348,7 @@ _taw_create_tmux_window() {
   _taw_shell_anchor_pane="$_taw_initial_pane"
   if [[ "$_taw_agent_enabled" == true && "$_taw_editor_enabled" == true ]]; then
     _taw_agent_pane="$(tmux split-window -h -P -F '#{pane_id}' \
-      -t "$_taw_editor_pane" -c "$_taw_window_dir" "$_taw_agent_cmd")" || return 1
+      -t "$_taw_initial_pane" -c "$_taw_window_dir" "$_taw_agent_cmd")" || return 1
     _taw_shell_anchor_pane="$_taw_agent_pane"
   fi
 
@@ -2393,8 +2388,7 @@ _taw_create_tmux_window() {
     done
   fi
 
-  _taw_focus_pane="${_taw_editor_pane:-$_taw_initial_pane}"
-  tmux select-pane -t "$_taw_focus_pane" >/dev/null 2>&1 || return 1
+  tmux select-pane -t "$_taw_initial_pane" >/dev/null 2>&1 || return 1
   _taw_switch_to_tmux_window "$_taw_window_id"
 }
 
