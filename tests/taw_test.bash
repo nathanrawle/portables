@@ -140,6 +140,9 @@ fi
 if [[ -n "${TAW_FAKE_FZF_STARTED_FILE:-}" ]]; then
   : >"$TAW_FAKE_FZF_STARTED_FILE"
 fi
+if [[ -n "${TAW_FAKE_FZF_EXIT_FILE:-}" ]]; then
+  trap 'echo "$?" >"$TAW_FAKE_FZF_EXIT_FILE"' EXIT
+fi
 if [[ -n "${TAW_FAKE_FZF_WAIT_FOR_FILE:-}" ]]; then
   for ((attempt = 0; attempt < 200; attempt++)); do
     [[ -f "$TAW_FAKE_FZF_WAIT_FOR_FILE" ]] && break
@@ -3739,6 +3742,7 @@ test_project_picker_flag_cancel_returns_without_tmux_window() {
 
 test_project_picker_flag_ignores_taw_agent_without_explicit_agent() {
   local xdg projects_home repo current_repo picked_real fake_bin log fzf_log no_fzf_path
+  local rc last_tmux=none fzf_status=not-started
 
   xdg="$TEST_TMPDIR/xdg"
   projects_home="$TEST_TMPDIR/projects"
@@ -3757,8 +3761,17 @@ test_project_picker_flag_ignores_taw_agent_without_explicit_agent() {
   fzf_log="$TEST_TMPDIR/fzf-input.log"
 
   XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored-agent' TAW_FAKE_FZF_MATCH="$repo" \
-    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$current_repo" --pick-project -sh "npm test" -sh "echo later"
+    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" \
+    TAW_FAKE_FZF_STARTED_FILE="$TEST_TMPDIR/fzf-started" TAW_FAKE_FZF_EXIT_FILE="$TEST_TMPDIR/fzf-exit" \
+    TAW_FAKE_TMUX_BIN="$fake_bin" \
+    TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
+    run_taw "$current_repo" --pick-project -sh "npm test" -sh "echo later" || {
+      rc=$?
+      [[ ! -s "$log" ]] || last_tmux="$(tail -n 1 "$log" | cut -f1)"
+      [[ ! -f "$TEST_TMPDIR/fzf-started" ]] || fzf_status=started
+      [[ ! -s "$TEST_TMPDIR/fzf-exit" ]] || fzf_status="$(<"$TEST_TMPDIR/fzf-exit")"
+      fail "taw exited $rc (fzf=$fzf_status, last tmux command=$last_tmux)"
+    }
 
   assert_file_contains "$fzf_log" "$repo"
   assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\trepo\t-n\t🏡 repo\t-c\t'"$picked_real"$'\tvim'
@@ -4662,6 +4675,9 @@ exercise_picker_worktree_removal() {
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   no_fzf_path="$(make_path_without_fzf "$fake_bin")"
+  if [[ "${4:-}" = hold-publication ]]; then
+    hold_branch_publication "$fake_bin"
+  fi
   log="$TEST_TMPDIR/tmux.log"
   args_log="$TEST_TMPDIR/fzf-args.log"
   rows_log="$TEST_TMPDIR/fzf-rows.log"
@@ -4718,8 +4734,38 @@ test_picker_worktree_removal_legacy_explicit() {
   exercise_picker_worktree_removal normal explicit 0.52.1
 }
 
+hold_branch_publication() {
+  local bin="$1"
+  export TAW_REAL_MV
+  TAW_REAL_MV="$(command -v mv)"
+  # Release each fzf invocation only when the matching branch rename is in flight.
+  export TAW_FAKE_FZF_WAIT_FOR_FILE="$TEST_TMPDIR/publishing"
+  rm "$bin/mv"
+  cat >"$bin/mv" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+[[ "$target" == */branch.status ]] || exec "$TAW_REAL_MV" "$@"
+
+trap 'rm -f "$TAW_FAKE_FZF_WAIT_FOR_FILE"; echo stopped >>"$TEST_TMPDIR/events"; exit 0' TERM
+echo started >>"$TEST_TMPDIR/events"
+: >"$TAW_FAKE_FZF_WAIT_FOR_FILE"
+for ((i = 0; i < 200; i++)); do
+  [[ -d "${target%/*}" ]] || break
+  sleep 0.01
+done
+exit 1
+EOF
+  chmod +x "$bin/mv"
+}
+
 test_picker_worktree_removal_early_accept() {
   TAW_FAKE_FZF_CLOSE_EARLY=1 exercise_picker_worktree_removal normal explicit 0.74.2
+}
+
+test_picker_stops_pending_publications() {
+  TAW_FAKE_FZF_CLOSE_EARLY=1 exercise_picker_worktree_removal normal explicit 0.74.2 hold-publication
+  assert_eq $'started\nstopped\nstarted\nstopped' "$(cat "$TEST_TMPDIR/events")" \
+    "expected refresh and cancellation to stop each pending branch publication"
 }
 
 test_picker_worktree_removal_transform_is_inert() {
@@ -6277,6 +6323,8 @@ test_case "taw: picker worktree removal supports explicit legacy fzf" \
   test_picker_worktree_removal_legacy_explicit
 test_case "taw: picker worktree removal refreshes after early acceptance" \
   test_picker_worktree_removal_early_accept
+test_case "taw: picker stops pending branch publication on refresh and cancellation" \
+  test_picker_stops_pending_publications
 test_case "taw: picker worktree removal transform ignores absent targets" \
   test_picker_worktree_removal_transform_is_inert
 test_case "taw: picker worktree removal ignores remote and message rows" \

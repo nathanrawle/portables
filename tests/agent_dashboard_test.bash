@@ -1916,6 +1916,33 @@ dashboard_lock_wait_file() {
   fail "timed out waiting for $file"
 }
 
+dashboard_lock_wait_for_utility() {
+  local waiter="$1" attempt pid previous=
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    kill -0 "$waiter" 2>/dev/null || break
+    # Snapshot names and ancestry together. Short-lived setup processes can exit between ps calls.
+    pid="$(ps -axo pid=,ppid=,comm= | awk -v waiter="$waiter" '
+      { parent[$1] = $2 }
+      $3 ~ /(^|\/)(lockf|flock|perl[0-9.]*)$/ { utility[$1] = 1 }
+      END {
+        for (child in utility) {
+          for (p = child; p > 1; p = parent[p]) {
+            if (parent[p] == waiter) { print child; exit }
+          }
+        }
+      }
+    ')" || return 1
+    # The nonblocking lockf probe may briefly precede the actual waiter.
+    if [[ -n "$pid" && "$pid" == "$previous" ]]; then
+      printf '%s\n' "$pid"
+      return 0
+    fi
+    previous="$pid"
+    sleep 0.03
+  done
+  fail "expected a waiting lock utility under process $waiter"
+}
+
 cleanup_dashboard_lock_test() {
   local pid
   for pid in "${DASHBOARD_LOCK_TEST_PIDS[@]}"; do
@@ -1962,7 +1989,7 @@ test_dashboard_lock_recovers_after_termination() {
 }
 
 test_dashboard_lock_cancelled_waiter_and_surviving_child() {
-  local holder waiter next child holder_pid acquisition= command_name status=0
+  local holder waiter next child holder_pid acquisition status=0
   setup_dashboard_lock_test || return 0
   TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus >/dev/null 2>&1 &
@@ -1972,14 +1999,7 @@ test_dashboard_lock_cancelled_waiter_and_surviving_child() {
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus >/dev/null 2>&1 &
   waiter=$!
   DASHBOARD_LOCK_TEST_PIDS+=( "$waiter" )
-  sleep 0.1
-  for child in $(dashboard_lock_process_tree "$waiter"); do
-    command_name="$(ps -p "$child" -o comm=)"
-    case "$command_name" in
-      *lockf|*flock|*perl*) acquisition="$child"; break ;;
-    esac
-  done
-  [[ -n "$acquisition" ]] || fail "expected a waiting lock utility"
+  acquisition="$(dashboard_lock_wait_for_utility "$waiter")"
   kill -TERM "$acquisition"
   wait "$waiter" 2>/dev/null || status=$?
   [[ "$status" -ne 0 ]] || fail "cancelled acquisition must not report success"
@@ -1994,7 +2014,7 @@ test_dashboard_lock_cancelled_waiter_and_surviving_child() {
   (run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus && : >"$TEST_TMPDIR/done") &
   next=$!
   DASHBOARD_LOCK_TEST_PIDS+=( "$next" )
-  sleep 0.1
+  dashboard_lock_wait_for_utility "$next" >/dev/null
   assert_not_exists "$TEST_TMPDIR/done"
   assert_eq 1 "$(awk '/^mode=health$/ { count++ } END { print count+0 }' "$TEST_TMPDIR/osascript.log")" \
     "a waiter must not enter the protected operation"

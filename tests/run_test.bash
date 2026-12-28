@@ -160,6 +160,7 @@ test_runner_reports_worker_crashes() {
 test_runner_interrupts_parallel_workers() {
   local test_file fixture_file marker output rc kind pid deadline
   local -a pids survivors
+  local -a reset_int=(env --default-signal=INT)
 
   test_file="$TEST_TMPDIR/interrupt_test.bash"
   fixture_file="$TEST_TMPDIR/interrupt_fixture.bash"
@@ -181,9 +182,14 @@ test_case 'fixture: first worker waits' test_fixture_wait
 test_case 'fixture: second worker waits' test_fixture_wait
 EOF
 
+  # Bash cannot trap SIGINT if a background launcher left it ignored.
+  if ! "${reset_int[@]}" true 2>/dev/null; then
+    reset_int=(perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or die $!')
+  fi
   if output="$(
     RUNNER_UNDER_TEST="$RUNNER_UNDER_TEST" TEST_FILE="$test_file" \
-      RUNNER_MARKER="$marker" RUNNER_FIXTURE="$fixture_file" bash -c '
+      RUNNER_MARKER="$marker" RUNNER_FIXTURE="$fixture_file" \
+      "${reset_int[@]}" bash -c '
         target=$$
         (
           attempts=0

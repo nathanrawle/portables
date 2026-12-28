@@ -133,7 +133,8 @@ test_server_counts() {
   tabs_status set codex waiting "$pane"
   tabs_status set claude thinking "$other"
   wait_for_status_rows '󰹇 1 󰔟 1' 'project on  work'
-  tabs_status acknowledge "$pane"
+  # Focus acknowledgement deliberately skips a busy lock. Set the counted state directly.
+  tabs_tmux set-option -p -t "$pane" @taw_agent_state acknowledged
   tabs_status set claude idle "$other"
   wait_for_status_rows '… 1 󰚩 1' 'project on  work'
   tabs_tmux respawn-pane -k -t "$other" 'sleep 120'

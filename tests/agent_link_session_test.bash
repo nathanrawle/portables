@@ -95,7 +95,7 @@ test_agent_link_session_reconciles_direct_agent_panes() {
   temp_dirs=( "$temp_parent"/??? )
   shopt -u nullglob
   assert_eq 1 "${#temp_dirs[@]}" "expected the successful session temp directory to remain"
-  assert_agent_link_file_contains "$TEST_TMPDIR/tmux.log" $'new-session\t-d\t-P'
+  assert_agent_link_file_contains "$TEST_TMPDIR/tmux.log" $'-N\tnew-session\t-d\t-P'
   assert_agent_link_file_contains "$TEST_TMPDIR/tmux.log" $'-c\t'"${temp_dirs[0]}"
 
   second_agent="$(
@@ -187,7 +187,7 @@ case "${1:-}" in
   display-message) echo "$PPID" ;;
   list-sessions) printf '$0\tsource\t\n' ;;
   list-panes) printf '$0\t@0\t%%1\tcodex\t\n' ;;
-  new-session) exit 1 ;;
+  -N) [[ "$2" != new-session ]] || exit 1 ;;
 esac
 EOF
   chmod +x "$bin/tmux"
