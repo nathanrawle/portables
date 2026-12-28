@@ -1315,10 +1315,6 @@ _taw_resolve_project() {
         _taw_project_arg="${_taw_positionals[1]}"
         _taw_positionals=( "${_taw_positionals[2]}" )
         ;;
-      *)
-        _taw_die "expected at most project plus one positional outside a project"
-        return 1
-        ;;
     esac
   fi
 
@@ -1380,55 +1376,13 @@ _taw_classify_operands() {
         return 1
       fi
       ;;
-    normal)
-      if [[ -n "$_taw_named_branch" ]]; then
-        if (( _taw_positionals_count == 0 )); then
-          _taw_base_ref="$_taw_named_branch"
-        else
-          _taw_die "normal projects do not accept positional operands with -b"
-          return 1
-        fi
-      else
-        case "$_taw_positionals_count" in
-          0) ;;
-          1)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            ;;
-          2)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            _taw_base_ref="${_taw_positionals[2]}"
-            ;;
-          *)
-            _taw_die "normal projects accept at most two positional operands"
-            return 1
-            ;;
-        esac
+    normal|bare)
+      if [[ -n "$_taw_named_branch" && $_taw_positionals_count -gt 0 ]]; then
+        _taw_die "$_taw_project_kind projects do not accept positional operands with -b"
+        return 1
       fi
-      ;;
-    bare)
-      if [[ -n "$_taw_named_branch" ]]; then
-        if (( _taw_positionals_count == 0 )); then
-          _taw_base_ref="$_taw_named_branch"
-        else
-          _taw_die "bare projects do not accept positional operands with -b"
-          return 1
-        fi
-      else
-        case "$_taw_positionals_count" in
-          0) ;;
-          1)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            ;;
-          2)
-            _taw_worktree_arg="${_taw_positionals[1]}"
-            _taw_base_ref="${_taw_positionals[2]}"
-            ;;
-          *)
-            _taw_die "bare projects accept at most two positional operands"
-            return 1
-            ;;
-        esac
-      fi
+      _taw_worktree_arg="${_taw_positionals[1]}"
+      _taw_base_ref="${_taw_named_branch:-${_taw_positionals[2]}}"
       ;;
   esac
 }
