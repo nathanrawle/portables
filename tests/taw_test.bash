@@ -2866,7 +2866,30 @@ test_empty_prompt_selects_project_from_tmux_sessionizer_config() {
 }
 
 test_empty_project_prompt_mentions_fzf() {
-  assert_file_contains "$REPO_ROOT/home/.local/share/zsh/functions/taw" "empty opens fzf"
+  local fake_bin
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_fake_fzf "$fake_bin"
+  mkdir -p "$TEST_TMPDIR/home" "$TEST_TMPDIR/elsewhere"
+  cd "$TEST_TMPDIR/elsewhere" || return 1
+  HOME="$TEST_TMPDIR/home" PATH="$fake_bin:$PATH" TAW_TMUX_LOG="$TEST_TMPDIR/tmux.log" \
+    zsh -fc '
+      unset TMUX
+      zmodload zsh/zpty || exit 1
+      fpath=("$1" $fpath)
+      autoload -Uz taw
+      zpty -b worker taw || exit 1
+      trap "zpty -d worker" EXIT
+      output=
+      for ((attempt = 0; attempt < 100; attempt++)); do
+        chunk=
+        zpty -r worker chunk
+        output+=$chunk
+        [[ "$output" == *"empty opens fzf"* ]] && exit 0
+        sleep 0.05
+      done
+      print -ru2 -- "Missing fzf hint in project prompt: $output"
+      exit 1
+    ' _ "$REPO_ROOT/home/.local/share/zsh/functions"
 }
 
 test_project_picker_uses_zsh_directory_traversal() {
