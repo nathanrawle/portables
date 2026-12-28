@@ -112,7 +112,12 @@ case "$mode" in
   health)
     if [[ -n "${TAW_FAKE_GHOSTTY_HEALTH_GATE:-}" ]]; then
       : >"$TAW_FAKE_GHOSTTY_HEALTH_GATE.entered"
-      while [[ ! -e "$TAW_FAKE_GHOSTTY_HEALTH_GATE.release" ]]; do sleep 0.05; done
+      deadline=$((SECONDS + 10))
+      while [[ ! -e "$TAW_FAKE_GHOSTTY_HEALTH_GATE.release" ]]; do
+        [[ -e "$TAW_FAKE_GHOSTTY_HEALTH_GATE.entered" ]] || exit 1
+        (( SECONDS < deadline )) || exit 1
+        sleep 0.05
+      done
     fi
     if [[ "${TAW_FAKE_GHOSTTY_RUNNING:-1}" = 0 \
       && "$script" != *'application "Ghostty" is running'* ]]; then
@@ -2028,6 +2033,33 @@ test_dashboard_lock_failure_does_not_run_operation() {
   [[ ! -s "$TEST_TMPDIR/osascript.log" ]] || fail "failed locking must not run operations"
 }
 
+test_dashboard_lock_timeout_and_abandoned_holder() {
+  local holder status=0
+  setup_dashboard_lock_test || return 0
+  (
+    TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
+      run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus
+    : >"$TEST_TMPDIR/finished"
+  ) &
+  holder=$!
+  DASHBOARD_LOCK_TEST_PIDS+=( "$holder" )
+  dashboard_lock_wait_file "$TEST_TMPDIR/holder.entered"
+  run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus 2>"$TEST_TMPDIR/error" || status=$?
+  [[ "$status" -ne 0 ]] || fail "expected the queued request to time out"
+  assert_dashboard_file_contains "$TEST_TMPDIR/error" 'could not acquire dashboard lock'
+  assert_not_exists "$TEST_TMPDIR/finished"
+  assert_eq 1 "$(grep -c '^mode=health$' "$TEST_TMPDIR/osascript.log")"
+
+  # Simulate test cleanup removing the gate before it can be released.
+  mv "$TEST_TMPDIR/holder.entered" "$TEST_TMPDIR/removed"
+  dashboard_lock_wait_file "$TEST_TMPDIR/finished"
+  wait "$holder"
+  DASHBOARD_LOCK_TEST_PIDS=()
+  assert_eq 0 "$(grep -c '^mode=focus$' "$TEST_TMPDIR/osascript.log")" "abandoned focus ran"
+  run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus
+  assert_dashboard_file_contains "$TEST_TMPDIR/osascript.log" 'mode=focus'
+}
+
 test_dashboard_queued_toggles_recheck_state() {
   local first second
   setup_dashboard_toggle_test || return 0
@@ -2281,7 +2313,7 @@ test_dashboard_legacy_darwin_lockf_preserves_children() {
   [[ "$(uname -s)" = Darwin ]] || return 0
   cat >"$legacy" <<'EOF'
 #!/usr/bin/env bash
-[[ "$*" = '-s 9' ]] || exit 1
+[[ "$*" = '-s -t 0 9' ]] || exit 1
 printf 'descriptor unsupported\n' >>"$TAW_LEGACY_LOCKF_LOG"
 exit 64
 EOF
@@ -2308,6 +2340,7 @@ test_case "agent dashboard: Darwin lockf errors do not fall back" test_dashboard
 test_case "agent dashboard: lock recovers after forced termination" test_dashboard_lock_recovers_after_termination
 test_case "agent dashboard: lock cancellation preserves surviving operations" test_dashboard_lock_cancelled_waiter_and_surviving_child
 test_case "agent dashboard: lock failure performs no operation" test_dashboard_lock_failure_does_not_run_operation
+test_case "agent dashboard: lock times out and abandoned holder exits" test_dashboard_lock_timeout_and_abandoned_holder
 test_case "agent dashboard: locks independent state files separately" test_dashboard_lock_independent_state_files
 test_case "agent dashboard: queued toggles recheck state under lock" test_dashboard_queued_toggles_recheck_state
 
