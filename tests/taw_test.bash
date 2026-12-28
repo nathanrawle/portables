@@ -1064,7 +1064,7 @@ test_plain_project_rejects_branch_and_operands() {
   local plain fake_bin log
 
   plain="$TEST_TMPDIR/plain"
-  mkdir -p "$plain"
+  mkdir -p "$plain" "$TEST_TMPDIR/elsewhere"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
