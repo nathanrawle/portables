@@ -175,7 +175,7 @@ write_state() {
     if [[ -n "$STATE_PENDING_WINDOW_ID" ]]; then
       printf 'pending\t%s\n' "$STATE_PENDING_WINDOW_ID"
     fi
-    for session in "${STATE_PENDING_SESSIONS[@]}"; do
+    for session in "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}"; do
       printf 'pending-session\t%s\n' "$session"
     done
     for ((i = 0; i < ${#STATE_SESSIONS[@]}; i++)); do

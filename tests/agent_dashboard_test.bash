@@ -233,7 +233,7 @@ run_dashboard() {
     TAW_FAKE_GHOSTTY_UNLINK_HOME="${TAW_FAKE_GHOSTTY_UNLINK_HOME:-}" \
     TAW_FAKE_GHOSTTY_CLOSE_ERROR_MARKER="$TEST_TMPDIR/ghostty-close-failure" \
     TAW_DASHBOARD_FAIL_DISPLAY_AT="${TAW_DASHBOARD_FAIL_DISPLAY_AT:-2}" \
-    "$DASHBOARD_SCRIPT" "$@"
+    ${DASHBOARD_BASH:+"$DASHBOARD_BASH"} "$DASHBOARD_SCRIPT" "$@"
 }
 
 run_dashboard_status() {
@@ -1908,6 +1908,18 @@ setup_dashboard_toggle_test() {
   : >"$TEST_TMPDIR/tmux.log"
 }
 
+test_dashboard_saves_initial_state_with_system_bash() {
+  local DASHBOARD_BASH=/bin/bash state="$TEST_TMPDIR/dashboard.state"
+  [[ "$(uname -s)" = Darwin ]] || return 0
+  setup_dashboard_toggle_test || return 0
+
+  assert_dashboard_file_contains "$state" $'window\told-window'
+  assert_dashboard_file_contains "$state" $'terminal\told-terminal\t'
+  if grep -Fq $'pending-session\t' "$state"; then
+    fail "expected no pending sessions on the initial save"
+  fi
+}
+
 test_dashboard_toggle_reconciles_missing_contents() {
   local result session problem
   setup_dashboard_toggle_test || return 0
@@ -2068,6 +2080,8 @@ EOF
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t source
 }
 
+test_case "agent dashboard: saves initial state with macOS Bash" \
+  test_dashboard_saves_initial_state_with_system_bash
 test_case "agent dashboard: toggle reconciles missing dashboard contents" test_dashboard_toggle_reconciles_missing_contents
 test_case "agent dashboard: default toggle preserves argument validation" test_dashboard_default_toggle_and_argument_validation
 test_case "agent dashboard: Zsh runs Bash command" test_dashboard_zsh_runs_bash_command
