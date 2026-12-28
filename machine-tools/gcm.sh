@@ -65,7 +65,6 @@ case "$1" in
     else
       sources=( "$config_dir/config" "$HOME/.gitconfig" )
     fi
-    managed_seen=0
     managed_include_count=0
     unsupported=()
     for source in "${sources[@]}"; do
@@ -80,12 +79,11 @@ case "$1" in
         value=${entry#*$'\n'}
         if [[ "$key" = include.path ]]; then
           if is_managed_include "$value" "${origin#file:}"; then
-            managed_seen=1
             managed_include_count=$((managed_include_count + 1))
           fi
           continue
         fi
-        [[ "$managed_seen" = 0 ]] || continue
+        [[ "$managed_include_count" = 0 ]] || continue
         if [[ "$key" = includeif.*.path ]]; then
           unsupported+=( "conditional include before managed credentials: ${origin#file:}" )
         else
