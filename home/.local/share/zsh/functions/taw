@@ -1841,7 +1841,6 @@ _taw_select_branch_target_with_fzf() {
     case "$_taw_status" in
       0) ;;
       130) return 130 ;;
-      2) return 2 ;;
       1)
         if [[ "$_taw_modern_fzf" == true ]]; then
           [[ "$_taw_choice" == *$'\ncreate'* ]] || return 1
