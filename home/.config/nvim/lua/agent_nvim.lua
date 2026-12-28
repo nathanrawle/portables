@@ -151,16 +151,18 @@ local function visual_selection(mode)
   end
 
   local text = table.concat(region, "\n")
-  local limited = vim.fn.strpart(text, 0, selection_limit, true)
-  if #limited > selection_limit then
-    limited = vim.fn.strcharpart(limited, 0, vim.fn.strchars(limited) - 1)
+  local truncated = #text > selection_limit
+  if truncated then
+    -- Omit the entire character containing the first byte beyond the limit.
+    local offset = vim.str_utf_start(text, selection_limit + 1)
+    text = text:sub(1, selection_limit + offset)
   end
   return {
     mode = visual_mode,
     anchor = { line = anchor[2], column = anchor[3] },
     cursor = { line = cursor[2], column = cursor[3] },
-    text = limited,
-    truncated = #limited < #text,
+    text = text,
+    truncated = truncated,
   }
 end
 
