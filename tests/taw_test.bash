@@ -4438,6 +4438,7 @@ test_branch_picker_creates_with_no_alternate_rows() {
 
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
+  git -C "$repo" branch -D develop >/dev/null
   worktree="$repo/.worktrees/feature/first-picker-branch"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
