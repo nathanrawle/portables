@@ -6035,7 +6035,12 @@ test_peer_links_resolved_bare_worktree() {
 
 
 test_global_gitignore_excludes_managed_worktrees() {
-  assert_file_contains "$REPO_ROOT/home/.config/git/ignore" ".worktrees/"
+  local repo="$TEST_TMPDIR/repo"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+  git init -q --template= "$repo"
+  git -C "$repo" -c core.excludesFile="$REPO_ROOT/home/.config/git/ignore" \
+    check-ignore -q .worktrees/branch/file
 }
 
 test_removed_convert_option_is_rejected() {
