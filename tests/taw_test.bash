@@ -3902,7 +3902,7 @@ test_project_prompt_escape_returns_without_tmux_window() {
 }
 
 test_project_picker_flag_bypasses_current_repo_detection() {
-  local xdg projects_home current_repo picked_repo picked_real fake_bin log fzf_log no_fzf_path
+  local flag xdg projects_home current_repo picked_repo picked_real fake_bin log fzf_log no_fzf_path
 
   xdg="$TEST_TMPDIR/xdg"
   projects_home="$TEST_TMPDIR/projects"
@@ -3917,20 +3917,25 @@ test_project_picker_flag_bypasses_current_repo_detection() {
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   make_fake_fzf "$fake_bin"
   no_fzf_path="$(make_path_without_fzf "$fake_bin")"
-  log="$TEST_TMPDIR/tmux.log"
-  fzf_log="$TEST_TMPDIR/fzf-input.log"
 
-  XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored' TAW_FAKE_FZF_MATCH="$picked_repo" \
-    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$current_repo" --pick-project -agent "claude --resume" -ed "nvim ." -sh "npm test"
+  for flag in --pick-project --picker; do
+    log="$TEST_TMPDIR/tmux$flag.log"
+    fzf_log="$TEST_TMPDIR/fzf-input$flag.log"
 
-  assert_file_contains "$fzf_log" "$picked_repo"
-  assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tpicked\t-n\t🏡 picked\t-c\t'"$picked_real"$'\tnvim .'
-  assert_file_contains "$log" $'split-window\t-h\t-P\t-F\t#{pane_id}\t-t\t%1\t-c\t'"$picked_real"$'\tclaude --resume'
-  assert_file_contains "$log" $'split-window\t-v\t-P\t-F\t#{pane_id}\t-t\t%2\t-c\t'"$picked_real"$'\tnpm test'
-  assert_file_contains "$log" $'select-pane\t-t\t%1'
-  assert_file_not_contains "$log" $'ignored'
-  assert_file_not_contains "$log" $'-s\tcurrent'
+    XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored' TAW_FAKE_FZF_MATCH="$picked_repo" \
+      TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 \
+      TAW_FAKE_FZF_COUNT_FILE="$fzf_log.count" TAW_FZF_INPUT_LOG="$fzf_log" \
+      TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
+      run_taw "$current_repo" "$flag" -agent "claude --resume" -ed "nvim ." -sh "npm test"
+
+    assert_file_contains "$fzf_log" "$picked_repo"
+    assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tpicked\t-n\t🏡 picked\t-c\t'"$picked_real"$'\tnvim .'
+    assert_file_contains "$log" $'split-window\t-h\t-P\t-F\t#{pane_id}\t-t\t%1\t-c\t'"$picked_real"$'\tclaude --resume'
+    assert_file_contains "$log" $'split-window\t-v\t-P\t-F\t#{pane_id}\t-t\t%2\t-c\t'"$picked_real"$'\tnpm test'
+    assert_file_contains "$log" $'select-pane\t-t\t%1'
+    assert_file_not_contains "$log" $'ignored'
+    assert_file_not_contains "$log" $'-s\tcurrent'
+  done
 }
 
 test_project_picker_flag_cancel_returns_without_tmux_window() {
@@ -4131,40 +4136,6 @@ test_project_picker_aliases_reject_project_branch_and_positionals() {
     fi
     [[ ! -f "$log" ]] || fail "expected tmux not to run after --picker with $incompatible"
   done
-}
-
-test_project_picker_aliases_allow_agent_editor_and_shells() {
-  local xdg projects_home current_repo picked_repo picked_real fake_bin no_fzf_path log fzf_log
-
-  xdg="$TEST_TMPDIR/xdg"
-  projects_home="$TEST_TMPDIR/projects"
-  current_repo="$TEST_TMPDIR/current"
-  picked_repo="$projects_home/picked"
-  mkdir -p "$xdg/tmux-sessionizer" "$projects_home"
-  printf 'TS_SEARCH_PATHS=("%s")\n' "$projects_home" >"$xdg/tmux-sessionizer/tmux-sessionizer.conf"
-  make_git_repo "$current_repo"
-  make_git_repo "$picked_repo"
-  picked_real="$(cd "$picked_repo" && pwd -P)"
-
-  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
-  make_fake_fzf "$fake_bin"
-  no_fzf_path="$(make_path_without_fzf "$fake_bin")"
-
-  log="$TEST_TMPDIR/tmux.log"
-  fzf_log="$TEST_TMPDIR/fzf.log"
-
-  XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored' TAW_FAKE_FZF_MATCH="$picked_repo" \
-    TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 \
-    TAW_FZF_INPUT_LOG="$fzf_log" TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
-    TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$current_repo" --picker -agent "claude --resume" -ed "nvim ." -sh "npm test"
-
-  assert_file_contains "$fzf_log" "$picked_repo"
-  assert_file_contains "$log" $'new-session\t-d\t-P\t-F\t#{session_id}\t#{session_name}\t#{window_id}\t#{pane_id}\t-s\tpicked\t-n\t🏡 picked\t-c\t'"$picked_real"$'\tnvim .'
-  assert_file_contains "$log" $'split-window\t-h\t-P\t-F\t#{pane_id}\t-t\t%1\t-c\t'"$picked_real"$'\tclaude --resume'
-  assert_file_contains "$log" $'split-window\t-v\t-P\t-F\t#{pane_id}\t-t\t%2\t-c\t'"$picked_real"$'\tnpm test'
-  assert_file_contains "$log" $'select-pane\t-t\t%1'
-  assert_file_not_contains "$log" $'ignored'
 }
 
 test_explicit_picker_mode_aliases_are_accepted() {
@@ -6417,8 +6388,6 @@ test_case "taw: project picker flag opens bare wrapper default worktree without 
   test_project_picker_flag_opens_bare_wrapper_default_worktree_without_second_picker
 test_case "taw: project picker aliases reject project, branch, and positionals" \
   test_project_picker_aliases_reject_project_branch_and_positionals
-test_case "taw: project picker aliases allow agent, editor, and shells" \
-  test_project_picker_aliases_allow_agent_editor_and_shells
 test_case "taw: explicit picker mode aliases are accepted" \
   test_explicit_picker_mode_aliases_are_accepted
 test_case "taw: session mode aliases use project picker" \
