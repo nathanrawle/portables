@@ -2087,6 +2087,49 @@ test_bare_branch_picker_opens_existing_default_branch_worktree() {
   assert_file_contains "$log" $'-c\t'"$existing_real"$'\tvim'
 }
 
+test_managed_worktree_destinations_reject_redirected_creation() {
+  local repo="$TEST_TMPDIR/repo" bare="$TEST_TMPDIR/bare" outside="$TEST_TMPDIR/outside"
+  local fake_bin log="$TEST_TMPDIR/tmux.log" error="$TEST_TMPDIR/error"
+
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  make_git_repo "$repo"
+  mkdir -p "$outside" "$bare/.worktrees"
+  git init -q --bare -b feature/start "$bare/.git"
+  ln -s "$outside" "$repo/.worktrees"
+  ln -s "$outside" "$bare/.worktrees/feature"
+
+  if TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$repo" -b develop 2>"$error"; then
+    fail "expected redirected named worktree to fail"
+  fi
+  assert_file_contains "$error" "worktree path must stay under .worktrees"
+  assert_not_exists "$outside/develop"
+
+  if TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$bare" 2>"$error"; then
+    fail "expected redirected orphan worktree to fail"
+  fi
+  assert_file_contains "$error" "worktree path must stay under .worktrees"
+  assert_not_exists "$outside/start"
+  [[ ! -f "$log" ]] || fail "expected no tmux calls for rejected destinations"
+}
+
+test_managed_worktree_destinations_reuse_registered_external_branch() {
+  local repo="$TEST_TMPDIR/repo" linked="$TEST_TMPDIR/linked"
+  local fake_bin log="$TEST_TMPDIR/tmux.log"
+
+  make_git_repo "$repo"
+  git -C "$repo" worktree add -q "$linked" develop
+  ln -s "$linked" "$repo/.worktrees"
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+
+  EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+    run_taw "$TEST_TMPDIR" -p "$repo" -b develop
+
+  assert_not_exists "$repo/.worktrees/develop"
+  assert_file_contains "$log" $'-c\t'"$(cd "$linked" && pwd -P)"$'\tvim'
+}
+
 test_bare_project_branch_with_slash_creates_nested_worktree() {
   local project fake_bin log branch worktree_real
 
@@ -6026,6 +6069,10 @@ test_case "taw: explicit bare worktree root without operands opens containing wo
   test_explicit_bare_worktree_root_without_operands_opens_containing_worktree_root
 test_case "taw: bare branch picker opens existing default branch worktree" \
   test_bare_branch_picker_opens_existing_default_branch_worktree
+test_case "taw: managed worktree destinations reject redirected creation" \
+  test_managed_worktree_destinations_reject_redirected_creation
+test_case "taw: managed worktree destinations reuse registered external branch" \
+  test_managed_worktree_destinations_reuse_registered_external_branch
 test_case "taw: bare project branch with slash creates nested worktree" \
   test_bare_project_branch_with_slash_creates_nested_worktree
 test_case "taw: bare project local slash base ref stays local" \

@@ -2036,6 +2036,16 @@ _taw_prepare_worktree() {
   fi
 }
 
+_taw_managed_worktree_path() {
+  local _taw_path="${1:A}"
+
+  if [[ "$_taw_path" != "${_taw_project_dir:A}/.worktrees"/* ]]; then
+    _taw_die "worktree path must stay under .worktrees: ${2:-$1}"
+    return 1
+  fi
+  print -r -- "$_taw_path"
+}
+
 _taw_resolve_bare_worktree_arg() {
   local _taw_arg="$1" _taw_worktree_root _taw_path _taw_branch _taw_branch_start
 
@@ -2048,17 +2058,11 @@ _taw_resolve_bare_worktree_arg() {
     return 1
   fi
   _taw_worktree_root="${_taw_project_dir:A}/.worktrees"
-  if [[ "$_taw_arg" == /* ]]; then
-    _taw_path="${_taw_arg:A}"
-  else
+  _taw_path="$_taw_arg"
+  if [[ "$_taw_arg" != /* ]]; then
     _taw_path="${_taw_worktree_root}/$_taw_arg"
-    _taw_path="${_taw_path:A}"
   fi
-
-  if [[ "$_taw_path" != "$_taw_worktree_root"/* ]]; then
-    _taw_die "worktree path must stay under .worktrees: $_taw_arg"
-    return 1
-  fi
+  _taw_path="$(_taw_managed_worktree_path "$_taw_path" "$_taw_arg")" || return 1
 
   _taw_branch_start=$(( ${#_taw_worktree_root} + 2 ))
   _taw_branch="${_taw_path[$_taw_branch_start,-1]}"
@@ -2079,6 +2083,7 @@ _taw_prepare_orphan_worktree() {
     return 1
   }
 
+  _taw_path="$(_taw_managed_worktree_path "$_taw_path")" || return 1
   if [[ -e "$_taw_path" ]]; then
     git -C "$_taw_path" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
       _taw_die "worktree path exists but is not a git worktree: $_taw_path"
@@ -2116,7 +2121,7 @@ _taw_open_managed_worktree() {
     return 0
   fi
 
-  _taw_window_dir="${_taw_path:A}"
+  _taw_window_dir="$(_taw_managed_worktree_path "$_taw_path")" || return 1
   _taw_prepare_worktree "$_taw_window_dir" "$_taw_branch" "$_taw_ref"
 }
 
