@@ -1554,8 +1554,7 @@ _taw_local_branch_for_commit() {
 }
 
 _taw_resolve_branch_target() {
-  local _taw_input="$1" _taw_fallback_branch="${2:-}" _taw_fallback_ref="${3:-}"
-  local _taw_remote_target _taw_remote _taw_branch _taw_commit
+  local _taw_input="$1" _taw_remote_target _taw_remote _taw_branch
 
   _taw_branch_target_name=
   _taw_branch_target_ref=
@@ -1586,12 +1585,6 @@ _taw_resolve_branch_target() {
     _taw_branch="${_taw_remote_target#*	}"
     _taw_branch_target_name="$_taw_branch"
     _taw_branch_target_ref="$_taw_remote/$_taw_branch"
-    return 0
-  fi
-
-  if [[ -n "$_taw_fallback_branch" ]]; then
-    _taw_branch_target_name="$_taw_fallback_branch"
-    _taw_branch_target_ref="${_taw_fallback_ref:-$_taw_fallback_branch}"
     return 0
   fi
 
