@@ -1819,8 +1819,8 @@ test_bare_picker_preserves_custom_head_default() {
   local project worktree fake_bin no_fzf_path log default_commit
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
-  default_commit="$(git --git-dir "$project/.git" rev-parse main)"
-  git --git-dir "$project/.git" update-ref refs/heads/trunk refs/heads/main
+  git --git-dir "$project/.git" update-ref refs/heads/trunk refs/heads/develop
+  default_commit="$(git --git-dir "$project/.git" rev-parse trunk)"
   git --git-dir "$project/.git" symbolic-ref HEAD refs/heads/trunk
   worktree="$project/.worktrees/feature/from-trunk"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -2215,7 +2215,7 @@ test_bare_project_local_slash_base_ref_stays_local() {
   local project fake_bin log branch expected actual worktree_real
 
   project="$(make_bare_wrapper "$TEST_TMPDIR")"
-  git --git-dir "$project/.git" branch "feature/base" main
+  git --git-dir "$project/.git" branch "feature/base" develop
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
   log="$TEST_TMPDIR/tmux.log"
 
