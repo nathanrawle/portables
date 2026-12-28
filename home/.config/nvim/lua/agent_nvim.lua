@@ -91,7 +91,7 @@ local function update_registrations(pane, update)
   end
 end
 
-local function publish()
+function M.setup()
   local pane = vim.env.TMUX_PANE
   local address = server_address()
   if pane == nil or address == nil then
@@ -295,10 +295,6 @@ end
 
 function M.clear_current_highlights()
   vim.api.nvim_buf_clear_namespace(0, highlight_namespace, 0, -1)
-end
-
-function M.setup()
-  publish()
 end
 
 return M
