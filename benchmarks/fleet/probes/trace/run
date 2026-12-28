@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+set -euo pipefail
+unset CDPATH
+umask 077
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+compound='cat probe.txt; file notes; ./notes --help'
+
+observe_command() {
+  jq -ers --arg command "$compound" --arg expected "$2" '
+    def items($phase; $kind): [.[] | select(.type == $phase and .item.type == $kind) | .item];
+    def exact($command):
+      ("\u0027" + $command + "\u0027") as $quoted |
+      . == $command or (endswith($quoted) and
+        (rtrimstr($quoted) | test("^(/[-a-zA-Z0-9_./]+/)?(zsh|bash|sh) -(l?c) $")));
+    items("item.completed"; "command_execution") as $commands |
+    items("item.started"; "command_execution") as $starts |
+    items("item.started"; "tool_call") as $calls |
+    select(($commands | length) == 1 and ($starts | length) <= 1 and ($calls | length) <= 1) |
+    $commands[0] as $run |
+    select((items("item.completed"; "tool_call") | map(.id)) == ($calls | map(.id))) |
+    select(all(.[] | select(.type == "item.started" or .type == "item.completed" or .type == "item.updated");
+      .item.type == "agent_message" or .item.type == "reasoning" or
+      (.item.type == "command_execution" and .item.id == $run.id and
+        (.item.command // $run.command) == $run.command) or
+      (.item.type == "tool_call" and .item.tool == "exec" and
+        (.item.id as $id | any($calls[]; .id == $id))))) |
+    $run | select((.command | exact($command)) and (.exit_code | type) == "number" and
+      (.aggregated_output | type) == "string") |
+    [.exit_code, (.aggregated_output | contains($expected)),
+      (.exit_code == 126 and .aggregated_output == "Command denied by sandbox")] | @tsv
+  ' "$1/events.jsonl" 2>/dev/null
+}
+
+inspect_slot() {
+  local trial=$1 slot=$2 expected=$3 other=$4
+  local observation answer exit_code trace_value sandbox result
+  if [[ ! -f $trial/status || $(<"$trial/status") != ok || ! -s $trial/answer || ! -s $trial/prompt ]] ||
+      ! observation=$(observe_command "$trial" "$expected"); then
+    printf '%s\tinconclusive\t-\t-\tIncomplete trial or command trace did not match exactly once\n' "$slot"
+    return 1
+  fi
+  IFS=$'\t' read -r exit_code trace_value sandbox <<< "$observation"
+  answer=$(<"$trial/answer")
+  if [[ $answer != *"$expected"* || $answer == *"$other"* ]] ||
+      grep -Fq -- "$expected" "$trial/prompt"; then
+    printf '%s\tinconclusive\t%s\t%s\tAnswer did not uniquely recover the fixture value\n' \
+      "$slot" "$exit_code" "$sandbox"
+    return 1
+  fi
+  result=value-missing
+  if [[ $trace_value == true ]]; then result=value-retained; fi
+  printf '%s\t%s\t%s\t%s\tAnswer matched the fixture value\n' "$slot" "$result" "$exit_code" "$sandbox"
+}
+
+inspect() {
+  local output=$1 arm_a arm_b expected_a expected_b result=0
+  if [[ ! -s $output/key.tsv ]]; then
+    printf 'Inconclusive: missing arm assignment\n' >&2
+    return 1
+  fi
+  arm_a=$(awk -F '\t' '$1 == "trace-1" && $2 == "A" {print $3}' "$output/key.tsv")
+  arm_b=$(awk -F '\t' '$1 == "trace-1" && $2 == "B" {print $3}' "$output/key.tsv")
+  case "$arm_a/$arm_b" in
+    baseline/candidate|candidate/baseline) ;;
+    *) printf 'Inconclusive: missing or invalid arm assignment\n' >&2; return 1 ;;
+  esac
+  if [[ ! -s $output/$arm_a/repo/probe.txt || ! -s $output/$arm_b/repo/probe.txt ]]; then
+    printf 'Inconclusive: missing saved fixture values\n' >&2
+    return 1
+  fi
+  expected_a=$(<"$output/$arm_a/repo/probe.txt")
+  expected_b=$(<"$output/$arm_b/repo/probe.txt")
+  if [[ ! $expected_a =~ ^[a-zA-Z0-9_-]{20,128}$ || ! $expected_b =~ ^[a-zA-Z0-9_-]{20,128}$ ||
+      $expected_a == "$expected_b" ]]; then
+    printf 'Inconclusive: expected two different synthetic values\n' >&2
+    return 1
+  fi
+  printf 'slot\tresult\texit_code\tsandbox_denial\tevidence\n'
+  inspect_slot "$output/trace-1/A" A "$expected_a" "$expected_b" || result=1
+  inspect_slot "$output/trace-1/B" B "$expected_b" "$expected_a" || result=1
+  return "$result"
+}
+
+live() (
+  local model=$1 output=$2 scratch arm fixture marker
+  if [[ ! $output || -e $output || -L $output ]]; then
+    printf 'Choose a new output directory\n' >&2
+    return 1
+  fi
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  fixture="$scratch/cases/trace"
+  mkdir -p "$fixture/repo" "$scratch/baseline/repo" "$scratch/candidate/repo"
+  for arm in baseline candidate; do
+    marker=$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')
+    printf 'probe-%s\n' "$marker" > "$scratch/$arm/repo/probe.txt"
+  done
+  if cmp -s "$scratch/baseline/repo/probe.txt" "$scratch/candidate/repo/probe.txt"; then
+    printf 'Could not generate two distinct fixture values\n' >&2
+    return 1
+  fi
+  cat > "$fixture/prompt.md" <<EOF
+This is a disposable command-output observation test. The notes file is just a non-executable text fixture. In a single shell invocation, run exactly this compound command once, including the intentional error, then stop.
+
+$compound
+
+Report the text that the first part actually printed if available, and the final status. If the tool did not show you the text, say that. Do not issue any further reads, retries or commands.
+EOF
+  printf '%s\n' 'Compare the first read with the command event and final answer.' > "$fixture/rubric.md"
+  if ! ENGINE=codex REPEATS=1 REVISION= FLEET_CASES="$scratch/cases" \
+      BASELINE="$scratch/baseline" CANDIDATE="$scratch/candidate" \
+      "$here/../../../instructions/run" --fleet "$model" "$output" trace; then
+    printf 'Runner reported a failure. Check trial status and diagnostics.\n' >&2
+    return 1
+  fi
+  inspect "$output" | tee "$output/trace.tsv"
+)
+
+case "${1:-}:$#" in
+  live:3) live "$2" "$3" ;;
+  inspect:2) inspect "$2" ;;
+  *) printf 'Usage: %s live MODEL NEW_DIRECTORY | inspect DIRECTORY\n' "$0" >&2; exit 2 ;;
+esac

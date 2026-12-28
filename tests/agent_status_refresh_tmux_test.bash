@@ -33,7 +33,7 @@ hold_status_lock() {
 }
 
 test_real_refresh_lifecycle_and_guard() {
-  local pane root owner window started state meta snapshot guard address i native_at event_at
+  local pane root owner window started state meta snapshot revision address i native_at event_at
 
   REFRESH_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$REFRESH_REAL_TMUX" ]] || return 0
@@ -48,6 +48,10 @@ test_real_refresh_lifecycle_and_guard() {
 if [[ "$1" == display-message && "${3:-}" == '#{pid}' \
   && -n "${REFRESH_QUEUE_MARKER:-}" ]]; then
   : >"$REFRESH_QUEUE_MARKER"
+fi
+if [[ -n "${REFRESH_NEW_REVISION:-}" && "$1" == if-shell && "${6:-}" == *'@taw_agent_state idle' ]]; then
+  "$REFRESH_REAL_TMUX" -L "$REFRESH_REAL_SOCKET" \
+    set-option -p -t "$4" @taw_agent_revision "$REFRESH_NEW_REVISION" || exit 1
 fi
 if [[ "${REFRESH_ACK_RACE:-}" == 1 && "$1" == show-option \
   && "${5:-}" == @taw_agent_state ]]; then
@@ -94,6 +98,10 @@ MOCK
   reset_real_refresh_timer
   run_real_refresh_status start claude <<< '{"session_id":"b666ce8b-aadb-45ec-8e51-95e5bc28e985"}'
   run_real_refresh_status hook claude thinking <<< '{"session_id":"b666ce8b-aadb-45ec-8e51-95e5bc28e985"}'
+  snapshot="$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_revision)"
+  run_real_refresh_status hook claude thinking <<< '{}'
+  revision="$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_revision)"
+  [[ -n "$revision" && "$revision" != "$snapshot" ]] || fail 'expected hook to change revision'
   meta="$(refresh_tmux show-option -pqv -t "$pane" @taw_claude_status)"
   assert_eq "$owner" "$(jq -r '.route | split("\t")[0]' <<<"$meta")" \
     'expected descendant process tracked at startup'
@@ -101,17 +109,17 @@ MOCK
     '.status = "idle" | .statusUpdatedAt = $at' \
     "$REFRESH_REAL_CONFIG/sessions/$owner.json" >"$TEST_TMPDIR/record"
   mv "$TEST_TMPDIR/record" "$REFRESH_REAL_CONFIG/sessions/$owner.json"
+  reset_real_refresh_timer
+  REFRESH_NEW_REVISION=1.2.3 run_real_refresh_status refresh
+  assert_eq 1.2.3 "$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_revision)" \
+    'expected wrapper to change revision before the idle update'
+  assert_eq thinking "$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_state)" \
+    'expected stale recovery snapshot to preserve new hook'
+
+  reset_real_refresh_timer
   run_real_refresh_status refresh
   state="$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_state)"
   assert_eq idle "$state" 'expected native idle to recover thinking'
-
-  snapshot="$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_revision)"
-  run_real_refresh_status hook claude thinking <<< '{}'
-  guard="#{&&:#{==:#{pane_pid},$root},#{&&:#{==:#{@taw_agent},claude},#{&&:#{==:#{@taw_agent_state},thinking},#{==:#{@taw_agent_revision},$snapshot}}}}"
-  refresh_tmux if-shell -F -t "$pane" "$guard" \
-    "set-option -p -t $pane @taw_agent_state idle"
-  assert_eq thinking "$(refresh_tmux show-option -pqv -t "$pane" @taw_agent_state)" \
-    'expected stale recovery snapshot to preserve new hook'
 
   refresh_tmux set-option -p -t "$pane" @taw_agent_state waiting
   REFRESH_ACK_RACE=1 run_real_refresh_status acknowledge "$pane"
@@ -153,27 +161,29 @@ MOCK
 
   cat >"$REFRESH_REAL_HOME/.local/bin/taw-agent-status" <<'MOCK'
 #!/usr/bin/env bash
-printf '%s\n' "${TMUX:-unset}" >"$REFRESH_JOB_ADDRESS"
-exec "$REFRESH_JOB_STATUS" "$@"
+"$REFRESH_JOB_STATUS" "$@" || exit $?
+[[ "$1" == refresh ]] || exit 0
+"$REFRESH_REAL_TMUX" display-message -p '#{socket_path},#{pid}' >"$REFRESH_JOB_ADDRESS.$$" &&
+  mv "$REFRESH_JOB_ADDRESS.$$" "$REFRESH_JOB_ADDRESS"
 MOCK
   chmod +x "$REFRESH_REAL_HOME/.local/bin/taw-agent-status"
   refresh_tmux set-environment -g REFRESH_JOB_ADDRESS "$TEST_TMPDIR/job-address"
   refresh_tmux set-environment -g REFRESH_JOB_STATUS "$REPO_ROOT/home/.local/bin/taw-agent-status"
   refresh_tmux set-environment -g CLAUDE_CONFIG_DIR "$REFRESH_REAL_CONFIG"
-  refresh_tmux set-environment -g PATH "$REFRESH_REAL_BIN:$PATH"
   refresh_tmux source-file "$REPO_ROOT/home/.config/tmux/tmux.conf"
   assert_eq 5 "$(refresh_tmux show-option -gv status-interval)" 'expected five-second refresh'
   address="$(refresh_tmux show-option -gv status-right)"
   [[ "$address" == *'taw-agent-status" refresh'* ]] || fail 'expected quiet status refresh job'
-  rm -f "$TEST_TMPDIR/job-address"
-  for ((i = 0; i < 100; i++)); do
-    refresh_tmux display-message -p -t "$pane" '#{E:status-right}' >/dev/null
-    [[ ! -s "$TEST_TMPDIR/job-address" ]] || break
-    sleep 0.02
-  done
+  # Keep the rendering client alive until its asynchronous refresh job reports the server.
+  refresh_tmux display-message -p -t "$pane" '#{E:status-right}' \; run-shell '
+    i=0
+    while [ ! -s "$REFRESH_JOB_ADDRESS" ] && [ "$i" -lt 100 ]; do
+      sleep 0.02
+      i=$((i + 1))
+    done
+  ' >/dev/null
   [[ -s "$TEST_TMPDIR/job-address" ]] || fail 'expected status rendering to schedule refresh'
-  address="$(cat "$TEST_TMPDIR/job-address")"
-  [[ "$address" == "$REFRESH_REAL_ADDRESS" ]] || fail "expected isolated server routing: $address"
+  assert_eq "${REFRESH_REAL_ADDRESS%,*}" "$(<"$TEST_TMPDIR/job-address")" 'expected isolated server routing'
 }
 
 test_case 'agent refresh tmux: recovers turns and exits, and guards newer publications' \

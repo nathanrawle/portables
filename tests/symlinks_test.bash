@@ -47,24 +47,25 @@ run_symlinks() {
   local repo="$1"
   local home="$2"
   local os="${OS:-Darwin}"
-  local conflict_mode="${LINK_CONFLICT_MODE:-skip}"
   shift 2
 
-  HOME="$home" OS="$os" LOG_THRESHOLD=4 LINK_CONFLICT_MODE="$conflict_mode" bash "$repo/symlinks" "$@"
+  HOME="$home" OS="$os" LOG_THRESHOLD=4 bash "$repo/symlinks" "$@"
 }
 
-test_default_links_tree_and_preserves_existing_files() {
+test_default_links_tree_and_replaces_conflicts() {
   local repo home
+  unset LINK_CONFLICT_MODE
 
   repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
   home="$TEST_TMPDIR/home"
-  mkdir -p "$home/.config/git"
+  mkdir -p "$home/.config/git" "$home/.bashrc"
   printf 'local zshrc\n' >"$home/.zshrc"
+  printf 'local nested\n' >"$home/.bashrc/nested"
   printf 'local only\n' >"$home/.config/git/local-only"
 
   run_symlinks "$repo" "$home"
 
-  assert_file_contents "$home/.zshrc" "local zshrc"
+  assert_symlink_to "$home/.zshrc" "$repo/home/.zshrc"
   assert_symlink_to "$home/.bashrc" "$repo/home/.bashrc"
   assert_symlink_to "$home/.config/git/config" "$repo/home/.config/git/config"
   assert_symlink_to "$home/.config/nvim/init.lua" "$repo/home/.config/nvim/init.lua"
@@ -77,6 +78,37 @@ test_default_links_tree_and_preserves_existing_files() {
   assert_not_exists "$home/.local/share/zsh/functions/zcp"
   assert_not_exists "$home/.local/share/zsh/functions/zln"
   assert_file_contents "$home/.config/git/local-only" "local only"
+}
+
+test_skip_conflict_mode_preserves_existing_path() {
+  local repo home
+
+  repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
+  home="$TEST_TMPDIR/home"
+  mkdir -p "$home"
+  printf 'local zshrc\n' >"$home/.zshrc"
+
+  LINK_CONFLICT_MODE=skip run_symlinks "$repo" "$home" .zshrc
+  assert_file_contents "$home/.zshrc" "local zshrc"
+
+  LINK_CONFLICT_MODE=force run_symlinks "$repo" "$home" --no-clobber .zshrc
+  assert_file_contents "$home/.zshrc" "local zshrc"
+}
+
+test_help_lists_only_supported_conflict_flag() {
+  local repo home output rc=0
+
+  repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
+  home="$TEST_TMPDIR/home"
+  mkdir -p "$home"
+
+  output="$(run_symlinks "$repo" "$home" --help)"
+  [[ "$output" == *--no-clobber* ]] || fail "help omits --no-clobber: $output"
+  [[ "$output" != *--force* ]] || fail "help advertises --force: $output"
+
+  run_symlinks "$repo" "$home" --force .zshrc 2>/dev/null || rc=$?
+  assert_eq 2 "$rc"
+  assert_not_exists "$home/.zshrc"
 }
 
 test_explicit_file_links_only_that_file() {
@@ -108,7 +140,6 @@ test_explicit_directory_links_that_subtree() {
 
 test_explicit_dot_links_root_with_clean_targets() {
   local repo home
-  local target
 
   repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
   home="$TEST_TMPDIR/home"
@@ -116,8 +147,6 @@ test_explicit_dot_links_root_with_clean_targets() {
   run_symlinks "$repo" "$home" .
 
   assert_symlink_to "$home/.zshrc" "$repo/home/.zshrc"
-  target="$(readlink "$home/.zshrc")"
-  [[ "$target" != *'/./'* ]] || fail "explicit dot produced unclean target: $target"
   assert_symlink_to "$home/.config/git/config" "$repo/home/.config/git/config"
 }
 
@@ -163,7 +192,6 @@ test_non_darwin_default_prunes_library_payload() {
 
   assert_symlink_to "$home/.config/git/config" "$repo/home/.config/git/config"
   assert_not_exists "$home/Library"
-  assert_not_exists "$home/Library/Application Support/example/config"
 }
 
 test_darwin_default_links_library_payload() {
@@ -208,8 +236,12 @@ test_no_ignore_overrides_default_ignore_behavior() {
   assert_symlink_to "$home/.local/share/zsh/functions/zln" "$repo/home/.local/share/zsh/functions/zln"
 }
 
-test_case "symlinks: default run links tree and preserves existing files" \
-  test_default_links_tree_and_preserves_existing_files
+test_case "symlinks: default run links tree and replaces conflicts" \
+  test_default_links_tree_and_replaces_conflicts
+test_case "symlinks: skip mode and --no-clobber preserve existing path" \
+  test_skip_conflict_mode_preserves_existing_path
+test_case "symlinks: help lists only the supported conflict flag" \
+  test_help_lists_only_supported_conflict_flag
 test_case "symlinks: explicit file links only that file" \
   test_explicit_file_links_only_that_file
 test_case "symlinks: explicit directory links that subtree" \

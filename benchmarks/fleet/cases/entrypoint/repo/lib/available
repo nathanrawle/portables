@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -eu
+
+LC_ALL=C awk -F '\t' -v query="${1:-}" '
+  $2 == "available" && index(tolower($1), tolower(query)) { print $1 }
+'

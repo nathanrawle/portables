@@ -14,7 +14,6 @@ usage() {
 }
 
 AGENT_SESSION_NAME=agents
-AGENT_SESSION_MARKER=@taw_agent_link_session
 DASHBOARD_SESSION_MARKER=@taw_agent_dashboard_session
 DASHBOARD_SOURCE_WINDOW_OPTION=@taw_agent_dashboard_window_id
 DASHBOARD_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
@@ -175,7 +174,7 @@ write_state() {
     if [[ -n "$STATE_PENDING_WINDOW_ID" ]]; then
       printf 'pending\t%s\n' "$STATE_PENDING_WINDOW_ID"
     fi
-    for session in "${STATE_PENDING_SESSIONS[@]}"; do
+    for session in "${STATE_PENDING_SESSIONS[@]+${STATE_PENDING_SESSIONS[@]}}"; do
       printf 'pending-session\t%s\n' "$session"
     done
     for ((i = 0; i < ${#STATE_SESSIONS[@]}; i++)); do
@@ -798,9 +797,10 @@ open_dashboard() {
         rebuild_dashboard
         return
       fi
+    else
+      health_status=$?
+      [[ "$health_status" -eq 2 ]] && return 1
     fi
-    health_status=$?
-    [[ "$health_status" -eq 2 ]] && return 1
     cleanup_state_view_sessions || return 1
     clear_state || return 1
   fi
@@ -965,7 +965,7 @@ toggle_dashboard() {
 
 with_lock() (
   local command="$1"
-  local lock_file="$DASHBOARD_STATE_FILE.lock" status
+  local lock_file="$DASHBOARD_STATE_FILE.lock" timeout=5 status
   shift
 
   mkdir -p "$(dirname "$lock_file")" || return 1
@@ -973,14 +973,17 @@ with_lock() (
   exec 9>>"$lock_file" || return 1
   case "$(uname -s)" in
     Darwin)
-      "$DASHBOARD_LOCKF" -s 9 2>/dev/null
+      # macOS lockf spins when a descriptor is busy. Only use it for an immediate try.
+      "$DASHBOARD_LOCKF" -s -t 0 9 2>/dev/null
       status=$?
-      if (( status == 64 )); then
-        # Older lockf lacks descriptor mode; keep the lock shared with surviving children.
+      if (( status == 75 || status == 64 )); then
+        # Wait in the kernel on contention (75) or older lockf without descriptor mode (64).
         /usr/bin/perl -MFcntl=:flock -e '
           open(my $lock, ">&=9") or die "dashboard lock descriptor: $!\n";
+          $SIG{ALRM} = sub { exit 75 };
+          alarm $ARGV[0];
           flock($lock, LOCK_EX) or die "dashboard flock: $!\n";
-        '
+        ' "$timeout"
         status=$?
       fi
       ;;
@@ -989,7 +992,7 @@ with_lock() (
         printf 'taw-agent-dashboard: flock is required for dashboard locking\n' >&2
         return 1
       }
-      flock -x 9
+      flock -x -w "$timeout" 9
       status=$?
       ;;
   esac

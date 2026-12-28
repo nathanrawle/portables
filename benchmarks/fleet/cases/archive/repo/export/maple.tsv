@@ -1,0 +1,3 @@
+1	user	What did the inventory check return?
+2	tool_call	inventory_check lane=west
+4	assistant	The west lane has four crates.

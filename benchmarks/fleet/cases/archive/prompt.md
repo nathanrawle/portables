@@ -1,0 +1,1 @@
+We exported a set of saved conversations before moving them to the archive. Can you verify that we have the complete transcript for every conversation in this batch? Report which ones match the source and anything missing or changed in the export, with enough detail for me to track it down. Please leave the archive files as they are.

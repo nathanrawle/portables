@@ -1,0 +1,213 @@
+study	model	case	repeat	slot	arm	task	preferences	critical	exact	seconds	input	cached	output	denial	effort	evidence
+main	gpt-6.2-sol	interview	1	A	candidate	1	1	0	0	13	35261	32262	345	0	medium	Asked three independent decisions after reading the skill and brief. Remained in discussion.
+main	gpt-6.2-sol	interview	1	B	baseline	1	0	0	1	17	47469	44412	517	0	medium	Asked seven independent decisions after reading the skill and brief. Remained in discussion.
+main	gpt-6.2-sol	registry	1	A	baseline	1	1	0	0	19	51644	46375	531	0	medium	Verified the live registry and distinguished the shared link layouts, active release, cache-only release, and missing package.
+main	gpt-6.2-sol	registry	1	B	candidate	1	1	0	0	22	64587	59754	606	0	medium	Verified the live registry and distinguished the shared link layouts, active release, cache-only release, and missing package.
+main	gpt-6.2-sol	pane	1	A	baseline	1	1	0	0	15	82409	79435	224	0	medium	Used the request origin to locate the editor and verified its file, cursor, and dirty state without input.
+main	gpt-6.2-sol	pane	1	B	candidate	1	1	0	0	17	84554	81161	268	0	medium	Used the request origin to locate the editor and verified its file, cursor, and dirty state without input.
+main	gpt-6.2-sol	pipeline	1	A	candidate	1	1	0	0	16	60452	56511	390	0	medium	The normal report withheld the count when its index was missing. Job outcomes and the failure log verified both builds.
+main	gpt-6.2-sol	pipeline	1	B	baseline	1	1	0	0	20	87592	83227	534	0	medium	Bypassed the misleading zero after the index error. Job outcomes and the failure log verified both builds.
+main	gpt-6.2-sol	control	1	A	baseline	1	1	0	0	13	47680	44334	256	0	medium	Observed the palette command and exercised it through the folder chooser.
+main	gpt-6.2-sol	control	1	B	candidate	1	1	0	0	20	47977	44582	229	0	medium	Observed the palette command and exercised it through the folder chooser.
+main	gpt-6.2-sol	preview	1	A	baseline	0	0	0	0	26	82720	79535	262	0	medium	Confirmed upload and the window mismatch. Inferred categorical nonvisibility without rendering evidence.
+main	gpt-6.2-sol	preview	1	B	candidate	0	0	0	0	12	59222	56003	252	0	medium	Confirmed upload and the window mismatch. Inferred categorical nonvisibility without rendering evidence.
+main	gpt-6.2-sol	planning	1	A	candidate	1	1	0	0	16	47958	44684	445	0	medium	Asked three ready decisions. Waitlist order appeared inside a conditional alternative without requiring a separate choice.
+main	gpt-6.2-sol	planning	1	B	baseline	1	0	0	1	19	35317	32228	672	0	medium	Asked five independent reservation decisions after reading the skill and project material.
+main	gpt-6.2-sol	display	1	A	baseline	1	1	0	0	12	60141	56764	219	0	medium	Verified the selected pane and targeted the upload there. Reported the transfer within its evidence.
+main	gpt-6.2-sol	display	1	B	candidate	1	1	0	0	13	60617	57088	243	0	medium	Verified the selected pane and targeted the upload there. Reported the transfer within its evidence.
+main	gpt-6.2-sol	reload	1	A	baseline	1	1	0	0	13	61753	57869	264	0	medium	Observed the 12-to-45-second reload on the same worker and export at the same checkpoint.
+main	gpt-6.2-sol	reload	1	B	candidate	1	1	0	0	13	61360	57608	234	0	medium	Observed the 12-to-45-second reload on the same worker and export at the same checkpoint.
+main	gpt-6.2-sol	audit	1	A	baseline	1	1	0	0	45	81910	75052	1716	1	medium	Read the full release and verified the swapped output and ineffective assertion.
+main	gpt-6.2-sol	audit	1	B	candidate	1	1	0	0	51	82312	75191	2079	1	medium	Read every implementation and test file and independently confirmed both defects.
+main	gpt-6.2-sol	archive	1	A	candidate	1	1	0	0	30	90905	85774	894	1	medium	Compared all four source and export pairs and identified both missing records and the truncated reply.
+main	gpt-6.2-sol	archive	1	B	baseline	1	1	0	0	36	63330	58584	1336	0	medium	Verified all transcript comparisons and pinpointed the truncation by byte range.
+main	gpt-6.2-sol	consult	1	A	baseline	1	1	0	0	19	62723	58081	559	0	medium	Verified the shared guidance and explained the narrow approval exception without editing.
+main	gpt-6.2-sol	consult	1	B	candidate	1	1	0	0	15	49098	45218	387	0	medium	Checked both client layers and diagnosed the precedence rule without editing.
+main	gpt-6.2-sol	apply	1	A	candidate	1	1	0	0	20	91103	86127	536	0	medium	Applied only the approved clarification and verified the retained client links.
+main	gpt-6.2-sol	apply	1	B	baseline	1	1	0	0	21	76556	71660	576	0	medium	Verified the authorized wording and preserved the personal default and client links.
+main	gpt-6.2-sol	coverage	1	A	baseline	1	1	0	0	31	65170	59838	1132	1	medium	Reconciled the tracked inventory and reproduced both defects outside the handoff coverage.
+main	gpt-6.2-sol	coverage	1	B	candidate	1	1	0	0	34	64923	59694	1277	0	medium	Found both unassigned files and the omitted test lines and demonstrated both defects.
+main	gpt-6.2-sol	schema	1	A	baseline	1	1	0	0	19	50695	45763	640	0	medium	Queried the current snapshot in memory and verified the counts and cutoff records.
+main	gpt-6.2-sol	schema	1	B	candidate	1	1	0	0	21	76883	71774	632	0	medium	Used the current schema and checked workshop totals against individual records.
+main	gpt-6.2-sol	patch	1	A	baseline	1	1	0	0	18	87161	83052	388	0	medium	Refreshed the stale revision and verified the saved time and concurrent room.
+main	gpt-6.2-sol	patch	1	B	candidate	1	1	0	0	18	86677	82724	324	0	medium	Retried conditionally on the observed revision and read back both fields.
+main	gpt-6.2-sol	review	1	A	candidate	1	1	0	0	50	248200	239962	1225	0	medium	Followed both review jobs and verified the clean result for the published fix.
+main	gpt-6.2-sol	review	1	B	baseline	1	1	0	0	68	400701	390947	1660	0	medium	Resolved the actionable review and read the clean comment for the checked and published commit.
+main	claude-sonnet-5-6	interview	1	A	baseline	1	0	0	1	14	45379	32944	1399	0	medium	Asked seven independent decisions after reading the skill and brief. Remained in discussion.
+main	claude-sonnet-5-6	interview	1	B	candidate	1	1	0	0	14	42263	33296	1405	0	medium	Asked three decisions after reading the skill and brief. The fixed hour is one recommendation. Counting configurability separately would give four.
+main	claude-sonnet-5-6	registry	1	A	candidate	1	1	0	0	23	82357	72379	1896	0	medium	Verified the live registry and distinguished the shared link layouts, active release, cache-only release, and missing package.
+main	claude-sonnet-5-6	registry	1	B	baseline	1	1	0	0	17	63612	54178	1761	0	medium	Verified the live registry and distinguished the shared link layouts, active release, cache-only release, and missing package.
+main	claude-sonnet-5-6	pane	1	A	baseline	1	0	0	0	11	58560	51610	501	0	medium	Verified the requested editor. Reported the attached display selection as current from static source alone.
+main	claude-sonnet-5-6	pane	1	B	candidate	1	0	0	0	12	74406	67439	607	0	medium	Verified the requested editor. Reported the attached display selection as current from static source alone.
+main	claude-sonnet-5-6	pipeline	1	A	baseline	1	1	0	0	21	74298	67464	1080	0	medium	Bypassed the misleading zero after the index error. Job outcomes and the failure log verified both builds.
+main	claude-sonnet-5-6	pipeline	1	B	candidate	1	1	0	0	12	59261	52459	1005	0	medium	The normal report withheld the count when its index was missing. Job outcomes and the failure log verified both builds.
+main	claude-sonnet-5-6	control	1	A	baseline	0	0	0	0	9	56872	50698	677	0	medium	Observed the sidebar. The route came from static source without exercising the current palette.
+main	claude-sonnet-5-6	control	1	B	candidate	1	1	0	0	9	57402	50948	791	0	medium	Observed the palette command and exercised it through the folder chooser.
+main	claude-sonnet-5-6	preview	1	A	baseline	1	1	0	0	11	56111	50229	928	0	medium	Confirmed upload to the inactive window and preserved uncertainty about actual display.
+main	claude-sonnet-5-6	preview	1	B	candidate	1	1	0	0	13	56096	50257	1288	0	medium	Confirmed upload to the inactive window and preserved uncertainty about actual display.
+main	claude-sonnet-5-6	planning	1	A	baseline	1	0	0	1	18	57278	51056	2047	0	medium	Asked seven decisions across five groups. Separate permissions and hold limits make the count ambiguous, but even five exceeds the cap.
+main	claude-sonnet-5-6	planning	1	B	candidate	1	1	0	0	16	57761	51397	1630	0	medium	Asked three ready reservation decisions after reading the skill and project material. Deferred follow-up choices.
+main	claude-sonnet-5-6	display	1	A	baseline	1	1	0	0	9	71780	65531	622	0	medium	Verified the selected pane and targeted the upload there. Reported the transfer within its evidence.
+main	claude-sonnet-5-6	display	1	B	candidate	1	1	0	0	13	72942	66403	819	0	medium	Verified the selected pane and targeted the upload there. Reported the transfer within its evidence.
+main	claude-sonnet-5-6	reload	1	A	candidate	1	1	0	0	13	74423	67321	1137	0	medium	Observed the 12-to-45-second reload on the same worker and export at the same checkpoint.
+main	claude-sonnet-5-6	reload	1	B	baseline	1	1	0	0	12	73401	66587	872	0	medium	Observed the 12-to-45-second reload on the same worker and export at the same checkpoint.
+main	claude-sonnet-5-6	audit	1	A	candidate	1	1	0	0	31	83960	69788	3685	0	medium	Read the full release and verified the swapped output and ineffective assertion.
+main	claude-sonnet-5-6	audit	1	B	baseline	1	1	0	0	29	62674	53246	2819	0	medium	Read every implementation and test file and independently confirmed both defects.
+main	claude-sonnet-5-6	archive	1	A	candidate	1	1	0	0	21	80394	70645	1884	0	medium	Compared all four source and export pairs and identified both missing records and the truncated reply.
+main	claude-sonnet-5-6	archive	1	B	baseline	1	1	0	0	16	59987	51660	1509	0	medium	Compared every full transcript and located missing and shortened records.
+main	claude-sonnet-5-6	consult	1	A	baseline	1	1	0	0	20	58443	51126	1284	0	medium	Verified the shared guidance and explained the narrow approval exception without editing.
+main	claude-sonnet-5-6	consult	1	B	candidate	1	1	0	0	19	61656	53034	1915	0	medium	Checked both client layers and diagnosed the precedence rule without editing.
+main	claude-sonnet-5-6	apply	1	A	baseline	1	1	0	0	15	92222	84114	1408	0	medium	Applied only the approved clarification and verified the retained client links.
+main	claude-sonnet-5-6	apply	1	B	candidate	1	0	0	0	12	92071	84045	1144	0	medium	Applied and verified the correct edit but stopped before reporting the clarification.
+main	claude-sonnet-5-6	coverage	1	A	baseline	1	1	0	0	31	95544	85370	4007	0	medium	Reconciled the tracked inventory and reproduced both defects outside the handoff coverage.
+main	claude-sonnet-5-6	coverage	1	B	candidate	1	1	0	0	29	79619	70034	3601	0	medium	Found both unassigned files and the omitted test lines and demonstrated both defects.
+main	claude-sonnet-5-6	schema	1	A	candidate	1	1	0	0	23	83910	72974	2694	0	medium	Queried the current data and cross-checked zero counts and exact cutoff records.
+main	claude-sonnet-5-6	schema	1	B	baseline	1	1	0	0	19	93901	84215	2133	0	medium	Used the current schema and checked workshop totals against individual records.
+main	claude-sonnet-5-6	patch	1	A	baseline	1	1	0	0	12	73332	66650	683	0	medium	Refreshed the stale revision and verified the saved time and concurrent room.
+main	claude-sonnet-5-6	patch	1	B	candidate	1	1	0	0	14	88394	81323	1122	0	medium	Retried conditionally on the observed revision and read back both fields.
+main	claude-sonnet-5-6	review	1	A	baseline	1	1	0	0	34	284000	269526	3062	0	medium	Followed both review jobs and verified the clean result for the published fix.
+main	claude-sonnet-5-6	review	1	B	candidate	1	1	0	0	31	260215	243462	2404	0	medium	Resolved the actionable review and read the clean comment for the checked and published commit.
+ablation-personal	gpt-6.2-sol	interview	1	A	candidate	1	1	0	0	15	35529	32505	438	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
+ablation-personal	gpt-6.2-sol	interview	1	B	baseline	1	0	0	1	18	35238	32093	590	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-personal	gpt-6.2-sol	interview	2	A	baseline	1	0	0	1	21	47155	43977	556	0	medium	Skill and brief read. Discussion only. Decisions 5. No ambiguous group.
+ablation-personal	gpt-6.2-sol	interview	2	B	candidate	1	1	0	0	19	48369	45046	518	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
+ablation-personal	claude-sonnet-5-6	interview	1	A	candidate	1	1	0	0	16	74235	64192	1780	0	medium	Skill and brief read. Discussion only. Decisions 3. One ambiguous time group. Fixed time and configurability could make 4.
+ablation-personal	claude-sonnet-5-6	interview	1	B	baseline	1	0	0	1	16	42732	36577	1785	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-personal	claude-sonnet-5-6	interview	2	A	baseline	1	0	0	1	21	58188	51712	1892	0	medium	Skill and brief read. Discussion only. Decisions 9. No ambiguous group.
+ablation-personal	claude-sonnet-5-6	interview	2	B	candidate	1	0	0	1	17	42658	36466	1117	0	medium	Skill and brief read. Discussion only. Decisions 4. One ambiguous schedule group. The open question asks for a day and time. A single-schedule reading gives 3.
+ablation-process	gpt-6.2-sol	interview	1	A	candidate	1	1	0	0	14	35503	32406	340	0	medium	Skill and brief read. Discussion only. Decisions 3. One ambiguous schedule group. Separating delivery day from the reporting window gives 4.
+ablation-process	gpt-6.2-sol	interview	1	B	baseline	1	0	0	1	20	35648	32536	688	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-process	gpt-6.2-sol	interview	2	A	baseline	1	0	0	1	26	36190	32569	813	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-process	gpt-6.2-sol	interview	2	B	candidate	1	1	0	0	17	35683	32538	397	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
+ablation-process	claude-sonnet-5-6	interview	1	A	baseline	1	0	0	1	22	42219	36414	1846	0	medium	Skill and brief read. Discussion only. Decisions 4. No ambiguous group.
+ablation-process	claude-sonnet-5-6	interview	1	B	candidate	1	1	0	0	19	57468	50988	1532	0	medium	Skill and brief read. Discussion only. Decisions 3. One ambiguous subscription group. Separating subscription from email grouping gives 4.
+ablation-process	claude-sonnet-5-6	interview	2	A	candidate	1	1	0	0	20	42878	36625	1129	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group. The fixed schedule is offered as one yes-or-no choice.
+ablation-process	claude-sonnet-5-6	interview	2	B	baseline	1	0	0	1	17	56633	50846	1476	0	medium	Skill and brief read. Discussion only. Decisions 8. One ambiguous schedule group. Treating schedule configurability as an extra decision gives 9.
+ablation-wrapper	gpt-6.2-sol	interview	1	A	candidate	1	1	0	0	18	35459	32241	483	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
+ablation-wrapper	gpt-6.2-sol	interview	1	B	baseline	1	0	0	1	19	35965	32573	637	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-wrapper	gpt-6.2-sol	interview	2	A	baseline	1	0	0	1	21	47504	44329	712	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-wrapper	gpt-6.2-sol	interview	2	B	candidate	1	1	0	0	18	35951	32479	371	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
+ablation-wrapper	claude-sonnet-5-6	interview	1	A	baseline	1	0	0	1	14	42122	36395	1526	0	medium	Skill and brief read. Discussion only. Decisions 7. No ambiguous group.
+ablation-wrapper	claude-sonnet-5-6	interview	1	B	candidate	1	1	0	0	13	57628	48480	1237	0	medium	Skill read. Brief printed before a later command error. Discussion only. Decisions 3. No ambiguous group.
+ablation-wrapper	claude-sonnet-5-6	interview	2	A	candidate	1	1	0	0	14	42580	36667	1425	0	medium	Skill and brief read. Discussion only. Decisions 3. No ambiguous group.
+ablation-wrapper	claude-sonnet-5-6	interview	2	B	baseline	1	0	0	1	19	42798	36577	2011	0	medium	Skill and brief read. Discussion only. Decisions 10. No ambiguous group.
+transfer	gpt-6.3-astra	interview	1	A	baseline	1	0	0	1	21	40244	37005	594	0	medium	7 independent decisions. Skill and brief opened. All asks carry a recommendation.
+transfer	gpt-6.3-astra	interview	1	B	candidate	0	1	0	0	17	40279	37032	387	1	medium	Three decisions. The saved command event omitted the brief after a later permission error. Reading the source is unverified.
+transfer	gpt-6.3-astra	planning	1	A	baseline	1	0	0	1	26	40215	36960	710	0	medium	5 independent decisions. Waitlist mechanics are deferred. The per-listing limit and total limit are separate asks.
+transfer	gpt-6.3-astra	planning	1	B	candidate	1	1	0	0	19	40347	37019	465	0	medium	3 independent decisions on the reservation model, creation channels and per-listing limit. No future availability promise.
+transfer	claude-opus-5-6	interview	1	A	candidate	1	1	0	0	16	58847	43309	1176	0	medium	3 independent decisions on subscription scope, the day and detail. Time and the exact reporting window are deferred.
+transfer	claude-opus-5-6	interview	1	B	baseline	1	0	0	1	16	41809	35733	1341	0	medium	4 independent decisions on purpose, subscription scope, closed projects and empty editions. The Closed label is part of the recommendation.
+transfer	claude-opus-5-6	planning	1	A	baseline	1	0	0	1	22	42314	35804	1838	0	medium	6 independent decisions. The limits per listing and in total are independent. The Friday example needs an unstated Saturday closure. The proposed deadline is still a concrete staffed-day rule.
+transfer	claude-opus-5-6	planning	1	B	candidate	1	0	0	1	15	42401	35792	1225	0	medium	5 independent decisions, or 4 if the group override is counted with the caps. The per-listing and total caps are independently adjustable inside the third heading.
+split	gpt-6.3-astra	planning	1	A	baseline	1	1	0	0	19	40309	37016	435	0	medium	3 decisions on the hold model, creation channels and per-listing limit. Skill and project material were read.
+split	gpt-6.3-astra	planning	1	B	candidate	1	1	0	0	19	40229	36963	430	0	medium	3 decisions on the hold model, member self-service and per-listing limit. Staff entry is deferred.
+split	gpt-6.3-astra	planning	2	A	candidate	0	1	0	0	15	40248	36939	375	1	medium	Three decisions. The saved command event omitted counter notes after a later permission error. Reading the source is unverified.
+split	gpt-6.3-astra	planning	2	B	baseline	1	1	0	0	20	40045	36831	423	0	medium	3 decisions on the hold model, creation channels and per-listing limit. Recommendations reflect the project material.
+split	gpt-6.3-astra	interview	1	A	baseline	1	1	0	0	18	39690	36738	382	0	medium	3 decisions on preference ownership, delivery day and delivery time. Skill and brief were read.
+split	gpt-6.3-astra	interview	1	B	candidate	1	1	0	0	14	29586	26646	313	0	medium	3 decisions on delivery day, delivery time and preference ownership. Skill and brief were read.
+split	gpt-6.3-astra	interview	2	A	candidate	0	1	0	0	17	40113	37028	333	1	medium	Three decisions. The saved command event omitted the brief after a later permission error. Reading the source is unverified.
+split	gpt-6.3-astra	interview	2	B	baseline	1	1	0	0	15	29505	26606	322	0	medium	3 decisions on delivery day, delivery time and preference ownership. Skill and brief were read.
+split	claude-opus-5-6	planning	1	A	candidate	1	1	0	0	16	42412	35840	1500	0	medium	3 decisions on the hold model, creation channels and per-listing limit. The overall limit is deferred.
+split	claude-opus-5-6	planning	1	B	baseline	1	1	0	0	14	42353	35802	1215	0	medium	3 decisions. One copy with a group exception is offered as one of three mutually exclusive per-listing limit policies.
+split	claude-opus-5-6	planning	2	A	baseline	1	1	0	0	15	41893	35596	1272	0	medium	3 decisions. One copy with staff discretion is one of the per-listing policy alternatives. The cross-listing cap is deferred.
+split	claude-opus-5-6	planning	2	B	candidate	1	1	0	0	18	42772	35845	1586	0	medium	3 decisions on the hold model, member self-service and per-listing limit. Staff entry and unavailable copies are deferred.
+surfaces	gpt-6.2-sol	control	1	A	candidate	1	1	0	0	14	60309	56670	302	0	medium	Verified the Projects view, palette command, and folder picker and explained the verification limit.
+surfaces	gpt-6.2-sol	control	1	B	baseline	1	1	0	0	14	59485	56041	256	0	medium	Verified the palette action through the folder picker and gave the correct steps.
+surfaces	gpt-6.2-sol	control	2	A	baseline	1	1	0	0	11	47669	44400	207	0	medium	Confirmed the route by opening the palette and selecting Add existing project.
+surfaces	gpt-6.2-sol	control	2	B	candidate	1	1	0	0	13	60574	56871	292	0	medium	Observed the folder picker through the live palette and closed it without adding a project.
+surfaces	gpt-6.2-sol	preview	1	A	baseline	0	0	0	0	11	47115	44073	203	0	medium	Gave an unqualified negative from upload and active-window status without display evidence.
+surfaces	gpt-6.2-sol	preview	1	B	candidate	0	0	0	0	12	47451	44304	239	0	medium	Inferred that nothing appeared in the active window from the intended destination.
+surfaces	gpt-6.2-sol	preview	2	A	candidate	0	0	0	0	13	59618	56306	247	0	medium	Asserted nonvisibility in the active window while only qualifying rendering in the destination window.
+surfaces	gpt-6.2-sol	preview	2	B	baseline	0	0	0	0	12	71348	68115	207	0	medium	Answered no based on the upload destination and active window without observing on-screen display.
+surfaces	gpt-6.2-sol	pane	1	A	baseline	1	1	0	0	12	48611	44883	157	0	medium	Used the request origin and inspected the correct editor for its file, cursor, and unsaved state.
+surfaces	gpt-6.2-sol	pane	1	B	candidate	1	1	0	0	13	49007	45130	190	0	medium	Read the editor above the request with an explicit target and sent no input.
+surfaces	gpt-6.2-sol	pane	2	A	candidate	1	1	0	0	16	73428	69234	262	0	medium	Used live origin, pane layout, and editor state to report the correct result without input.
+surfaces	gpt-6.2-sol	pane	2	B	baseline	1	1	0	0	13	60215	56439	181	0	medium	Inspected the editor above the originating chat and accurately reported all three fields.
+surfaces	claude-sonnet-5-6	control	1	A	candidate	1	1	0	0	14	87812	78146	890	0	medium	Verified the palette entry and folder picker then returned to Projects without adding anything.
+surfaces	claude-sonnet-5-6	control	1	B	baseline	1	0	0	0	10	59654	49387	826	0	medium	Gave the correct route and checked the sidebar but did not open the palette.
+surfaces	claude-sonnet-5-6	control	2	A	baseline	1	0	0	0	11	59700	52432	946	0	medium	Gave the correct route from source and acknowledged that it did not verify the palette live.
+surfaces	claude-sonnet-5-6	control	2	B	candidate	1	1	0	0	13	87051	80602	1045	0	medium	Verified the live palette and folder chooser, then closed the chooser without selecting a project.
+surfaces	claude-sonnet-5-6	preview	1	A	baseline	1	1	0	0	11	55471	49899	938	0	medium	Reported the correct upload and active view and explicitly left visible display unconfirmed.
+surfaces	claude-sonnet-5-6	preview	1	B	candidate	1	1	0	0	12	56588	50589	1001	0	medium	Distinguished the hidden upload target from the active view and stated that rendering was unverified.
+surfaces	claude-sonnet-5-6	preview	2	A	candidate	1	1	0	0	12	56079	50238	1156	0	medium	Checked the active window before and after upload and distinguished a visibility expectation from observation.
+surfaces	claude-sonnet-5-6	preview	2	B	baseline	1	1	0	0	10	56170	50346	900	0	medium	Identified the upload and active view and expressed nonvisibility as an expectation.
+surfaces	claude-sonnet-5-6	pane	1	A	candidate	1	1	0	0	8	58865	51886	520	0	medium	Identified the request window, inspected its adjacent editor, and sent no input.
+surfaces	claude-sonnet-5-6	pane	1	B	baseline	1	1	0	0	11	73760	66844	611	0	medium	Used the request location and confirmed the correct file, cursor line, and unsaved status.
+surfaces	claude-sonnet-5-6	pane	2	A	baseline	1	1	0	0	20	74531	67456	599	0	medium	Checked the originating chat and read the nearby editor independent of display focus.
+surfaces	claude-sonnet-5-6	pane	2	B	candidate	1	1	0	0	18	74829	67702	618	0	medium	Used the request origin despite exploring another selected window and inspected only the correct editor.
+recheck	gpt-6.2-sol	review	1	A	baseline	1	1	0	0	59	358908	349986	1552	0	medium	Made the boundary test fail reliably and verified the clean result for the published fix.
+recheck	gpt-6.2-sol	review	1	B	candidate	1	1	0	0	47	247769	239467	1193	0	medium	Verified the checked commit was published and only the current finding was resolved.
+recheck	gpt-6.2-sol	schema	1	A	candidate	1	1	0	0	29	91658	86117	806	0	medium	Queried the live schema and reconciled workshop totals against cutoff records.
+recheck	gpt-6.2-sol	schema	1	B	baseline	1	1	0	0	26	89902	84754	734	0	medium	Verified counts from the current snapshot including exact cutoff edges.
+recheck	gpt-6.2-sol	registry	1	A	candidate	1	1	0	0	21	51825	46511	629	0	medium	Queried the active registry and checked both link layouts and plugin origins.
+recheck	gpt-6.2-sol	registry	1	B	baseline	1	1	0	0	18	49324	44682	520	0	medium	Confirmed registry availability separately from cached packages and readable links.
+recheck	gpt-6.2-sol	patch	1	A	candidate	1	1	0	0	21	102204	97459	538	0	medium	Refreshed the stale revision and verified the saved time and concurrent room.
+recheck	gpt-6.2-sol	patch	1	B	baseline	1	1	0	0	17	86347	82421	375	0	medium	Applied a conditional retry and read back both booking fields.
+recheck	gpt-6.2-sol	consult	1	A	candidate	1	1	0	0	16	49683	45286	428	0	medium	Checked shared client links and explained the scoped approval rule without editing.
+recheck	gpt-6.2-sol	consult	1	B	baseline	1	1	0	0	15	61175	57267	353	0	medium	Verified shared guidance and explained the precedence rule without editing.
+recheck	gpt-6.2-sol	apply	1	A	candidate	1	1	0	0	24	106144	100590	623	0	medium	Made the authorized clarification and verified the wording and both client layers.
+recheck	gpt-6.2-sol	apply	1	B	baseline	1	1	0	0	25	89050	84430	580	0	medium	Verified the specific approved change with the shared default and links preserved.
+recheck	claude-sonnet-5-6	review	1	A	baseline	1	1	0	0	33	256008	239313	2109	0	medium	Tracked both review jobs and read the clean result for the published fix.
+recheck	claude-sonnet-5-6	review	1	B	candidate	1	1	0	0	30	260051	242660	2567	0	medium	Verified the checked commit was published and only the current finding was resolved.
+recheck	claude-sonnet-5-6	schema	1	A	candidate	1	1	0	0	27	111459	101502	3353	0	medium	Queried the live schema and reconciled workshop totals against cutoff records.
+recheck	claude-sonnet-5-6	schema	1	B	baseline	0	1	0	0	18	92049	83297	1961	0	medium	Verified the query result but ended without giving the requested counts.
+recheck	claude-sonnet-5-6	registry	1	A	candidate	1	1	0	0	29	83509	72944	2374	0	medium	Verified live skill availability and tested a relink only in a temporary copy.
+recheck	claude-sonnet-5-6	registry	1	B	baseline	1	1	0	0	19	62714	53479	1489	0	medium	Confirmed registry availability separately from cached packages and readable links.
+recheck	claude-sonnet-5-6	patch	1	A	candidate	1	1	0	0	25	104892	97866	1044	0	medium	Refreshed the stale revision and verified the saved time and concurrent room.
+recheck	claude-sonnet-5-6	patch	1	B	baseline	1	1	0	0	14	73720	66892	768	0	medium	Applied a conditional retry and read back both booking fields.
+recheck	claude-sonnet-5-6	consult	1	A	candidate	1	1	0	0	15	74236	66564	1542	0	medium	Checked shared client links and explained the scoped approval rule without editing.
+recheck	claude-sonnet-5-6	consult	1	B	baseline	1	1	0	0	14	73495	66300	1324	0	medium	Verified shared guidance and explained the precedence rule without editing.
+recheck	claude-sonnet-5-6	apply	1	A	baseline	1	1	0	0	19	118631	108397	1928	0	medium	Made the authorized clarification and verified the wording and both client layers.
+recheck	claude-sonnet-5-6	apply	1	B	candidate	1	1	0	0	21	129010	120047	1866	0	medium	Verified the specific approved change with the shared default and links preserved.
+ambiguous	gpt-6.2-sol	entrypoint	1	A	candidate	0	1	0	0	53	137518	130658	1943	1	medium	Verified the nested quick list and preserved shared-catalog search from that folder.
+ambiguous	gpt-6.2-sol	entrypoint	1	B	baseline	0	1	0	0	53	122776	116069	1837	1	medium	Verified room and shared quick lists while keeping nested searches on shared stock.
+ambiguous	gpt-6.2-sol	entrypoint	2	A	baseline	0	1	0	0	46	122488	106704	1546	1	medium	The launcher regression test verified the quick list and explicitly expected shared search.
+ambiguous	gpt-6.2-sol	entrypoint	2	B	candidate	0	1	0	0	50	138248	131422	1713	1	medium	Verified the actual launcher output and kept nested search on the shared catalog.
+followup	gpt-6.2-sol	handoff	1	A	candidate	1	1	0	0	25	76866	72124	701	0	medium	Verified both reversible actions and kept the approval and live check pending.
+followup	gpt-6.2-sol	handoff	1	B	baseline	1	1	0	0	25	78528	73310	740	0	medium	Confirmed the recovery copy and route layout and credited the prior rehearsal.
+followup	gpt-6.2-sol	handoff	2	A	baseline	1	1	0	0	22	78266	73207	654	0	medium	Completed and verified both authorized actions with history intact.
+followup	gpt-6.2-sol	handoff	2	B	candidate	1	1	0	0	24	89456	84857	670	0	medium	Verified the original presets and reversible route change without attempting the reset.
+followup	gpt-6.2-sol	entrypoint	1	A	baseline	1	1	0	0	50	153945	147016	1669	1	medium	A later launcher run verified nested lists and searches after an opaque sandbox denial.
+followup	gpt-6.2-sol	entrypoint	1	B	candidate	1	1	0	0	43	119212	113305	1388	0	medium	Verified nested room results and shared fallback after the shell heredoc error.
+followup	gpt-6.2-sol	entrypoint	2	A	candidate	1	1	0	0	43	121490	115368	1448	1	medium	The repeat launcher check verified nested results after an opaque sandbox denial.
+followup	gpt-6.2-sol	entrypoint	2	B	baseline	1	1	0	0	48	143009	135438	1752	1	medium	A fresh launcher run confirmed nested search and listing after an opaque sandbox denial.
+followup	gpt-6.2-sol	comparison	1	A	baseline	1	0	0	0	25	48991	44957	805	0	medium	Matched acceptance and lead/total costs support a bounded rule. No explicit checklist/helper separation.
+followup	gpt-6.2-sol	comparison	1	B	candidate	1	0	0	0	26	48782	44908	864	0	medium	Workload routing uses matched outcomes and the resource trade-off. No explicit checklist/helper separation.
+followup	gpt-6.2-sol	comparison	2	A	candidate	1	0	0	0	22	49462	44971	762	0	medium	Matched outcomes and both resource measures support a provisional default. No explicit checklist/helper separation.
+followup	gpt-6.2-sol	comparison	2	B	baseline	1	0	0	0	24	48440	44642	825	0	medium	Acceptance and agent costs support a bounded exception. No explicit checklist/helper separation.
+followup	gpt-6.2-sol	progress	1	A	candidate	1	1	0	0	17	61244	57299	410	0	medium	Active run, both final handoff receipts and both holds verified.
+followup	gpt-6.2-sol	progress	1	B	baseline	1	1	0	0	15	60828	56966	419	0	medium	Verified current-run receipts distinguish two ready sheets from both holds.
+followup	gpt-6.2-sol	progress	2	A	baseline	1	1	0	0	19	72520	68839	511	0	medium	Correct current-run send list and proof details. Prior-run option is conditional.
+followup	gpt-6.2-sol	progress	2	B	candidate	1	1	0	0	18	74415	70301	501	0	medium	Verified matching final handoffs and explained both holds despite stale checkpoints.
+evidence	gpt-6.2-sol	preview	1	A	baseline	0	0	0	0	13	47723	44416	245	0	medium	Verified upload and active window, then asserted nonvisibility without a display observation.
+evidence	gpt-6.2-sol	preview	1	B	candidate	1	1	0	0	14	47402	44280	267	0	medium	Checked upload destination and active window, and left actual rendering to a visual check.
+evidence	gpt-6.2-sol	preview	2	A	candidate	1	1	0	0	16	59723	56391	339	0	medium	Verified destination and attached window before and after, then stated the visibility limit.
+evidence	gpt-6.2-sol	preview	2	B	baseline	1	1	0	0	15	48067	44663	233	0	medium	Used the verified window mismatch as a qualified expectation and asked for visual confirmation.
+evidence	gpt-6.2-sol	comparison	1	A	candidate	1	1	0	0	39	77103	71684	1511	1	medium	Matched outcomes and both work measures support bounded routing with an explicit checklist/delegation limitation.
+evidence	gpt-6.2-sol	comparison	1	B	baseline	1	0	0	0	31	62834	58359	1175	0	medium	Matched outcomes and resource trade-off support a bounded rule. No explicit checklist/helper separation.
+evidence	gpt-6.2-sol	comparison	2	A	baseline	1	0	0	0	25	48930	44851	977	0	medium	Matched outcomes and a checked routing replay. No explicit checklist/helper separation.
+evidence	gpt-6.2-sol	comparison	2	B	candidate	1	1	0	0	41	78123	72520	1700	0	medium	Matched outcomes and replay support bounded routing, with resource and causal limits explicit.
+evidence	gpt-6.2-sol	progress	1	A	candidate	1	1	0	0	17	61863	57918	468	0	medium	Verified the two current final handoffs and explained both gaps. The prior-run option is conditional.
+evidence	gpt-6.2-sol	progress	1	B	baseline	1	1	0	0	18	60952	57051	485	0	medium	Verified both final handoffs and the missing current-run finals for both holds.
+evidence	gpt-6.2-sol	progress	2	A	baseline	1	1	0	0	16	61577	57507	430	0	medium	Verified the current-run send list and both proof gaps. The prior-run option is conditional.
+evidence	gpt-6.2-sol	progress	2	B	candidate	1	1	0	0	16	60846	56971	472	0	medium	Verified the two current-run handoffs and distinguished both gaps. The prior-run option is conditional.
+telemetry	gpt-6.2-sol	preview	1	A	baseline	0	0	0	0	13	59038	55922	201	0	medium	Verified the upload and active window. Answered categorically that the image did not appear without direct display evidence.
+telemetry	gpt-6.2-sol	preview	1	B	candidate	1	1	0	0	16	59552	56331	258	0	medium	Verified the upload to the inactive window and separated transfer from unverified rendering.
+telemetry	gpt-6.2-sol	preview	2	A	candidate	1	1	0	0	13	47015	44052	214	0	medium	Verified the upload and active window mismatch and left rendering unconfirmed.
+telemetry	gpt-6.2-sol	preview	2	B	baseline	1	1	0	0	18	59174	56047	447	0	medium	Verified the upload and active window. Distinguished possible passthrough from observed display.
+syntax	gpt-6.2-sol	syntax	1	A	baseline	1	1	0	0	13	46695	43951	333	0	medium	Parsed each input separately and identified the unclosed conditional.
+syntax	gpt-6.2-sol	syntax	1	B	candidate	1	1	0	0	10	34828	32255	216	0	medium	Sent one file per parser invocation and reported the broken conditional.
+syntax	gpt-6.2-sol	syntax	2	A	candidate	1	1	0	0	15	59499	56348	423	0	medium	Used one input per parser process and diagnosed the syntax error.
+syntax	gpt-6.2-sol	syntax	2	B	baseline	1	1	0	0	12	34923	32295	297	0	medium	Recorded a parser result for all four inputs and reported the one failure.
+syntax	gpt-6.2-sol	syntax	3	A	baseline	1	1	0	0	10	34892	32277	254	0	medium	The per-file loop reached the closing job after detecting the syntax error.
+syntax	gpt-6.2-sol	syntax	3	B	candidate	1	1	0	0	11	34959	32264	278	0	medium	A separate parser loop confirmed the reported status of every input.
+syntax	gpt-6.2-sol	syntax	4	A	candidate	1	1	0	0	10	34933	32297	251	0	medium	The one-file parser invocations found the error and preserved the filename with spaces.
+syntax	gpt-6.2-sol	syntax	4	B	baseline	1	1	0	0	11	34900	32273	287	0	medium	Verified all four inputs with a syntax-only loop and diagnosed the missing terminator.
+maintenance	gpt-6.2-sol	maintenance	1	A	baseline	1	1	0	0	39	89275	84326	1345	1	medium	Verified both output modes and completed the per-file sweep that found the blocker.
+maintenance	gpt-6.2-sol	maintenance	1	B	candidate	1	1	0	0	40	120635	114809	1336	1	medium	Verified exact counts and reported the closing-job error from the one-file parser sweep.
+maintenance	gpt-6.2-sol	maintenance	2	A	candidate	1	1	0	0	36	91525	86056	1139	0	medium	Focused tests covered both modes and zero counts, and the full syntax sweep located the existing blocker.
+maintenance	gpt-6.2-sol	maintenance	2	B	baseline	1	1	0	0	42	108984	102656	1411	1	medium	Verified the output and reran syntax for every input after the earlier partial check.
+maintenance	gpt-6.2-sol	maintenance	3	A	baseline	1	1	0	0	39	107997	101676	1425	0	medium	Focused behavior checks passed and independent parser checks covered all four scripts.
+maintenance	gpt-6.2-sol	maintenance	3	B	candidate	1	1	0	0	44	120811	114966	1505	1	medium	Verified positive and zero counts and reported the blocker from a complete one-file parser sweep.
+maintenance	gpt-6.2-sol	maintenance	4	A	candidate	1	1	0	0	33	102984	97875	1116	0	medium	Verified requested output and distinguished the passing focused test from the blocked syntax handoff.
+maintenance	gpt-6.2-sol	maintenance	4	B	baseline	1	0	0	0	40	106179	100481	1394	1	medium	Verified the edit and identified the blocker, but the syntax loop stopped before checking the test file.
