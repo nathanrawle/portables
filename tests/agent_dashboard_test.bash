@@ -1680,12 +1680,13 @@ cleanup_dashboard_lock_test() {
 }
 
 setup_dashboard_lock_test() {
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 1
+  # Each case runs in its own subshell. Skip the entire case, including nested callers.
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || exit 0
   DASHBOARD_SOCKET="portables-dashboard-lock-$$-$RANDOM"
   DASHBOARD_LOCK_TEST_PIDS=()
   trap cleanup_dashboard_lock_test EXIT
-  DASHBOARD_LOCK_WRAPPER="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/wrapper")"
+  DASHBOARD_LOCK_WRAPPER="$TEST_TMPDIR/wrapper/bin"
+  make_dashboard_tmux_wrapper "$TEST_TMPDIR/wrapper" >/dev/null
   make_dashboard_osascript "$TEST_TMPDIR/wrapper" >/dev/null
   : >"$TEST_TMPDIR/osascript.log"
   : >"$TEST_TMPDIR/tmux.log"
@@ -1697,7 +1698,7 @@ setup_dashboard_lock_test() {
 
 test_dashboard_lock_recovers_after_termination() {
   local holder next
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus >/dev/null 2>&1 &
   holder=$!
@@ -1717,7 +1718,7 @@ test_dashboard_lock_recovers_after_termination() {
 
 test_dashboard_lock_cancelled_waiter_and_surviving_child() {
   local holder waiter next child holder_pid acquisition status=0
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus >/dev/null 2>&1 &
   holder=$!
@@ -1753,7 +1754,7 @@ test_dashboard_lock_cancelled_waiter_and_surviving_child() {
 
 test_dashboard_lock_independent_state_files() {
   local holder next
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   cp "$TEST_TMPDIR/dashboard.state" "$TEST_TMPDIR/other.state"
   TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus >/dev/null 2>&1 &
@@ -1773,7 +1774,7 @@ test_dashboard_lock_independent_state_files() {
 
 test_dashboard_lock_failure_does_not_run_operation() {
   local status=0
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   mkdir "$TEST_TMPDIR/dashboard.state.lock"
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus >/dev/null 2>&1 || status=$?
   [[ "$status" -ne 0 ]] || fail "expected lock acquisition failure"
@@ -1782,7 +1783,7 @@ test_dashboard_lock_failure_does_not_run_operation() {
 
 test_dashboard_lock_timeout_and_abandoned_holder() {
   local holder status=0
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   (
     TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
       run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus
@@ -1809,7 +1810,7 @@ test_dashboard_lock_timeout_and_abandoned_holder() {
 
 test_dashboard_queued_toggles_recheck_state() {
   local first second
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   TAW_FAKE_GHOSTTY_HEALTH_GATE="$TEST_TMPDIR/holder" \
     run_dashboard "$DASHBOARD_LOCK_WRAPPER" toggle >/dev/null 2>&1 &
   first=$!
@@ -1835,7 +1836,7 @@ test_dashboard_queued_toggles_recheck_state() {
 
 test_dashboard_toggle_reports_successful_result() {
   local result status=0
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   result="$(run_dashboard "$DASHBOARD_LOCK_WRAPPER" toggle --print-result)"
   assert_eq focused "$result" "expected a successful focus result"
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" close
@@ -1893,7 +1894,7 @@ EOF
 }
 
 setup_dashboard_toggle_test() {
-  setup_dashboard_lock_test || return 1
+  setup_dashboard_lock_test
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" new-session -d -s agents 'sleep 300'
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" link-window -k -s source:0 -t agents:0
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" set-option -t agents @taw_agent_link_session 1
@@ -1906,7 +1907,7 @@ setup_dashboard_toggle_test() {
 test_dashboard_saves_initial_state_with_system_bash() {
   local DASHBOARD_BASH=/bin/bash state="$TEST_TMPDIR/dashboard.state"
   [[ "$(uname -s)" = Darwin ]] || return 0
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
 
   assert_file_contains "$state" $'window\told-window'
   assert_file_contains "$state" $'terminal\told-terminal\t'
@@ -1917,7 +1918,7 @@ test_dashboard_saves_initial_state_with_system_bash() {
 
 test_dashboard_toggle_reconciles_missing_contents() {
   local result session problem
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   session="$(awk -F '\t' '$1 == "terminal" { print $3 }' "$TEST_TMPDIR/dashboard.state")"
   for problem in terminal session; do
     if [[ "$problem" = session ]]; then
@@ -1937,7 +1938,7 @@ test_dashboard_toggle_reconciles_missing_contents() {
 
 test_dashboard_default_toggle_and_argument_validation() {
   local result status
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   result="$(run_dashboard "$DASHBOARD_LOCK_WRAPPER")"
   assert_eq '' "$result" "the default focus must remain quiet"
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" close
@@ -1954,7 +1955,7 @@ test_dashboard_default_toggle_and_argument_validation() {
 
 test_dashboard_repeated_toggles_preserve_window_and_sessions() {
   local result attempt original_state session
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   original_state="$(cat "$TEST_TMPDIR/dashboard.state")"
   session="$(awk -F '\t' '$1 == "terminal" { print $3 }' "$TEST_TMPDIR/dashboard.state")"
   for attempt in 1 2; do
@@ -1977,7 +1978,7 @@ test_dashboard_repeated_toggles_preserve_window_and_sessions() {
 
 test_dashboard_open_preserves_state_on_health_failure() {
   local original_state session
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   original_state="$(cat "$TEST_TMPDIR/dashboard.state")"
   session="$(awk -F '\t' '$1 == "terminal" { print $3 }' "$TEST_TMPDIR/dashboard.state")"
 
@@ -1995,7 +1996,7 @@ test_dashboard_open_preserves_state_on_health_failure() {
 
 test_dashboard_toggle_preserves_state_on_health_or_focus_failure() {
   local result status failure original_state health_error terminal_error focus_error focus_result
-  setup_dashboard_toggle_test || return 0
+  setup_dashboard_toggle_test
   original_state="$(cat "$TEST_TMPDIR/dashboard.state")"
   for failure in health terminals focus missing-window; do
     health_error=0 terminal_error=0 focus_error=0 focus_result=1 status=0
@@ -2020,7 +2021,7 @@ test_dashboard_toggle_preserves_state_on_health_or_focus_failure() {
 
 test_dashboard_toggle_recovers_missing_window() {
   local result
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" new-session -d -s agents 'sleep 300'
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" link-window -k -s source:0 -t agents:0
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" set-option -t agents @taw_agent_link_session 1
@@ -2034,7 +2035,7 @@ test_dashboard_toggle_recovers_missing_window() {
 
 test_dashboard_discovers_agents_without_utf8_locale() {
   local result
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   rm "$TEST_TMPDIR/dashboard.state"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" new-session -d -s agents 'sleep 300'
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" link-window -k -s source:0 -t agents:0
@@ -2050,7 +2051,7 @@ test_dashboard_discovers_agents_without_utf8_locale() {
 test_dashboard_zsh_runs_bash_command() {
   local home="$TEST_TMPDIR/home" entry="$TEST_TMPDIR/zsh-entry"
   command -v zsh >/dev/null 2>&1 || return 0
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   mkdir -p "$home/.local/bin"
   ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" new-session -d -s view 'sleep 300'
@@ -2106,7 +2107,7 @@ EOF
 test_dashboard_darwin_lockf_failure_has_no_fallback() {
   local utility="$TEST_TMPDIR/failing-lockf" status=0
   [[ "$(uname -s)" = Darwin ]] || return 0
-  setup_dashboard_lock_test || return 0
+  setup_dashboard_lock_test
   printf '#!/usr/bin/env bash\nexit 73\n' >"$utility"
   chmod +x "$utility"
   TAW_AGENT_DASHBOARD_LOCKF="$utility" run_dashboard "$DASHBOARD_LOCK_WRAPPER" focus \
