@@ -57,9 +57,6 @@ export GOBIN="${GOBIN:-$HOME/.local/bin}"
 export GOMODCACHE="${GOMODCACHE:-$HOME/.cache/go/mod}"
 [[ "$GOBIN" != "$HOME/.local/bin" && -d "$GOBIN" ]] && path+=( "$GOBIN" )
 
-# opencode
-command -v opencode >/dev/null 2>&1 && . $HOME/.config/zsh/opencode-completions.zsh
-
 # ~/.local
 localbin=~/.local/bin
 localscripts=~/.local/scripts

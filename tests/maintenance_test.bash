@@ -1060,6 +1060,34 @@ EOF
   assert_eq 1 "$(grep -c '^git clone ' "$TRACE")"
 }
 
+test_maintenance_opencode_completion() {
+  maintenance_fixture
+  local config="$HOME/.config/zsh" output
+  mkdir -p "$config"
+  local file
+  for file in zstyles omz-config.zsh zsh-plugin-inits.zsh aliases.zsh keybinds.zsh \
+              named-dirs.zsh fin.zsh zsh-syntax-highlighting.zsh; do
+    : >"$config/$file"
+  done
+  # Keep system plugins and Homebrew out of the startup fixture.
+  sed -e 's|/opt/homebrew|$HOME/absent|g' -e 's|/usr/local|$HOME/absent|g' \
+      -e 's|/usr/share/zsh/plugins|$HOME/absent|g' \
+      "$REPO_ROOT/home/.config/zsh/toolshinits.zsh" >"$config/toolshinits.zsh"
+  cp "$REPO_ROOT/home/.config/zsh/opencode-completions.zsh" "$config/"
+  printf 'autoload -Uz compinit && compinit -i -D\n' >"$config/oh-my-zsh.sh"
+  printf '#!/bin/sh\necho unexpected invocation >&2\n' >"$TEST_TMPDIR/bin/opencode"
+  chmod +x "$TEST_TMPDIR/bin/opencode"
+
+  output="$(env -i HOME="$HOME" ZSH="$config" PATH="$TEST_TMPDIR/bin:/usr/bin:/bin" \
+    "$(command -v zsh)" -dfc '
+      HOST=maintenance-test
+      : >"$HOME/.maintenance-test.env"
+      source "$1"
+      print -r -- "${_comps[opencode]}"
+    ' _ "$REPO_ROOT/home/.zshrc" 2>&1)"
+  assert_eq '_opencode' "$output"
+}
+
 test_maintenance_zsh_autocomplete_loads_xdg_source() {
   maintenance_fixture
   export XDG_DATA_HOME="$HOME/.local/share"
@@ -1184,6 +1212,7 @@ test_case 'maintenance: Zsh migrates only recognized function links' test_mainte
 test_case 'maintenance: Zsh preserves unmanaged function links' test_maintenance_zsh_preserves_unmanaged_function_links
 test_case 'maintenance: zsh-autocomplete selects supported installers' test_maintenance_zsh_autocomplete_install_matrix
 test_case 'maintenance: zsh-autocomplete pins Linux self-install' test_maintenance_zsh_autocomplete_pins_linux_clone
+test_case 'maintenance: OpenCode completion registers after compinit' test_maintenance_opencode_completion
 test_case 'maintenance: zsh-autocomplete loads XDG source before compinit' test_maintenance_zsh_autocomplete_loads_xdg_source
 test_case 'maintenance: managed Zsh plugins install and load from XDG' test_maintenance_zsh_plugins_install_and_load_from_xdg
 test_case 'maintenance: Terraform completion registers only when available' test_maintenance_terraform_completion_registers_only_when_available
