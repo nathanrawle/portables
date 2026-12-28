@@ -24,14 +24,19 @@ check_fleet_case() {
   fi
 }
 
+validate_fleet_link() {
+  local root=$1 link=$2
+  [[ -e $link && $(realpath -- "$link") == "$root/"* ]] ||
+    die "Fixture link escapes its layer or has no target: $link"
+}
+
 validate_fleet_tree() {
   local root unsafe link
   root=$(realpath -- "$1")
   unsafe=$(find "$root" \( -iname .git -o ! \( -type f -o -type d -o -type l \) \) -print -quit)
   [[ ! $unsafe ]] || die "Unsafe fixture item: $unsafe"
   find "$root" -type l -print0 | while IFS= read -r -d '' link; do
-    [[ -e $link && $(realpath -- "$link") == "$root/"* ]] ||
-      die "Fixture link escapes its layer or has no target: $link"
+    validate_fleet_link "$root" "$link"
   done
 }
 
@@ -106,6 +111,10 @@ snapshot_fleet() {
       src=${CANDIDATE:-$fleet/profiles/revised}
     fi
     [[ -d $src ]] || die "Missing fleet profile directory: $src"
+    src=$(realpath -- "$src")
+    for name in global.md system.md "${path##*/}" cases; do
+      if [[ -L $src/$name ]]; then validate_fleet_link "$src" "$src/$name"; fi
+    done
     mkdir -p "$output/$arm/cases"
     for name in global.md system.md; do
       [[ -e $src/$name || -L $src/$name ]] || continue

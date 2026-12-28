@@ -109,6 +109,36 @@ SKILL
   assert_file_contents "$out-claude/demo-2-1/B/answer" verified
 }
 
+test_fleet_runner_ignored_notes() {
+  fleet_runner_fixture
+  printf '/notes\n/local-only\n' > "$FLEET_CASES/demo-2/repo/.gitignore"
+  touch "$FLEET_CASES/demo-2/repo/local-only"
+  "$runner" --fleet mock "$out" demo-2
+  local state
+  for state in "$out"/demo-2-1/{A,B}/state; do
+    grep -Fxq 'MM notes' "$state"
+    grep -Fxq '!! local-only' "$state"
+  done
+}
+
+test_fleet_runner_profile_links() {
+  fleet_runner_fixture
+  local name root engine target
+  root=$(realpath -- "$BASELINE")
+  for name in system.md global.md AGENTS.md CLAUDE.md cases; do
+    engine=codex
+    target="$FLEET_CASES/demo-2/rubric.md"
+    if [[ $name == CLAUDE.md ]]; then engine=claude; fi
+    if [[ $name == cases ]]; then target="$CANDIDATE/cases"; fi
+    ln -s "$target" "$BASELINE/$name"
+    if ENGINE=$engine "$runner" --fleet --prepare "$out-$name" demo-2 > "$TEST_TMPDIR/log" 2>&1; then
+      fail "accepted an external profile link for $name"
+    fi
+    assert_eq "Fixture link escapes its layer or has no target: $root/$name" "$(<"$TEST_TMPDIR/log")"
+    rm "$BASELINE/$name"
+  done
+}
+
 test_fleet_runner_invalid() {
   fleet_runner_fixture
   if "$runner" --fleet mock "$out" ../bad; then fail 'accepted a parent path'; fi
@@ -140,6 +170,8 @@ test_fleet_runner_offline_preparation() {
   fleet_runner_fixture
   mv "$CODEX_HOME" "$HOME/no-login"
   echo 'exit 1' > "$TEST_TMPDIR/bin/codex"
+  mv "$CANDIDATE/system.md" "$CANDIDATE/guidance"
+  ln -s guidance "$CANDIDATE/system.md"
   chmod +x "$CANDIDATE/cases/demo-2/client"
   cd -- "$TEST_TMPDIR"
   CDPATH=. "$runner" --fleet --prepare "paired results" demo-2
@@ -192,6 +224,8 @@ test_fleet_runner_preflights_skill_catalogues() {
 }
 
 test_case 'fleet runner: combines isolated provider, system, skill, project and tool layers' test_fleet_runner_layers
+test_case 'fleet runner: preserves staged and unstaged notes despite project ignores' test_fleet_runner_ignored_notes
+test_case 'fleet runner: rejects external profile links before copying inputs' test_fleet_runner_profile_links
 test_case 'fleet runner: inspect both prepared profiles offline without login' test_fleet_runner_offline_preparation
 test_case 'fleet runner: rejects traversal, live skill links and Git metadata before launch' test_fleet_runner_invalid
 test_case 'fleet runner: rejects overlay link and type collisions before launching a batch' test_fleet_runner_preflights_overlay_collisions
