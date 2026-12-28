@@ -8,7 +8,7 @@ local -a _taw_shell_cmds _taw_positionals _taw_picker_modes
 local -A _taw_picker_producer_pids
 local _taw_project_arg _taw_project_picker_requested _taw_explicit_picker_requested _taw_picker_mode
 local _taw_picker_context_resolved _taw_picker_layout _taw_agent_cmd _taw_editor_cmd _taw_named_branch
-local _taw_agent_arg_provided _taw_editor_arg_provided _taw_agent_enabled _taw_created_repo_branch_applied _taw_debug
+local _taw_agent_arg_provided _taw_editor_arg_provided _taw_agent_enabled _taw_debug
 local _taw_agent_env_override _taw_editor_enabled _taw_shell_enabled _taw_shell_arg_provided
 local _taw_peer _taw_force _taw_current_session_id
 local _taw_worktree_arg _taw_base_ref _taw_window_dir _taw_window_name
@@ -1767,7 +1767,6 @@ _taw_select_branch_target_with_fzf() {
       _taw_choice="$(print -r -- "$_taw_rows" | fzf --ansi --delimiter=$'\t' --with-nth=1 --prompt='branch> ' \
         --print-query --expect=ctrl-d "--query=$_taw_query" "--header=$_taw_header")" || _taw_status=$?
     fi
-    _taw_status=${_taw_status:-0}
     case "$_taw_status" in
       0) ;;
       130) return 130 ;;
@@ -2702,7 +2701,6 @@ elif [[ "$_taw_project_kind" == normal || "$_taw_is_bare" == true ]]; then
   fi
 else
   _taw_window_dir="$_taw_project_dir"
-  _taw_window_name="${_taw_project_dir:t}"
 fi
 
 _taw_window_name="${_taw_window_dir:t}"
