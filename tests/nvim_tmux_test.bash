@@ -46,24 +46,6 @@ wait_for_pane_option_value() {
   fail "timed out waiting for $option=$expected on $pane"
 }
 
-wait_for_pane_option_change() {
-  local pane="$1"
-  local option="$2"
-  local previous="$3"
-  local value attempt
-
-  for ((attempt = 0; attempt < 100; attempt++)); do
-    value="$("$NVIM_TMUX_BIN" -L "$NVIM_TMUX_SOCKET" \
-      show-option -pqv -t "$pane" "$option" 2>/dev/null)" || value=
-    if [[ -n "$value" && "$value" != "$previous" ]]; then
-      printf '%s\n' "$value"
-      return 0
-    fi
-    sleep 0.05
-  done
-  fail "timed out waiting for $option to change on $pane"
-}
-
 wait_for_registration_socket() {
   local pane="$1"
   local pid="$2"
