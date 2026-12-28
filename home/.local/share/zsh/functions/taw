@@ -1052,6 +1052,33 @@ _taw_remove_picker_worktree() {
   return 1
 }
 
+_taw_resolve_unmatched_branch_query() {
+  local _taw_query="$1"
+
+  _taw_require_picker_safe "picker query" "$_taw_query" || return 1
+  if [[ "$_taw_query" == refs/remotes/* ]]; then
+    _taw_die "remote ref syntax is not a branch query: $_taw_query"
+    return 1
+  fi
+  if _taw_resolve_branch_target "$_taw_query"; then
+    _taw_picker_kind=branch
+    _taw_picker_branch="$_taw_branch_target_name"
+    _taw_picker_ref="$_taw_branch_target_ref"
+    _taw_picker_path=
+    return 0
+  fi
+  if [[ "$_taw_project_kind" == normal ]] \
+    && _taw_has_configured_remote_prefix "$_taw_query"; then
+    _taw_die "configured remote branch does not exist: $_taw_query"
+    return 1
+  fi
+  _taw_picker_kind=create
+  _taw_picker_branch="$_taw_query"
+  _taw_picker_ref=
+  _taw_picker_path=
+  return 0
+}
+
 _taw_resolve_explicit_picker() {
   local _taw_output _taw_status _taw_producer_status _taw_query= _taw_key _taw_choice
   local _taw_stream_status _taw_errors _taw_fzf_exit_marker _taw_fzf_status
@@ -1181,28 +1208,8 @@ _taw_resolve_explicit_picker() {
       if [[ "$_taw_key" == create ]]; then
         [[ "$_taw_picker_mode" == branch && -n "$_taw_query" ]] || return 1
         _taw_ensure_picker_project_context || return 1
-        _taw_require_picker_safe "picker query" "$_taw_query" || return 1
-        [[ "$_taw_query" != refs/remotes/* ]] || {
-          _taw_die "remote ref syntax is not a branch query: $_taw_query"
-          return 1
-        }
-        if _taw_resolve_branch_target "$_taw_query"; then
-          _taw_picker_kind=branch
-          _taw_picker_branch="$_taw_branch_target_name"
-          _taw_picker_ref="$_taw_branch_target_ref"
-          _taw_picker_path=
-          return 0
-        fi
-        if [[ "$_taw_project_kind" == normal ]] \
-          && _taw_has_configured_remote_prefix "$_taw_query"; then
-          _taw_die "configured remote branch does not exist: $_taw_query"
-          return 1
-        fi
-        _taw_picker_kind=create
-        _taw_picker_branch="$_taw_query"
-        _taw_picker_ref=
-        _taw_picker_path=
-        return 0
+        _taw_resolve_unmatched_branch_query "$_taw_query"
+        return $?
       fi
 
       if [[ "$_taw_key" == ctrl-d && "$_taw_picker_mode" == branch \
@@ -1787,28 +1794,8 @@ _taw_select_branch_target_with_fzf() {
     _taw_key="${_taw_output_lines[2]}"
     if [[ "$_taw_key" == create && "$_taw_modern_fzf" == true ]]; then
       [[ -n "$_taw_query" ]] || return 1
-      _taw_require_picker_safe "picker query" "$_taw_query" || return 1
-      if [[ "$_taw_query" == refs/remotes/* ]]; then
-        _taw_die "remote ref syntax is not a branch query: $_taw_query"
-        return 1
-      fi
-      if _taw_resolve_branch_target "$_taw_query"; then
-        _taw_picker_kind=branch
-        _taw_picker_branch="$_taw_branch_target_name"
-        _taw_picker_ref="$_taw_branch_target_ref"
-        _taw_picker_path=
-        return 0
-      fi
-      if [[ "$_taw_project_kind" == normal ]] \
-        && _taw_has_configured_remote_prefix "$_taw_query"; then
-        _taw_die "configured remote branch does not exist: $_taw_query"
-        return 1
-      fi
-      _taw_picker_kind=create
-      _taw_picker_branch="$_taw_query"
-      _taw_picker_ref=
-      _taw_picker_path=
-      return 0
+      _taw_resolve_unmatched_branch_query "$_taw_query"
+      return $?
     fi
     if [[ "$_taw_key" == ctrl-d && -z "${_taw_output_lines[3]-}" ]]; then
       continue
