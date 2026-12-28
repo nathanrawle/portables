@@ -9,10 +9,6 @@ function M.repeat_flag_with_args(flag, args)
   return out
 end
 
-function M.escape_regex_literals(str)
-  return vim.fn.escape(str, [[+?(){}|]])
-end
-
 function M.escape_regex_specials(str)
   return vim.fn.escape(str, [[\.^$[]*]])
 end
