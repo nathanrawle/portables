@@ -14,7 +14,6 @@ usage() {
 }
 
 AGENT_SESSION_NAME=agents
-AGENT_SESSION_MARKER=@taw_agent_link_session
 DASHBOARD_SESSION_MARKER=@taw_agent_dashboard_session
 DASHBOARD_SOURCE_WINDOW_OPTION=@taw_agent_dashboard_window_id
 DASHBOARD_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
