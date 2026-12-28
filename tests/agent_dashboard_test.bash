@@ -1965,7 +1965,7 @@ test_dashboard_repeated_toggles_preserve_window_and_sessions() {
     "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" has-session -t "=$session"
   done
   if grep -Eq '^mode=(build|close)$' "$TEST_TMPDIR/osascript.log" \
-    || grep -Eq '^(kill-session|new-session) ' "$TEST_TMPDIR/tmux.log"; then
+    || grep -Eq $'^(kill-session|new-session)(\t|$)' "$TEST_TMPDIR/tmux.log"; then
     fail "repeated toggles must retain the existing window and sessions"
   fi
   run_dashboard "$DASHBOARD_LOCK_WRAPPER" close
