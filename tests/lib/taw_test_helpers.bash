@@ -74,15 +74,6 @@ set -euo pipefail
   printf '\n'
 } >>"$TAW_TMUX_LOG"
 
-target_is_listed() {
-  local target="$1" candidates="$2" candidate
-
-  while IFS= read -r candidate || [[ -n "$candidate" ]]; do
-    [[ -n "$candidate" && "$candidate" = "$target" ]] && return 0
-  done <<<"$candidates"
-  return 1
-}
-
 case "${1:-}" in
   has-session)
     target=""
@@ -188,21 +179,8 @@ case "${1:-}" in
           continue
         fi
         case "$format" in
-          '#{session_id}')
-            printf '%s\n' "$session_id"
-            ;;
-          "* #{session_name}")
-            printf '* %s\n' "$session"
-            ;;
           $'#{session_id}\t#{session_name}\t#{session_path}')
             printf '%s\t%s\t%s\n' "$session_id" "$session" "$path"
-            ;;
-          $'#{session_id}\t#{session_name}\t#{session_path}__taw_picker_end__')
-            if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
-              printf '%s__taw_picker_end__\n' "$line"
-            else
-              printf '%s\t%s__taw_picker_end__\n' "$session_id" "$line"
-            fi
             ;;
           $'#{session_id}\t#{session_name}\t#{session_path}\t#{@taw_agent_dashboard_session}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__')
             if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
@@ -220,21 +198,6 @@ case "${1:-}" in
               printf '%s\t%s\t%s\t\t__taw_picker_end__\n' \
                 "$session_id" "$first" "$second"
             fi
-            ;;
-          $'#{session_id}\t#{session_name}\t#{session_path}\t#{W:#{P:#{@taw_agent}=#{@taw_agent_state};#{@taw_agent}=#{@taw_question};}}__taw_picker_end__')
-            if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
-              if [[ "$fourth" = *codex=* || "$fourth" = *claude=* ]]; then
-                printf '%s\t%s\t%s\t%s__taw_picker_end__\n' \
-                  "$first" "$second" "$third" "$fourth"
-              else
-                printf '%s\t__taw_picker_end__\n' "$line"
-              fi
-            else
-              printf '%s\t%s\t__taw_picker_end__\n' "$session_id" "$line"
-            fi
-            ;;
-          $'#{session_name}\t#{session_path}')
-            printf '%s\t%s\n' "$session" "$path"
             ;;
           *)
             printf '%s\n' "$line"
@@ -284,65 +247,8 @@ case "${1:-}" in
     printf '%%%d\n' "$count"
     ;;
   display-message)
-    target=""
-    args=( "$@" )
-    for ((i = 0; i < ${#args[@]}; i++)); do
-      if [[ "${args[$i]}" = -t && $((i + 1)) -lt ${#args[@]} ]]; then
-        target="${args[$((i + 1))]}"
-      fi
-    done
     if [[ "$*" = *'#{window_id}'* ]]; then
       printf '%s\n' "${TAW_FAKE_TMUX_CURRENT_WINDOW_ID:-@1}"
-    elif [[ "$*" = *'#{session_name}'* ]]; then
-      target_is_listed "$target" "${TAW_FAKE_TMUX_DISPLAY_FAIL_SESSION_NAME_TARGETS-}" \
-        && exit 1
-      if [[ -n "${TAW_FAKE_TMUX_DISPLAY_SESSION_NAME+x}" ]]; then
-        value="$TAW_FAKE_TMUX_DISPLAY_SESSION_NAME"
-      else
-        value=""
-        line_number=0
-        while IFS= read -r line || [[ -n "$line" ]]; do
-          line_number=$((line_number + 1))
-          [[ -n "$line" ]] || continue
-          IFS=$'\t' read -r first second third _ <<<"$line"
-          if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
-            session_id="$first"
-            session_name="$second"
-          else
-            session_id="\$${line_number}"
-            session_name="$first"
-          fi
-          [[ "$session_id" = "$target" ]] || continue
-          value="$session_name"
-          break
-        done <<<"${TAW_FAKE_TMUX_SESSIONS-}"
-      fi
-      printf '%s__taw_picker_end__\n' "$value"
-    elif [[ "$*" = *'#{session_path}'* ]]; then
-      target_is_listed "$target" "${TAW_FAKE_TMUX_DISPLAY_FAIL_SESSION_PATH_TARGETS-}" \
-        && exit 1
-      if [[ -n "${TAW_FAKE_TMUX_DISPLAY_SESSION_PATH+x}" ]]; then
-        value="$TAW_FAKE_TMUX_DISPLAY_SESSION_PATH"
-      else
-        value=""
-        line_number=0
-        while IFS= read -r line || [[ -n "$line" ]]; do
-          line_number=$((line_number + 1))
-          [[ -n "$line" ]] || continue
-          IFS=$'\t' read -r first second third _ <<<"$line"
-          if [[ ( "$first" = @* || "$first" = \$* ) && -n "$third" ]]; then
-            session_id="$first"
-            session_path="$third"
-          else
-            session_id="\$${line_number}"
-            session_path="$second"
-          fi
-          [[ "$session_id" = "$target" ]] || continue
-          value="$session_path"
-          break
-        done <<<"${TAW_FAKE_TMUX_SESSIONS-}"
-      fi
-      printf '%s__taw_picker_end__\n' "$value"
     elif [[ "$*" = *'#{session_id}'* ]]; then
       printf '%s\n' "${TAW_FAKE_TMUX_CURRENT_SESSION_ID:-\$1}"
     elif [[ "$*" = *'#S'* ]]; then
