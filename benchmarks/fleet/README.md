@@ -3,9 +3,9 @@
 Compare two versions of an agent's working environment on the same task.
 Each run starts from a disposable Git checkout with staged and unstaged work,
 a user request, project files and local tools. The 23 projects reconstruct
-incidents and controls from [retained history](history.md). The
-[scorecard](results.md) shows what reproduced, what changed and what stayed
-uncertain.
+incidents and controls from [retained history](history.md). Compare the
+[208-trial rerun](rerun.md) with the [corrected original scorecard](results.md)
+to see which failures and improvements repeated.
 
 To inspect the strongest result, compare the [original interview skill](cases/interview/repo/skills/grilling/SKILL.md)
 with the [revision](profiles/revised/skills/grilling/SKILL.md). Then read the
@@ -15,12 +15,12 @@ original 17 projects from Git.
 
 ## Start offline
 
-Run these examples from the Portables root. The first three commands need
+Run these examples from the Portables root. The following commands need
 only the checkout, Bash and standard command-line tools. No login is needed.
 
 ```bash
 benchmarks/fleet/report
-benchmarks/fleet/report main case
+benchmarks/fleet/report --file benchmarks/fleet/rerun.tsv main case
 benchmarks/instructions/run --fleet --list
 ```
 

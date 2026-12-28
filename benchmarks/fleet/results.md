@@ -7,7 +7,7 @@ Outside interviews the main comparison gained one preference pass and
 lost one. Keep changes to the shared personal defaults experimental.
 
 [How to run it](README.md) · [History and case selection](history.md) ·
-[212 recorded trials](results.tsv)
+[212 recorded trials](results.tsv) · [28 December rerun](rerun.md)
 
 The ledger reflects the 28 December review. The original grades are
 available with `git show 191b9c9:benchmarks/fleet/results.tsv`. One correct

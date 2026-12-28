@@ -151,3 +151,19 @@ test_fleet_result_excludes_only_affected_dimensions() {
 
 test_case 'fleet results: exclude pairs per metric while retaining observable preferences' \
   test_fleet_result_excludes_only_affected_dimensions
+
+test_fleet_result_rerun() {
+  local src="$REPO_ROOT/benchmarks/fleet" ledger
+  cd -- "$TEST_TMPDIR"
+  for ledger in results rerun; do
+    "$src/report" --file "$src/$ledger.tsv" > "$ledger.summary"
+    awk -v ledger="$ledger" -F '\t' '
+      NR>1 && (ledger=="rerun" || $1!="ambiguous") {print $1,$2,$3,$4,$6,$16}' "$src/$ledger.tsv" |
+      LC_ALL=C sort > "$ledger.assignments"
+  done
+  diff -u results.assignments rerun.assignments
+  grep -Fxq $'main\t34\t32->33\t27->33\t6\t0\t4->0\t0->0' rerun.summary
+}
+
+test_case 'fleet results: repeat every valid study condition and reproduce the new main score' \
+  test_fleet_result_rerun
