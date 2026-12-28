@@ -118,6 +118,8 @@ clone_missing() {
 
 user_git_file() {
   GIT_USER_FILE="${GIT_CONFIG_GLOBAL:-$HOME/.gitconfig}"
+  # Callers may run Git from another directory.
+  [[ "$GIT_USER_FILE" = /* ]] || GIT_USER_FILE="$(pwd -P)/$GIT_USER_FILE"
   if [[ -L "$GIT_USER_FILE" ]]; then
     log -e "refusing to write through Git user config symlink: $GIT_USER_FILE"
     return 1

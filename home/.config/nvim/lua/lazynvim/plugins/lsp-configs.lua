@@ -118,20 +118,6 @@ return {
           --  the definition of its *type*, not where it was *defined*.
           map("grt", require("telescope.builtin").lsp_type_definitions, "Goto Type Definition")
 
-          -- This function resolves a difference between neovim nightly (version 0.11) and stable (version 0.10)
-          ---@param client vim.lsp.Client
-          ---@param method vim.lsp.protocol.Method
-          ---@param bufnr? integer some lsp support methods only in specific files
-          ---@return boolean
-          local function client_supports_method(client, method, bufnr)
-            if vim.fn.has("nvim-0.11") == 1 then
-              return client:supports_method(method, bufnr)
-            else
-              ---@diagnostic disable-next-line: param-type-mismatch
-              return client.supports_method(method, { bufnr = bufnr })
-            end
-          end
-
           -- The following two autocommands are used to highlight references of the
           -- word under your cursor when your cursor rests there for a little while.
           --    See `:help CursorHold` for information about when this is executed
@@ -139,7 +125,7 @@ return {
           -- When you move your cursor, the highlights will be cleared (the second autocommand).
           local client = vim.lsp.get_client_by_id(event.data.client_id)
           local highlight_method = vim.lsp.protocol.Methods.textDocument_documentHighlight
-          if client and client_supports_method(client, highlight_method, event.buf) then
+          if client and client:supports_method(highlight_method, event.buf) then
             local highlight_augroup = vim.api.nvim_create_augroup("kickstart-lsp-highlight", { clear = false })
             vim.api.nvim_clear_autocmds({ group = highlight_augroup, buffer = event.buf })
             vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
@@ -162,7 +148,7 @@ return {
                 for _, remaining in ipairs(vim.lsp.get_clients({ bufnr = detach.buf })) do
                   if
                     remaining.id ~= detach.data.client_id
-                    and client_supports_method(remaining, highlight_method, detach.buf)
+                    and remaining:supports_method(highlight_method, detach.buf)
                   then
                     return
                   end
@@ -177,7 +163,7 @@ return {
           -- code, if the language server you are using supports them
           --
           -- This may be unwanted, since they displace some of your code
-          if client and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
+          if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
             map("<leader>lh", function()
               vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
             end, "Toggle Inlay Hints")

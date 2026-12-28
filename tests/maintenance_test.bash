@@ -375,6 +375,37 @@ test_maintenance_git_rejects_pre_managed_helpers() {
   done
 }
 
+test_maintenance_git_checks_relative_explicit_config() {
+  maintenance_fixture
+  cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
+  ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
+  printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
+  chmod +x "$TEST_TMPDIR/bin/git-credential-manager"
+  export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
+  local config='overlay dir/rel.gitconfig' managed original original_managed output rc=0
+  managed="$HOME/.config/git/portables-credentials.conf"
+  cd "$HOME" || return 1
+
+  GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
+  assert_eq "$managed" "$(git config --file "$config" --get-all include.path)"
+  git config --file "$config" --add credential.helper after-include
+  original="$(cat "$config")"
+  GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm
+  assert_file_contents "$config" "$original"
+  assert_eq $'\nmanager\nosxkeychain\nafter-include' \
+    "$(git config --file "$config" --includes --get-all credential.helper)"
+
+  printf '[credential]\n  helper = custom\n' >"$config"
+  original="$(cat "$config")"
+  original_managed="$(cat "$managed")"
+  output="$(GIT_CONFIG_GLOBAL="$config" bash "$FIXTURE/configure" gcm 2>&1)" || rc=$?
+  assert_eq 1 "$rc"
+  [[ "$output" = *'credential helper before managed credentials: credential.helper'* ]] ||
+    fail "unsupported helper failure was unclear: $output"
+  assert_file_contents "$config" "$original"
+  assert_file_contents "$managed" "$original_managed"
+}
+
 test_maintenance_git_rejects_pre_managed_conditionals() {
   maintenance_fixture
   cp "$REPO_ROOT/machine-tools/gcm.sh" "$FIXTURE/machine-tools/"
@@ -590,6 +621,7 @@ test_case 'maintenance: Git writes generated settings through XDG fragments' tes
 test_case 'maintenance: Git requires the default managed include' test_maintenance_git_requires_default_managed_include
 test_case 'maintenance: Git preserves the machine-specific overlay' test_maintenance_git_preserves_machine_overlay
 test_case 'maintenance: Git rejects helpers before the managed include' test_maintenance_git_rejects_pre_managed_helpers
+test_case 'maintenance: Git checks relative explicit config' test_maintenance_git_checks_relative_explicit_config
 test_case 'maintenance: Git rejects conditionals before the managed include' test_maintenance_git_rejects_pre_managed_conditionals
 test_case 'maintenance: Git preserves machine credential overrides' test_maintenance_git_preserves_machine_credential_overrides
 test_case 'maintenance: Git recognizes equivalent managed includes' test_maintenance_git_recognizes_equivalent_managed_includes
@@ -829,7 +861,15 @@ test_maintenance_machine_env_preserves_settings_and_mode() {
     fail 'home machine environment does not write through to repository source'
 }
 
-test_maintenance_machine_env_preserves_home_conflict() {
+test_maintenance_machine_env_replaces_home_conflict_by_default() {
+  maintenance_fixture
+  unset LINK_CONFLICT_MODE
+  printf 'local machine settings\n' >"$HOME/.maintenance-test.env"
+  bash "$FIXTURE/instantiate"
+  assert_symlink_to "$HOME/.maintenance-test.env" "$FIXTURE/home/.maintenance-test.env"
+}
+
+test_maintenance_machine_env_skip_mode_preserves_home_conflict() {
   maintenance_fixture
   printf 'local machine settings\n' >"$HOME/.maintenance-test.env"
   printf '[[ "$1" != config ]] || echo configured >>"$TRACE"\n' >"$FIXTURE/machine-tools/a.sh"
@@ -1174,7 +1214,8 @@ EOF
 
 test_case 'maintenance: unattempted requirements do not poison independent owners' test_maintenance_skipped_requirement_does_not_block_independent_owner
 test_case 'maintenance: machine environment preserves settings and permissions' test_maintenance_machine_env_preserves_settings_and_mode
-test_case 'maintenance: machine environment preserves conflicting home files' test_maintenance_machine_env_preserves_home_conflict
+test_case 'maintenance: machine environment replaces conflicting home files by default' test_maintenance_machine_env_replaces_home_conflict_by_default
+test_case 'maintenance: machine environment skip mode preserves conflicting home files' test_maintenance_machine_env_skip_mode_preserves_home_conflict
 test_case 'maintenance: machine environment source must be a regular file' test_maintenance_machine_env_rejects_repository_symlink
 test_case 'maintenance: symlinked entrypoints find their repository' test_maintenance_symlinked_entrypoints
 test_case 'maintenance: Git never writes runtime settings into the repository' test_maintenance_git_refuses_source_writes
