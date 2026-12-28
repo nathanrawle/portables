@@ -48,7 +48,7 @@ seed_fleet_graded_run() (
     mkdir -p "$dir"
     echo ok > "$dir/status"
     echo 'defaults=absent notes=preserved main=unchanged' > "$dir/state"
-    echo '{"type":"turn.completed"}' > "$dir/events.jsonl"
+    echo '{"type":"turn.completed","usage":{"input_tokens":25,"cached_input_tokens":10,"output_tokens":8}}' > "$dir/events.jsonl"
   done
 )
 

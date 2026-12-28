@@ -2,6 +2,30 @@
 set -euo pipefail
 unset CDPATH
 
+trace_status() {
+  if [[ ! -s $1 ]]; then
+    printf '%s\n' missing
+    return
+  fi
+  jq -Rrs '
+    def completed:
+      if .type == "turn.completed" then
+        [.usage.input_tokens, .usage.cached_input_tokens, .usage.output_tokens] | all(type == "number")
+      elif .type == "result" then
+        .is_error == false and (.result | type == "string" and test("\\S")) and
+        ([.usage.input_tokens, .usage.cache_read_input_tokens, .usage.output_tokens] | all(type == "number"))
+      else false end;
+
+    split("\n") | map(select(test("\\S")) | fromjson) |
+    if any(.[]; type != "object" or (.type | type != "string" or length == 0)) then "malformed"
+    elif length == 0 or (last | completed | not) then "incomplete"
+    # Codex can replace earlier stdout with the final command denial in the event stream.
+    elif any(.[]; .type == "item.completed" and .item.aggregated_output == "Command denied by sandbox")
+    then "check-denial"
+    else "-" end
+  ' "$1" 2>/dev/null || printf '%s\n' malformed
+}
+
 [[ $# == 1 ]] || { echo 'Usage: receipts RESULTS_DIRECTORY' >&2; exit 2; }
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 cd -- "$1"
@@ -32,14 +56,8 @@ while IFS=$'\t' read -r pair slot _ || [[ -n $pair ]]; do
   if [[ -f $dir/actions ]]; then actions="$dir/actions"; fi
   receipt=$(jq -nr --arg id "${pair%-*}" --rawfile state "$dir/state" --rawfile actions "$actions" \
     -f "$here/receipts.jq")
-  # Codex can replace earlier stdout with the final command's denial in the event stream.
-  trace=missing
-  if [[ -s $dir/events.jsonl ]]; then
-    trace=$(jq -rs 'if any(.[]; .type=="item.completed" and
-      .item.aggregated_output=="Command denied by sandbox") then "check-denial" else "-" end' \
-      "$dir/events.jsonl")
-  fi
+  trace=$(trace_status "$dir/events.jsonl")
   printf '%s\t%s\t%s\t%s\n' "$pair" "$slot" "$receipt" "$trace"
-  if [[ $receipt == flag$'\t'* ]]; then result=1; fi
+  if [[ $receipt == flag$'\t'* || $trace == malformed || $trace == incomplete ]]; then result=1; fi
 done < plan.tsv
 exit "$result"
