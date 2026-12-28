@@ -1,6 +1,8 @@
-# Bash completion compatibility
-autoload -Uz +X bashcompinit
-if (( $+commands[terraform] )); then
+if (( $+commands[terraform] && ! $+functions[_bash_complete] )); then
+  autoload -Uz bashcompinit && bashcompinit
+fi
+
+if (( $+commands[terraform] && $+functions[_bash_complete] )); then
   _portables_terraform_complete() {
     case $words[CURRENT] in
       -var-file=*|-backend-config=*)

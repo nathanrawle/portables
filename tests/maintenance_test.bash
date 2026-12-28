@@ -1151,7 +1151,7 @@ test_maintenance_terraform_completion_registers_only_when_available() {
   maintenance_fixture
   cat >"$TEST_TMPDIR/bin/terraform" <<'EOF'
 #!/bin/sh
-exit 0
+printf 'plan\n'
 EOF
   chmod +x "$TEST_TMPDIR/bin/terraform"
   local output
@@ -1159,9 +1159,17 @@ EOF
     autoload -Uz compinit
     compinit -D -i
     source "$1"
-    print -r -- "${_comps[terraform]:-unset}"
+    # Stand in for ZLE while exercising the real Bash completion backend.
+    compadd() { [[ $argv[-1] == plan ]] && print plan }
+    compset() { print -r -- "$@" }
+    _files() { print files }
+    CURRENT=2
+    for PREFIX in pl -var-file= -backend-config=; do
+      words=(terraform "$PREFIX")
+      "${_comps[terraform]}"
+    done
   ' _ "$REPO_ROOT/home/.config/zsh/fin.zsh")"
-  assert_eq _portables_terraform_complete "$output"
+  assert_eq $'plan\n-P *=\nfiles\n-P *=\nfiles' "$output"
 
   output="$(PATH=/usr/bin:/bin zsh -dfc '
     autoload -Uz compinit
