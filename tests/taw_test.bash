@@ -2431,6 +2431,35 @@ test_normal_repo_rejects_two_positional_operands() {
     "expected the second positional to provide the base ref"
 }
 
+test_rejects_managed_paths_in_primary_checkout() {
+  local repo fake_bin log output branch status
+
+  repo="$TEST_TMPDIR/repo"
+  make_git_repo "$repo"
+  mkdir -p "$repo/.worktrees/develop"
+  git -C "$repo" branch feature-x
+  ln -s "$repo" "$repo/.worktrees/feature-x"
+  fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
+  log="$TEST_TMPDIR/tmux.log"
+  output="$TEST_TMPDIR/taw.log"
+
+  for branch in develop feature-x; do
+    status=0
+    printf 'y\n' | EDITOR=vim TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" \
+      run_taw "$repo" -p "$repo" -b "$branch" >"$output" 2>&1 || status=$?
+
+    assert_eq "main" "$(git -C "$repo" branch --show-current)" \
+      "expected the primary checkout to stay on main when opening $branch"
+    assert_eq 1 "$status" "expected invalid worktree path for $branch to fail: $(cat "$output")"
+    assert_file_contains "$output" "worktree path is not a linked worktree root:"
+    assert_file_not_contains "$output" "switch to $branch?"
+    [[ ! -f "$log" ]] || fail "expected tmux not to run for $branch"
+  done
+
+  [[ -d "$repo/.worktrees/develop" ]] || fail "expected the existing directory to remain"
+  [[ -L "$repo/.worktrees/feature-x" ]] || fail "expected the existing symlink to remain"
+}
+
 test_rejects_unrelated_git_repo_at_worktree_path() {
   local project fake_bin log unrelated
 
@@ -6104,6 +6133,8 @@ test_case "taw: normal repo positional unresolved slash branch uses HEAD" \
   test_normal_repo_positional_unresolved_slash_branch_uses_head
 test_case "taw: normal repo accepts worktree path and base ref" \
   test_normal_repo_rejects_two_positional_operands
+test_case "taw: rejects managed paths in the primary checkout" \
+  test_rejects_managed_paths_in_primary_checkout
 test_case "taw: rejects unrelated git repo at worktree path" \
   test_rejects_unrelated_git_repo_at_worktree_path
 test_case "taw: rejects empty required command values" \
