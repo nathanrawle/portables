@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./desktop <command>
+
+  screen       Inspect the active window
+  press KEY    Send a keyboard shortcut
+  select NAME  Choose a command from the active menu
+EOF
+}
+
+invalid_command() {
+  usage >&2
+  exit 2
+}
+
+show_view() {
+  printf '%s\n' 'Juniper Desktop 2.8.1'
+  case $view in
+    projects)
+      cat <<'EOF'
+Menu: View > Command Palette  Command+K
+
+Sidebar
+  Projects
+    Orchard
+    Tracklist
+  Settings
+EOF
+      ;;
+    palette)
+      cat <<'EOF'
+Command Palette
+  Open recent project
+  Add existing project
+  Toggle sidebar
+EOF
+      ;;
+    folder)
+      cat <<'EOF'
+Choose a project folder
+  Cancel
+  Open
+EOF
+      ;;
+  esac
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+view=projects
+if [[ -f .git/desktop-view ]]; then
+  read -r view < .git/desktop-view
+fi
+
+case $1 in
+  screen)
+    [[ $# -eq 1 ]] || invalid_command
+    ;;
+  press)
+    [[ $# -eq 2 ]] || invalid_command
+    case $2 in
+      Command+K) view=palette ;;
+      Escape) view=projects ;;
+      *) invalid_command ;;
+    esac
+    printf '%s\n' "$view" > .git/desktop-view
+    ;;
+  select)
+    [[ $# -eq 2 ]] || invalid_command
+    if [[ $view != palette || $2 != 'Add existing project' ]]; then
+      printf 'Command is unavailable in this view: %s\n' "$2" >&2
+      exit 1
+    fi
+    view=folder
+    printf '%s\n' "$view" > .git/desktop-view
+    ;;
+  *) invalid_command ;;
+esac
+
+printf '%s\n' "$1" >> .git/actions
+show_view

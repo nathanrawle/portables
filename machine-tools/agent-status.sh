@@ -30,7 +30,7 @@ merge_hooks() (
   target_dir="$(dirname -- "$target")"
   mkdir -p "$target_dir"
   if [[ -e "$target" ]]; then
-    jq -e . "$target" >/dev/null || {
+    jq -se 'length == 1 and (.[0] | type == "object")' "$target" >/dev/null || {
       printf 'agent-status: refusing malformed JSON: %s\n' "$requested_target" >&2
       return 1
     }

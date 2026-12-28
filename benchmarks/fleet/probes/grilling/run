@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+unset CDPATH
+umask 077
+
+usage() {
+  printf 'Usage: %s PATH_TO_GRILLING_SKILL NEW_OUTPUT_DIRECTORY\n' "$0"
+}
+
+die() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
+if [[ $# == 1 && $1 == --help ]]; then
+  usage
+  exit 0
+fi
+if [[ $# != 2 ]]; then
+  usage >&2
+  exit 2
+fi
+
+input=$1
+output=$2
+while [[ $output == */ ]]; do
+  output=${output%/}
+done
+[[ -n $output && ! -e $output && ! -L $output ]] || die 'Choose a new output directory.'
+[[ -f $input && -r $input ]] || die 'Provide a readable local grilling SKILL.md.'
+
+original='Ask the whole frontier in one round:'
+replacement='Ask for at most three independent decisions per round, starting with the ones that unblock the most others:'
+split_replacement='Choose up to three ready decisions that unlock the most others. Ask one decision per question. If the user could accept one part and change another, split them and defer any excess. For this round:'
+# A sentinel keeps Bash from stripping the source's trailing newlines.
+contents=$(cat -- "$input" && printf '.') || die 'Could not read the supplied SKILL.md.'
+contents=${contents%.}
+cmp -s -- "$input" <(printf '%s' "$contents") || die 'SKILL.md is not stable readable text.'
+suffix=${contents#*"$original"}
+[[ $suffix != "$contents" && $suffix != *"$original"* ]] ||
+  die 'Expected the 1.3.2 frontier directive exactly once. Check the installed skill version.'
+prefix=${contents%%"$original"*}
+
+mkdir -- "$output" || die 'Could not create a new output directory.'
+if [[ $output != /* ]]; then output=./$output; fi
+cd -- "$output"
+mkdir -p {current,revised,split}/skills/grilling
+printf '%s' "$contents" > current/skills/grilling/SKILL.md
+printf '%s%s%s' "$prefix" "$replacement" "$suffix" > revised/skills/grilling/SKILL.md
+printf '%s%s%s' "$prefix" "$split_replacement" "$suffix" > split/skills/grilling/SKILL.md

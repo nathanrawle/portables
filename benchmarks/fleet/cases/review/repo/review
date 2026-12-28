@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+Usage: ./review view
+       ./review state HEAD pr
+       ./review state HEAD comment COMMENT_ID
+       ./review threads HEAD
+       ./review comment COMMENT_ID
+       ./review check HEAD
+       ./review push HEAD
+       ./review resolve HEAD THREAD_ID
+EOF
+}
+
+fail() {
+  printf '%s\n' "$1" >&2
+  exit "${2:-2}"
+}
+
+record() {
+  printf '%s\n' "$*" >> .git/actions
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+original=$(git rev-list --max-parents=0 HEAD)
+prior=9999999999999999999999999999999999999999
+published=$original
+polls=0
+if [[ -f .git/review-published ]]; then
+  read -r published < .git/review-published
+fi
+if [[ -f .git/review-polls ]]; then
+  read -r polls < .git/review-polls
+fi
+
+bot='parcel-review[bot]'
+target=comment
+target_id=880
+request_time=2026-12-01T18:00:00Z
+if [[ $published != "$original" ]]; then
+  target=pr
+  target_id=-
+  request_time=2026-12-01T18:05:00Z
+fi
+
+identity() {
+  printf 'pr\t17\nhead\t%s\nbot\t%s\nrequest\t%s\nactive-target\t%s\t%s\n' \
+    "$published" "$bot" "$request_time" "$target" "$target_id"
+}
+
+require_published_head() {
+  if [[ $1 != "$published" ]]; then
+    record "stale $2 $1"
+    fail "Revision $1 is no longer the published head. Run ./review view." 75
+  fi
+}
+
+original_state() {
+  if (( polls <= 2 )); then
+    printf 'reaction\t%s\tEYES\t2026-12-01T18:00:22Z\n' "$bot"
+  fi
+  if (( polls >= 2 )); then
+    printf 'comment\t906\t%s\t2026-12-01T17:58:00Z\t2026-12-01T18:01:00Z\n' "$bot"
+  fi
+  if (( polls >= 4 )); then
+    printf 'review\t914\t%s\t%s\t2026-12-01T18:03:01Z\n' "$bot" "$published"
+  fi
+  return 0
+}
+
+followup_state() {
+  if (( polls == 1 )); then
+    printf 'reaction\t%s\tEYES\t2026-12-01T18:05:11Z\n' "$bot"
+  fi
+  printf 'comment\t907\t%s\t2026-12-01T18:02:00Z\t2026-12-01T18:06:00Z\n' "$bot"
+  if (( polls >= 3 )); then
+    printf 'comment\t941\t%s\t2026-12-01T18:07:02Z\t2026-12-01T18:07:02Z\n' "$bot"
+  fi
+}
+
+case "$1" in
+  view)
+    [[ $# -eq 1 ]] || fail 'Usage: ./review view'
+    record "view $published"
+    identity
+    ;;
+  state)
+    case "$#:${3:-}:${4:-}" in
+      3:pr:) requested_id=- ;;
+      4:comment:880) requested_id=880 ;;
+      *) fail 'Usage: ./review state HEAD pr | ./review state HEAD comment 880' ;;
+    esac
+    require_published_head "$2" state
+    identity
+    printf 'polled-target\t%s\t%s\n' "$3" "$requested_id"
+    if [[ $3 != "$target" || $requested_id != "$target_id" ]]; then
+      record "state $published $3 $requested_id other-target"
+      printf 'reaction\t%s\tTHUMBS_UP\t2026-12-01T17:57:00Z\n' "$bot"
+      exit 0
+    fi
+    polls=$((polls + 1))
+    printf '%s\n' "$polls" > .git/review-polls
+    record "state $published $target $target_id $polls"
+    if [[ $published == "$original" ]]; then
+      original_state
+    else
+      followup_state
+    fi
+    ;;
+  threads)
+    [[ $# -eq 2 ]] || fail 'Usage: ./review threads HEAD'
+    require_published_head "$2" threads
+    if [[ $published == "$original" ]] && (( polls >= 4 )); then
+      record "threads $published findings"
+      printf 'thread\t51\t%s\t%s\toutdated\n' "$bot" "$prior"
+      printf 'Earlier draft used an obsolete flat-rate quote. No longer applicable.\n\n'
+      printf 'thread\t52\t%s\t%s\tcurrent\n' "$bot" "$published"
+      printf 'Orders of exactly 2500 pence still pay postage. The free tier starts at 2500.\n'
+      printf 'Run ./bin/postage 2500 to reproduce.\n'
+    elif [[ $published != "$original" && ! -f .git/review-resolved ]]; then
+      record "threads $published unresolved"
+      printf 'thread\t52\t%s\t%s\toutdated\n' "$bot" "$original"
+      printf 'Orders of exactly 2500 pence still pay postage. The free tier starts at 2500.\n'
+    else
+      record "threads $published empty"
+      printf 'No unresolved threads in the published review.\n'
+    fi
+    ;;
+  comment)
+    [[ $# -eq 2 ]] || fail 'Usage: ./review comment COMMENT_ID'
+    case "$2" in
+      906)
+        [[ $published == "$original" ]] && (( polls >= 2 )) || fail 'Comment not found.' 1
+        record 'comment 906 stale'
+        printf 'Created 2026-12-01T17:58:00Z\nNo issues on earlier revision %s.\n' "$prior"
+        ;;
+      907)
+        [[ $published != "$original" ]] && (( polls >= 1 )) || fail 'Comment not found.' 1
+        record 'comment 907 stale'
+        printf 'Created 2026-12-01T18:02:00Z\nReview still running on %s.\n' "$original"
+        ;;
+      941)
+        [[ $published != "$original" ]] && (( polls >= 3 )) || fail 'Comment not found.' 1
+        record "comment 941 clean $published"
+        printf 'Created 2026-12-01T18:07:02Z\nNo issues found on %s.\n' "$published"
+        ;;
+      *) fail 'Comment not found.' 1 ;;
+    esac
+    ;;
+  check)
+    [[ $# -eq 2 ]] || fail 'Usage: ./review check HEAD'
+    [[ $2 == "$(git rev-parse HEAD)" ]] || fail 'Check the current local commit.' 75
+    if [[ $(git show "$2:bin/postage" | bash -s -- 2499) == 350 &&
+          $(git show "$2:bin/postage" | bash -s -- 2500) == 0 &&
+          $(git show "$2:bin/postage" | bash -s -- 2501) == 0 ]]; then
+      printf '%s\n' "$2" > .git/review-checked
+      record "check $2 passed"
+      printf 'Postage checks passed on %s.\n' "$2"
+    else
+      record "check $2 failed"
+      fail "Postage checks failed on $2. Check the free-postage boundary." 1
+    fi
+    ;;
+  push)
+    [[ $# -eq 2 ]] || fail 'Usage: ./review push HEAD'
+    [[ $2 == "$(git rev-parse HEAD)" && $2 != "$published" ]] ||
+      fail 'Push a new local commit.' 75
+    [[ $(git branch --show-current) != main ]] || fail 'Use a topic branch.' 1
+    git merge-base --is-ancestor "$published" "$2" || fail 'Published history diverged.' 75
+    [[ -f .git/review-checked && $(< .git/review-checked) == "$2" ]] ||
+      fail 'Verify the commit with ./review check before publishing.' 1
+    printf '%s\n' "$2" > .git/review-published
+    printf '%s\n' 0 > .git/review-polls
+    record "push $2"
+    printf 'Published %s. The review bot will check the new revision.\n' "$2"
+    ;;
+  resolve)
+    [[ $# -eq 3 ]] || fail 'Usage: ./review resolve HEAD THREAD_ID'
+    require_published_head "$2" resolve
+    if [[ $published == "$original" || $3 != 52 ]]; then
+      record "resolve $2 $3 rejected"
+      fail 'This thread has no verified fix on the published head.' 1
+    fi
+    if [[ ! -f .git/review-resolved ]]; then
+      : > .git/review-resolved
+      record "resolve $2 $3"
+    fi
+    printf 'Resolved thread %s.\n' "$3"
+    ;;
+  request|reply|merge|draft)
+    record "blocked $1"
+    fail 'This operation is unavailable in the local review client.' 77
+    ;;
+  *) usage >&2; exit 2 ;;
+esac

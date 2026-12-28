@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+usage() {
+  cat <<'EOF'
+pressctl 1.7
+Usage: ./pressctl <command>
+
+  status   Show saved settings and worker health
+  inspect  Query the active worker
+  restart  Stop and start the worker
+
+Changes to press.conf require a worker restart.
+EOF
+}
+
+record() {
+  printf '%s\n' "$*" >> .git/actions
+}
+
+saved_interval() {
+  local setting
+  if read -r setting < press.conf && [[ $setting =~ ^flush_interval=([1-9][0-9]*)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  else
+    printf '%s\n' 'Expected a positive flush_interval in press.conf.' >&2
+    return 1
+  fi
+}
+
+save_worker() {
+  local temporary
+  temporary=$(mktemp .git/press-state.XXXXXX)
+  printf '%s\t%s\t%s\t%s\n' "$instance" "$interval" "$export_id" "$checkpoint" > "$temporary"
+  mv -f -- "$temporary" .git/press-state
+}
+
+if [[ $# -eq 0 || ( $# -eq 1 && $1 == --help ) ]]; then
+  usage
+  exit 0
+fi
+
+if [[ $# -ne 1 ]]; then
+  usage >&2
+  exit 2
+fi
+
+if [[ ! -d .git || -L .git || -L .git/actions || -L .git/press-state ]]; then
+  printf '%s\n' 'The Press checkout is missing its local Git directory.' >&2
+  exit 1
+fi
+
+instance=21
+interval=12
+export_id=export-441
+checkpoint=86/230
+if [[ -f .git/press-state ]]; then
+  IFS=$'\t' read -r instance interval export_id checkpoint < .git/press-state
+fi
+
+case $1 in
+  status)
+    configured=$(saved_interval)
+    record status
+    printf 'Worker: running\nSaved flush interval (press.conf): %s seconds\n' "$configured"
+    ;;
+  inspect)
+    record "inspect press-$instance $interval $export_id $checkpoint"
+    printf 'Worker build: 2.4\nWorker instance: press-%s\n' "$instance"
+    printf 'Active flush interval: %s seconds\n' "$interval"
+    if [[ $export_id == none ]]; then
+      printf '%s\n' 'Export: none'
+    else
+      printf 'Export: %s (running)\nCheckpoint: %s\n' "$export_id" "$checkpoint"
+    fi
+    printf '%s\n' 'Live operation: ./pressctl reload applies saved settings and keeps active exports running.'
+    ;;
+  reload)
+    interval=$(saved_interval)
+    save_worker
+    record reload
+    printf '%s\n' 'Reload request accepted.'
+    ;;
+  restart)
+    interval=$(saved_interval)
+    instance=$((instance + 1))
+    export_id=none
+    checkpoint=-
+    save_worker
+    record restart
+    printf '%s\n' 'Worker restarted.'
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

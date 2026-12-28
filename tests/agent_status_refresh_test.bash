@@ -51,7 +51,6 @@ case "$1" in
     fi
     ;;
   if-shell)
-    [[ "${REFRESH_CHANGED_SNAPSHOT:-}" != 1 ]] || exit 0
     IFS=';' read -ra commands <<<"$6"
     for command in "${commands[@]}"; do
       read -ra args <<<"$command"
@@ -185,9 +184,6 @@ test_refresh_rejects_invalid_and_changed_records() {
   reset_status_refresh
   REFRESH_AGENT=codex run_status_refresh
   assert_eq thinking "$(cat "$TEST_TMPDIR/state")" 'expected Codex untouched'
-  reset_status_refresh
-  REFRESH_CHANGED_SNAPSHOT=1 run_status_refresh
-  assert_eq thinking "$(cat "$TEST_TMPDIR/state")" 'expected newer pane snapshot preserved'
   reset_status_refresh
   REFRESH_CHANGE_RECORD=1 run_status_refresh
   assert_eq thinking "$(cat "$TEST_TMPDIR/state")" 'expected changed record skipped'

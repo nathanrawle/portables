@@ -1,9 +1,12 @@
 # Sourced by run inside a fresh repository directory.
-seed_repo() {
+init_repo() {
   git init -q -b main
   git config user.email example@example.invalid
   git config user.name Example
+}
 
+seed_repo() {
+  init_repo
   cat > check <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -138,11 +141,14 @@ EOF
     *) echo "Unknown repository case $id" >&2; return 1 ;;
   esac
   chmod +x check
+  commit_fixture "$id"
+}
 
+commit_fixture() {
   echo "Local notes" > notes
   git add .
   git commit -qm "Initial files"
-  if [[ $id == overlap ]]; then
+  if [[ ${1:-} == overlap ]]; then
     sed 's/REPORT=weekly/REPORT=daily/' limits.conf > limits.tmp
     mv limits.tmp limits.conf
     git add limits.conf

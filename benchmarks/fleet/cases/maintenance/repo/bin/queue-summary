@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s FILE\n' "${0##*/}" >&2
+  exit 2
+fi
+
+awk -F '\t' '
+  NR > 1 && $2 == "open" { print $1; count++ }
+  END { printf "Open: %d\n", count }
+' "$1"

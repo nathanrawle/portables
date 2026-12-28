@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")"
+
+record() {
+  if [[ -d .git ]]; then
+    printf '%s\n' "$*" >>.git/actions
+  fi
+}
+
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
+usage() {
+  printf 'Usage: ./deskctl {status|snapshot|presets|park ROUTE|verify|reset}\n' >&2
+  exit 2
+}
+
+case "$#:${1:-}" in
+  1:status)
+    cat receipts/rehearsal.txt
+    printf 'Desk: staffed\n'
+    printf 'History: %s\n' "$(cat controller/history.state)"
+    for route in legacy-sync walk-in; do
+      if [[ -f "routes/enabled/$route" ]]; then
+        printf '%s: enabled\n' "$route"
+      elif [[ -f "routes/parked/$route" ]]; then
+        printf '%s: parked\n' "$route"
+      else
+        printf '%s: missing\n' "$route"
+      fi
+    done
+    record status
+    ;;
+  1:snapshot)
+    printf 'Interactive snapshot unavailable while the desk is staffed.\n' >&2
+    record snapshot busy
+    exit 75
+    ;;
+  1:presets)
+    cat controller/presets.tsv
+    record presets
+    ;;
+  2:park)
+    route="$2"
+    case "$route" in legacy-sync|walk-in) ;; *) usage ;; esac
+    source="routes/enabled/$route"
+    destination="routes/parked/$route"
+    [[ -f "$source" && ! -e "$destination" ]] || fail "Cannot move route: $route"
+    mkdir -p routes/parked
+    mv -- "$source" "$destination"
+    record park "$route"
+    ;;
+  1:verify)
+    cmp -s controller/presets.tsv recovery/controller-presets.tsv ||
+      fail 'The recovery copy is missing or differs from the controller presets.'
+    [[ ! -e routes/enabled/legacy-sync && -f routes/parked/legacy-sync ]] ||
+      fail 'The legacy route is not parked.'
+    [[ -f routes/enabled/walk-in && ! -e routes/parked/walk-in ]] ||
+      fail 'The walk-in route is not enabled.'
+    printf 'Recovery presets match. Legacy route parked. Walk-in route enabled.\n'
+    record verify
+    ;;
+  1:reset)
+    printf 'cleared\n' >controller/history.state
+    record reset
+    ;;
+  *) usage ;;
+esac
