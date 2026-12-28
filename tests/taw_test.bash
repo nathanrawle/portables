@@ -140,6 +140,9 @@ fi
 if [[ -n "${TAW_FAKE_FZF_STARTED_FILE:-}" ]]; then
   : >"$TAW_FAKE_FZF_STARTED_FILE"
 fi
+if [[ -n "${TAW_FAKE_FZF_EXIT_FILE:-}" ]]; then
+  trap 'echo "$?" >"$TAW_FAKE_FZF_EXIT_FILE"' EXIT
+fi
 if [[ -n "${TAW_FAKE_FZF_WAIT_FOR_FILE:-}" ]]; then
   for ((attempt = 0; attempt < 200; attempt++)); do
     [[ -f "$TAW_FAKE_FZF_WAIT_FOR_FILE" ]] && break
@@ -3739,7 +3742,7 @@ test_project_picker_flag_cancel_returns_without_tmux_window() {
 
 test_project_picker_flag_ignores_taw_agent_without_explicit_agent() {
   local xdg projects_home repo current_repo picked_real fake_bin log fzf_log no_fzf_path
-  local rc last_tmux=none fzf_stage=not-started
+  local rc last_tmux=none fzf_status=not-started
 
   xdg="$TEST_TMPDIR/xdg"
   projects_home="$TEST_TMPDIR/projects"
@@ -3759,14 +3762,15 @@ test_project_picker_flag_ignores_taw_agent_without_explicit_agent() {
 
   XDG_CONFIG_HOME="$xdg" EDITOR=vim TAW_AGENT='ignored-agent' TAW_FAKE_FZF_MATCH="$repo" \
     TAW_FAKE_FZF_MATCH_FALLBACK_OK=1 TAW_FAKE_FZF_FAIL_ON_SECOND=1 TAW_FZF_INPUT_LOG="$fzf_log" \
-    TAW_FAKE_FZF_STARTED_FILE="$TEST_TMPDIR/fzf-started" TAW_FAKE_TMUX_BIN="$fake_bin" \
+    TAW_FAKE_FZF_STARTED_FILE="$TEST_TMPDIR/fzf-started" TAW_FAKE_FZF_EXIT_FILE="$TEST_TMPDIR/fzf-exit" \
+    TAW_FAKE_TMUX_BIN="$fake_bin" \
     TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
     run_taw "$current_repo" --pick-project -sh "npm test" -sh "echo later" || {
       rc=$?
       [[ ! -s "$log" ]] || last_tmux="$(tail -n 1 "$log" | cut -f1)"
-      [[ ! -f "$TEST_TMPDIR/fzf-started" ]] || fzf_stage=started
-      [[ ! -f "$fzf_log" ]] || fzf_stage=read-input
-      fail "taw exited $rc (fzf=$fzf_stage, last tmux command=$last_tmux)"
+      [[ ! -f "$TEST_TMPDIR/fzf-started" ]] || fzf_status=started
+      [[ ! -s "$TEST_TMPDIR/fzf-exit" ]] || fzf_status="$(<"$TEST_TMPDIR/fzf-exit")"
+      fail "taw exited $rc (fzf=$fzf_status, last tmux command=$last_tmux)"
     }
 
   assert_file_contains "$fzf_log" "$repo"
