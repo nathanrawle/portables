@@ -67,7 +67,3 @@ if (( anchor_index )); then
 fi
 
 print -r -- "${dirarry[1]}/…/${(j:/:)dirarry[-2,-1]}"
-exit
-
-# bash-friendly snippet if I ever decide to implement a fallback
-# sed -E "s@^$HOME@~@; s@([^/])[^/]*/@\1/@g" <<< $1
