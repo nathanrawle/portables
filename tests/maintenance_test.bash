@@ -829,7 +829,15 @@ test_maintenance_machine_env_preserves_settings_and_mode() {
     fail 'home machine environment does not write through to repository source'
 }
 
-test_maintenance_machine_env_preserves_home_conflict() {
+test_maintenance_machine_env_replaces_home_conflict_by_default() {
+  maintenance_fixture
+  unset LINK_CONFLICT_MODE
+  printf 'local machine settings\n' >"$HOME/.maintenance-test.env"
+  bash "$FIXTURE/instantiate"
+  assert_symlink_to "$HOME/.maintenance-test.env" "$FIXTURE/home/.maintenance-test.env"
+}
+
+test_maintenance_machine_env_skip_mode_preserves_home_conflict() {
   maintenance_fixture
   printf 'local machine settings\n' >"$HOME/.maintenance-test.env"
   printf '[[ "$1" != config ]] || echo configured >>"$TRACE"\n' >"$FIXTURE/machine-tools/a.sh"
@@ -1174,7 +1182,8 @@ EOF
 
 test_case 'maintenance: unattempted requirements do not poison independent owners' test_maintenance_skipped_requirement_does_not_block_independent_owner
 test_case 'maintenance: machine environment preserves settings and permissions' test_maintenance_machine_env_preserves_settings_and_mode
-test_case 'maintenance: machine environment preserves conflicting home files' test_maintenance_machine_env_preserves_home_conflict
+test_case 'maintenance: machine environment replaces conflicting home files by default' test_maintenance_machine_env_replaces_home_conflict_by_default
+test_case 'maintenance: machine environment skip mode preserves conflicting home files' test_maintenance_machine_env_skip_mode_preserves_home_conflict
 test_case 'maintenance: machine environment source must be a regular file' test_maintenance_machine_env_rejects_repository_symlink
 test_case 'maintenance: symlinked entrypoints find their repository' test_maintenance_symlinked_entrypoints
 test_case 'maintenance: Git never writes runtime settings into the repository' test_maintenance_git_refuses_source_writes

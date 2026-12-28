@@ -143,19 +143,25 @@ the running checkout. User-local binary directories are available to child hooks
 ## Dotfiles and symlinks
 
 `home/` mirrors paths under `$HOME`. Files are linked individually into real
-destination directories, preserving local-only files. Internal source-directory aliases,
-such as shared skills, are traversed without replacing destination directories.
+destination directories, preserving local-only files whose paths do not conflict.
+Internal source-directory aliases, such as shared skills, are traversed without replacing
+destination directories.
 
 ```bash
 LINK_CONFLICT_MODE=backup bash ./symlinks
-bash ./symlinks --force .config/nvim
+bash ./symlinks --no-clobber .config/nvim
 bash ./symlinks --no-ignore .config/nvim
 ```
 
-The default conflict mode is `skip`. `backup` preserves the old path under a unique
-`.bak.*` name; `force` replaces it. A destination already referring to the source,
-including through a directory alias, is considered satisfied. Operations through
-destination aliases must not modify repository source files.
+The default conflict mode is `force`: a conflicting file, link, or directory, including
+its contents, is deleted and replaced. This also applies to `relink`, `retune`, and
+`instantiate`. Set `LINK_CONFLICT_MODE=backup` to keep the old path under a unique
+`.bak.*` name, or `LINK_CONFLICT_MODE=skip` to leave it unchanged. `--no-clobber`
+selects `skip` for one `symlinks` or `relink` run.
+
+A destination already referring to the source, including through a directory alias, is
+considered satisfied. Operations through destination aliases must not modify repository
+source files.
 
 Git ignore rules, including negations, are applied when Git and repository metadata
 are available. `.DS_Store` is always ignored unless `--no-ignore` is specified.
@@ -168,8 +174,9 @@ destination parents, and filesystem errors return failure while independent link
 The hostname selects the canonical `home/.<lowercase-host>.env` regular file. Bootstrap
 preserves its other settings and permissions, writes a shell-quoted `PORTABLES` assignment,
 loads it, and requires `$HOME/.<lowercase-host>.env` to link back to that repository source.
-A conflicting home file is preserved but makes maintenance fail. Keep secrets outside the
-repository.
+By default, a conflicting home file is replaced and its settings are lost. `backup` mode
+keeps a copy; `skip` mode preserves the file but makes bootstrap fail. Keep secrets outside
+the repository.
 
 The tracked XDG Git configuration contains shared defaults, the Azure DevOps credential
 path policy, and generated files from the same directory. `~/.gitconfig` is the writable
