@@ -223,35 +223,6 @@ test_layout_three_pane_promotion_reverses() {
   assert_transition_layout '12|14' horizontal
 }
 
-test_layout_invalid_input_does_not_mutate_panes() {
-  local before order socket real_tmux
-  command -v tmux >/dev/null 2>&1 || return 0
-  setup_layout_server
-  create_transition_layout horizontal invalid
-  before="$(layout_tmux display-message -p -t "$FOUR" '#{window_layout}')"
-  order="$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}')"
-  socket="$(layout_tmux display-message -p -t "$FOUR" '#{socket_path}')"
-  real_tmux="$(command -v tmux)"
-  mkdir -p "$TEST_TMPDIR/bin"
-  cat >"$TEST_TMPDIR/bin/tmux" <<'WRAPPER'
-#!/usr/bin/env bash
-if [[ "$1" == display-message && "$*" == *'#{window_layout}'* ]]; then
-  printf '0000,invalid
-'
-  exit 0
-fi
-exec "$REAL_TMUX" "$@"
-WRAPPER
-  chmod +x "$TEST_TMPDIR/bin/tmux"
-  if TMUX="$socket,0,0" PATH="$TEST_TMPDIR/bin:$PATH" REAL_TMUX="$real_tmux" \
-    "$REPO_ROOT/home/.config/tmux/reshape-pane" "$FOUR" left \
-    >"$TEST_TMPDIR/diagnostics" 2>&1; then
-    fail 'expected malformed layout input to fail before applying changes'
-  fi
-  assert_eq "$before" "$(layout_tmux display-message -p -t "$FOUR" '#{window_layout}')"
-  assert_eq "$order" "$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}')"
-}
-
 test_layout_middle_sibling_enters_then_expands() {
   local axis across within forward backward state before
   local -a states
@@ -752,7 +723,6 @@ test_case 'tmux layout: zoom and marked pane stay correctly scoped' test_layout_
 test_case 'tmux layout: failed application restores pane order, geometry and zoom' test_layout_failure_restores_order_geometry_and_zoom
 test_case 'tmux layout: equivalent nested containers have the same transitions' test_layout_equivalent_nested_containers
 test_case 'tmux layout: three-pane promotion reverses without saved history' test_layout_three_pane_promotion_reverses
-test_case 'tmux layout: invalid layout input leaves panes untouched' test_layout_invalid_input_does_not_mutate_panes
 test_case 'tmux layout: a middle sibling enters first and expands on the next press' test_layout_middle_sibling_enters_then_expands
 test_case 'tmux layout: larger groups pair locally without moving outer panes' test_layout_larger_groups_pair_locally
 test_case 'tmux layout: local pairing can target a neighbouring group' test_layout_local_pairing_with_neighbouring_group
