@@ -68,11 +68,6 @@ EOF
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "${TAW_DASHBOARD_FAIL_STATE_WRITE_ONCE:-0}" = 1 \
-  && "$1" = -f && ! -e "${TAW_DASHBOARD_STATE_WRITE_FAILURE_MARKER}" ]]; then
-  : >"${TAW_DASHBOARD_STATE_WRITE_FAILURE_MARKER}"
-  exit 1
-fi
 if [[ "${TAW_DASHBOARD_FAIL_STATE_WRITE_AT:-0}" =~ ^[1-9][0-9]*$ \
   && "$1" = -f ]]; then
   state_write_count=0
@@ -140,8 +135,6 @@ case "$mode" in
     [[ "${TAW_FAKE_GHOSTTY_BUILD_ERROR:-0}" = 1 ]] && exit 1
     if [[ -n "${TAW_FAKE_GHOSTTY_UNLINK_SOURCE:-}" ]]; then
       TMUX=/tmp HOME="${TAW_FAKE_GHOSTTY_UNLINK_HOME:?}" \
-        TAW_AGENT_LINK_REAL_TMUX="$TAW_DASHBOARD_REAL_TMUX" \
-        TAW_AGENT_LINK_SOCKET="$TAW_DASHBOARD_SOCKET" \
         "$TAW_FAKE_GHOSTTY_UNLINK_HOME/.local/bin/taw-agent-status" unlink \
         "$TAW_FAKE_GHOSTTY_UNLINK_SOURCE"
     fi
@@ -166,11 +159,6 @@ case "$mode" in
         exit 1
       fi
     fi
-    if [[ "$mode" = close && "${TAW_FAKE_GHOSTTY_CLOSE_ERROR_ONCE:-0}" = 1 \
-      && ! -e "$TAW_FAKE_GHOSTTY_CLOSE_ERROR_MARKER" ]]; then
-      : >"$TAW_FAKE_GHOSTTY_CLOSE_ERROR_MARKER"
-      exit 1
-    fi
     printf '1\n'
     ;;
   *)
@@ -186,6 +174,20 @@ cleanup_dashboard_server() {
   if [[ -n "${DASHBOARD_REAL_TMUX:-}" && -n "${DASHBOARD_SOCKET:-}" ]]; then
     "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" kill-server >/dev/null 2>&1 || true
   fi
+}
+
+# Populate the calling test's local project, home and wrapper variables.
+setup_dashboard_fixture() {
+  DASHBOARD_SOCKET="$1-$$-$RANDOM"
+  trap cleanup_dashboard_server EXIT
+  project="$TEST_TMPDIR/project"
+  home="$TEST_TMPDIR/home"
+  mkdir -p "$project" "$home/.local/bin"
+  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
+  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
+  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
+  : >"$TEST_TMPDIR/tmux.log"
+  : >"$TEST_TMPDIR/osascript.log"
 }
 
 run_dashboard() {
@@ -214,8 +216,6 @@ run_dashboard() {
     TAW_DASHBOARD_FAIL_KILL_SESSION="${TAW_DASHBOARD_FAIL_KILL_SESSION:-0}" \
     TAW_DASHBOARD_FAIL_KILL_SESSION_ONCE="${TAW_DASHBOARD_FAIL_KILL_SESSION_ONCE:-0}" \
     TAW_DASHBOARD_KILL_FAILURE_MARKER="$TEST_TMPDIR/kill-session-failure" \
-    TAW_DASHBOARD_FAIL_STATE_WRITE_ONCE="${TAW_DASHBOARD_FAIL_STATE_WRITE_ONCE:-0}" \
-    TAW_DASHBOARD_STATE_WRITE_FAILURE_MARKER="$TEST_TMPDIR/state-write-failure" \
     TAW_DASHBOARD_FAIL_STATE_WRITE_AT="${TAW_DASHBOARD_FAIL_STATE_WRITE_AT:-0}" \
     TAW_DASHBOARD_STATE_WRITE_COUNT_MARKER="$TEST_TMPDIR/state-write-count" \
     TAW_DASHBOARD_REAL_MV="$real_mv" \
@@ -228,7 +228,6 @@ run_dashboard() {
     TAW_FAKE_GHOSTTY_MISSING_TERMINAL="${TAW_FAKE_GHOSTTY_MISSING_TERMINAL:-0}" \
     TAW_FAKE_GHOSTTY_TERMINALS_HEALTH_ERROR="${TAW_FAKE_GHOSTTY_TERMINALS_HEALTH_ERROR:-0}" \
     TAW_FAKE_GHOSTTY_CLOSE_TERMINAL_ERROR="${TAW_FAKE_GHOSTTY_CLOSE_TERMINAL_ERROR:-0}" \
-    TAW_FAKE_GHOSTTY_CLOSE_ERROR_ONCE="${TAW_FAKE_GHOSTTY_CLOSE_ERROR_ONCE:-0}" \
     TAW_FAKE_GHOSTTY_CLOSE_ERROR_COUNT="${TAW_FAKE_GHOSTTY_CLOSE_ERROR_COUNT:-0}" \
     TAW_FAKE_GHOSTTY_UNLINK_SOURCE="${TAW_FAKE_GHOSTTY_UNLINK_SOURCE:-}" \
     TAW_FAKE_GHOSTTY_UNLINK_HOME="${TAW_FAKE_GHOSTTY_UNLINK_HOME:-}" \
@@ -254,8 +253,6 @@ run_dashboard_status() {
     TAW_DASHBOARD_OSASCRIPT_LOG="$TEST_TMPDIR/osascript.log" \
     TAW_AGENT_DASHBOARD_STATE_FILE="$state_file" \
     TAW_AGENT_DASHBOARD_OSASCRIPT="$bin/osascript" \
-    TAW_AGENT_LINK_REAL_TMUX="$DASHBOARD_REAL_TMUX" \
-    TAW_AGENT_LINK_SOCKET="$DASHBOARD_SOCKET" \
     "$DASHBOARD_STATUS" start "$agent" "$pane"
 }
 
@@ -269,8 +266,6 @@ run_dashboard_status_unlink() {
     TAW_DASHBOARD_OSASCRIPT_LOG="$TEST_TMPDIR/osascript.log" \
     TAW_AGENT_DASHBOARD_STATE_FILE="$TEST_TMPDIR/dashboard.state" \
     TAW_AGENT_DASHBOARD_OSASCRIPT="$bin/osascript" \
-    TAW_AGENT_LINK_REAL_TMUX="$DASHBOARD_REAL_TMUX" \
-    TAW_AGENT_LINK_SOCKET="$DASHBOARD_SOCKET" \
     "$DASHBOARD_STATUS" unlink "$window"
 }
 
@@ -361,22 +356,13 @@ test_dashboard_namespaces_default_state_by_tmux_server() {
 }
 
 test_dashboard_uses_private_views_and_does_not_reopen() {
-  local project home wrapper source_window pane session linked
+  local project home wrapper pane session linked
   local -a source_windows view_sessions
   local kind terminal source
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -391,8 +377,6 @@ test_dashboard_uses_private_views_and_does_not_reopen() {
     run_dashboard_status "$wrapper" "$home" "$pane" codex
   done
 
-  source_window="$("$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" list-windows \
-    -t agents -F '#{window_id}' | head -n 1)"
   TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-1\nterminal-1\nterminal-2\nterminal-3' \
     run_dashboard "$wrapper" open
 
@@ -446,16 +430,7 @@ test_dashboard_restores_active_private_window() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-active-window-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-active-window
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -490,16 +465,7 @@ test_dashboard_closes_private_views_but_keeps_source_alive() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-close-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-close
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -528,16 +494,7 @@ test_dashboard_unlink_resolves_session_id() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-unlink-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-unlink
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -575,16 +532,7 @@ test_dashboard_preserves_explicitly_closed_views() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-closed-view-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-closed-view
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -652,16 +600,7 @@ test_dashboard_cleans_failed_new_view_session() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-failed-view-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-failed-view
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -684,16 +623,7 @@ test_dashboard_preserves_link_cleanup_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-link-cleanup-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-link-cleanup
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -730,16 +660,7 @@ test_dashboard_cleans_state_persistence_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-state-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-state-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -747,7 +668,7 @@ test_dashboard_cleans_state_persistence_failure() {
     -p -t source:work '#{pane_id}')"
   run_dashboard_status "$wrapper" "$home" "$pane" codex
 
-  if TAW_DASHBOARD_FAIL_STATE_WRITE_ONCE=1 \
+  if TAW_DASHBOARD_FAIL_STATE_WRITE_AT=1 \
     TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-9\nterminal-11' \
     run_dashboard "$wrapper" open; then
     fail "expected dashboard creation to fail when state persistence fails"
@@ -764,16 +685,7 @@ test_dashboard_tracks_window_when_persistence_cleanup_fails() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-pending-window-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-pending-window
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -781,8 +693,8 @@ test_dashboard_tracks_window_when_persistence_cleanup_fails() {
     -p -t source:work '#{pane_id}')"
   run_dashboard_status "$wrapper" "$home" "$pane" codex
 
-  if TAW_DASHBOARD_FAIL_STATE_WRITE_ONCE=1 \
-    TAW_FAKE_GHOSTTY_CLOSE_ERROR_ONCE=1 \
+  if TAW_DASHBOARD_FAIL_STATE_WRITE_AT=1 \
+    TAW_FAKE_GHOSTTY_CLOSE_ERROR_COUNT=1 \
     TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-18\nterminal-22' \
     run_dashboard "$wrapper" open; then
     fail "expected dashboard creation to fail when cleanup close is deferred"
@@ -807,16 +719,7 @@ test_dashboard_build_errors_close_partial_window() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-build-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-build-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -839,16 +742,7 @@ test_dashboard_preserves_failed_initial_cleanup() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-initial-cleanup-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-initial-cleanup
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1008,16 +902,7 @@ test_dashboard_cleans_source_lookup_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-source-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-source-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1043,16 +928,7 @@ test_dashboard_preserves_state_on_health_query_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-health-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-health-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1083,16 +959,7 @@ test_dashboard_health_sync_does_not_launch_stopped_ghostty() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-stopped-ghostty-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-stopped-ghostty
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1121,16 +988,7 @@ test_dashboard_preserves_state_on_session_query_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-session-query-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-session-query-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1161,16 +1019,7 @@ test_dashboard_preserves_state_on_close_health_query_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-close-health-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-close-health-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1201,16 +1050,7 @@ test_dashboard_preserves_state_on_tmux_membership_query_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-tmux-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-tmux-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1234,16 +1074,7 @@ test_dashboard_rebuilds_missing_saved_view() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-missing-view-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-missing-view
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1281,16 +1112,7 @@ test_dashboard_rebuilds_missing_terminal() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-missing-terminal-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-missing-terminal
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1326,16 +1148,7 @@ test_dashboard_preserves_state_on_terminal_health_query_failure() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-terminal-health-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-terminal-health-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1364,16 +1177,7 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-old-close-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-old-close-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1394,7 +1198,7 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
   run_dashboard_status "$wrapper" "$home" "$pane" codex
 
   if TAW_DASHBOARD_FAIL_STATE_WRITE_AT=2 \
-    TAW_FAKE_GHOSTTY_CLOSE_ERROR_ONCE=1 \
+    TAW_FAKE_GHOSTTY_CLOSE_ERROR_COUNT=1 \
     TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-21\nterminal-28\nterminal-29' \
     run_dashboard "$wrapper" sync; then
     fail "expected rebuild to report failure closing the old dashboard"
@@ -1420,16 +1224,7 @@ test_dashboard_tracks_obsolete_session_teardown_failures() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-obsolete-session-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-obsolete-session-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1477,16 +1272,7 @@ test_dashboard_preserves_state_when_view_teardown_fails() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-teardown-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-teardown-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1554,16 +1340,7 @@ test_dashboard_preserves_state_when_rebuild_fails() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-rebuild-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-rebuild-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1609,16 +1386,7 @@ test_dashboard_preserves_old_state_when_cleanup_is_deferred() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-deferred-cleanup-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-deferred-cleanup
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1643,9 +1411,9 @@ test_dashboard_preserves_old_state_when_cleanup_is_deferred() {
     list-windows -t agents -F '#{window_id}' \
     | awk -v old="$old_source" '$0 != old { print; exit }')"
 
-  if TAW_DASHBOARD_FAIL_STATE_WRITE_ONCE=1 \
+  if TAW_DASHBOARD_FAIL_STATE_WRITE_AT=1 \
     TAW_DASHBOARD_FAIL_KILL_SESSION=1 \
-    TAW_FAKE_GHOSTTY_CLOSE_ERROR_ONCE=1 \
+    TAW_FAKE_GHOSTTY_CLOSE_ERROR_COUNT=1 \
     TAW_FAKE_GHOSTTY_BUILD=$'dashboard-window-17\nterminal-21\nterminal-22' \
     run_dashboard "$wrapper" sync; then
     fail "expected rebuild to fail when replacement state persistence fails"
@@ -1690,16 +1458,7 @@ test_dashboard_tracks_replacement_when_rollback_close_fails() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-rollback-close-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-rollback-close-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1742,16 +1501,7 @@ test_dashboard_preserves_state_when_close_terminal_fails() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-close-terminal-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-close-terminal-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n first -c "$project" 'sleep 300'
@@ -1807,16 +1557,7 @@ test_dashboard_tracks_unlinked_session_teardown_failures() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-unlink-teardown-failure-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-unlink-teardown-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'
@@ -1855,16 +1596,7 @@ test_agent_unlink_syncs_dashboard() {
 
   DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
   [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
-  DASHBOARD_SOCKET="portables-agent-dashboard-agent-unlink-$$-$RANDOM"
-  trap cleanup_dashboard_server EXIT
-  project="$TEST_TMPDIR/project"
-  home="$TEST_TMPDIR/home"
-  mkdir -p "$project" "$home/.local/bin"
-  ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
-  wrapper="$(make_dashboard_tmux_wrapper "$TEST_TMPDIR/tmux-wrapper")"
-  make_dashboard_osascript "$TEST_TMPDIR/tmux-wrapper" >/dev/null
-  : >"$TEST_TMPDIR/tmux.log"
-  : >"$TEST_TMPDIR/osascript.log"
+  setup_dashboard_fixture portables-agent-dashboard-agent-unlink
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
     new-session -d -s source -n work -c "$project" 'sleep 300'

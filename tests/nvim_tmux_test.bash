@@ -214,11 +214,26 @@ EOF
     nvim --headless -u NONE -i NONE -l "$TEST_TMPDIR/selection-test.lua"
 }
 
-test_nvim_tmux_hook_is_quiet_outside_tmux() {
-  local output
+test_nvim_tmux_hooks_are_quiet() {
+  local hook output
 
-  output="$(TMUX= TMUX_PANE= "$NVIM_TMUX" codex-context)"
-  assert_eq "" "$output" "expected no startup context outside tmux"
+  mkdir "$TEST_TMPDIR/empty"
+  for hook in codex-context claude-context; do
+    output="$(TMUX= TMUX_PANE= "$NVIM_TMUX" "$hook" 2>&1)"
+    assert_eq "" "$output" "expected no startup context outside tmux"
+    output="$(TMUX=fixture PATH="$TEST_TMPDIR/empty" "$BASH" "$NVIM_TMUX" "$hook" 2>&1)"
+    assert_eq "" "$output" "expected quiet startup with missing dependencies"
+  done
+}
+
+test_nvim_tmux_missing_dependency() {
+  local output status=0
+
+  mkdir "$TEST_TMPDIR/empty"
+  output="$(PATH="$TEST_TMPDIR/empty" "$BASH" "$NVIM_TMUX" context 2>"$TEST_TMPDIR/error")" || status=$?
+  assert_eq 2 "$status"
+  assert_eq "" "$output"
+  assert_file_contents "$TEST_TMPDIR/error" 'nvim-tmux: tmux is required'
 }
 
 test_nvim_tmux_zsh_command_preserves_shell() {
@@ -537,8 +552,10 @@ test_case "agent Neovim: reports context, selection, and diagnostics" \
   test_agent_nvim_lua_context
 test_case "agent Neovim: limits selection to 64 KiB at a UTF-8 boundary" \
   test_agent_nvim_selection_limit
-test_case "nvim-tmux: startup context is quiet outside tmux" \
-  test_nvim_tmux_hook_is_quiet_outside_tmux
+test_case "nvim-tmux: startup context is quiet outside tmux or without dependencies" \
+  test_nvim_tmux_hooks_are_quiet
+test_case "nvim-tmux: explicit context reports a missing dependency" \
+  test_nvim_tmux_missing_dependency
 test_case "nvim-tmux: Zsh runs Bash command and preserves the caller" \
   test_nvim_tmux_zsh_command_preserves_shell
 test_case "nvim-tmux: discovers and controls only the exact tmux window" \
