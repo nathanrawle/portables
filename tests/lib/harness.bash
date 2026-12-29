@@ -113,7 +113,7 @@ test_case() {
 
   TESTS_RUN=$((TESTS_RUN + 1))
   test_tmp="$TESTS_TMP_ROOT/test-$TESTS_DISCOVERED"
-  mkdir -p "$test_tmp"
+  mkdir -p "$test_tmp/.home"
 
   if [[ -n "${TESTS_PROGRESS_DIR:-}" ]]; then
     printf -v started_path '%s/started-%06d' "$TESTS_PROGRESS_DIR" "$TESTS_MATCHED"
@@ -124,7 +124,9 @@ test_case() {
   output="$(
     {
       set -euo pipefail
-      export TEST_TMPDIR="$test_tmp"
+      # Git variables from hooks can redirect even git -C into the caller's repository.
+      unset "${!GIT_@}" "${!XDG_@}" ZDOTDIR BASH_ENV ENV
+      export TEST_TMPDIR="$test_tmp" HOME="$test_tmp/.home" GIT_CONFIG_NOSYSTEM=1
       unset TEST_JOBS TESTS_WORKER TESTS_SHARD_COUNT TESTS_SHARD_INDEX TESTS_RESULTS_DIR
       unset TESTS_PROGRESS_MANIFEST TESTS_PROGRESS_DIR TESTS_FILE_INDEX
       "$fn"

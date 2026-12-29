@@ -91,7 +91,7 @@ start_registered_nvim() {
   local command="$1"
   local target_args=( "${@:2}" )
 
-  "$NVIM_TMUX_BIN" -L "$NVIM_TMUX_SOCKET" "$command" \
+  "$NVIM_TMUX_BIN" -L "$NVIM_TMUX_SOCKET" -f /dev/null "$command" \
     -d -P -F '#{pane_id}' "${target_args[@]}" \
     "TAW_NVIM_RUNTIME='$NVIM_RUNTIME' nvim -u '$TEST_TMPDIR/minimal-init.lua' -i NONE '$NVIM_TMUX_TEST_FILE'"
 }

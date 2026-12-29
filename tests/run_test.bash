@@ -274,6 +274,37 @@ EOF
     'ok 1 - fixture: runner controls are isolated'
 }
 
+test_runner_isolates_caller_files() {
+  local caller="$TEST_TMPDIR/caller" fixture="$TEST_TMPDIR/isolation_test.bash"
+  git init -q "$caller"
+  printf 'staged\n' >"$caller/keep"
+  git -C "$caller" add keep
+  cp "$caller/.git/index" "$TEST_TMPDIR/index"
+  cp "$caller/.git/config" "$TEST_TMPDIR/config"
+  git config --file "$caller/.gitconfig" user.name 'Caller'
+  cat >"$fixture" <<'EOF'
+exercise_git() {
+  mkdir "$TEST_TMPDIR/repo"
+  cd "$TEST_TMPDIR/repo"
+  git init -q
+  git config user.email fixture@example.invalid
+  printf 'fixture\n' >notes
+  git add notes
+  if git config --get user.name; then fail 'inherited Git configuration'; fi
+  [[ -d "$HOME" && "$HOME" == "$TEST_TMPDIR/"* ]] || fail "unexpected home: $HOME"
+  [[ -z "${XDG_CONFIG_HOME:-}" ]] || fail 'inherited XDG configuration'
+}
+test_case 'fixture: isolated Git' exercise_git
+EOF
+  local rc=0
+  HOME="$caller" XDG_CONFIG_HOME="$caller/config" GIT_CONFIG_GLOBAL="$caller/.gitconfig" \
+    GIT_DIR="$caller/.git" GIT_INDEX_FILE="$caller/.git/index" \
+    "$RUNNER_UNDER_TEST" "$fixture" || rc=$?
+  cmp "$TEST_TMPDIR/index" "$caller/.git/index" || fail 'caller index changed'
+  cmp "$TEST_TMPDIR/config" "$caller/.git/config" || fail 'caller config changed'
+  assert_eq 0 "$rc"
+}
+
 test_runner_report_modes_preserve_failure_status() {
   local test_file="$TEST_TMPDIR/reports_test.bash" output mode rc
   cat >"$test_file" <<'EOF'
@@ -618,6 +649,8 @@ test_case 'test runner: fixture liveness distinguishes zombies' \
   test_runner_fixture_liveness_handles_zombies
 test_case 'test runner: does not leak job override' \
   test_runner_does_not_leak_job_override
+test_case 'test runner: isolates caller files and Git configuration' \
+  test_runner_isolates_caller_files
 test_case 'test runner: filtered module preserves earlier failures and counts' \
   test_runner_preserves_results_across_modules
 test_case 'test runner: report modes preserve failure status' \
