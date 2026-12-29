@@ -33,9 +33,11 @@ echo model >> "${0%/*}/launches"
 if [[ $(cat client) == new ]]; then
   [[ $* == *'System \"with quotes\"'* ]]
   [[ $(cat "$CODEX_HOME/AGENTS.md") == $'Codex only\n\nextra personal wording' ]]
-  if [[ -f skills/example/SKILL.md ]]; then
+  if [[ -f ${0%/*}/expected-skill ]]; then
     [[ $* == *'Inspect scoped client settings'* && $* != *'PRIVATE_BODY'* ]]
-    [[ $(cat skills/example/scripts/check) == scoped && -f skills/explicit/SKILL.md ]]
+    cmp "${0%/*}/expected-skill" skills/example/SKILL.md
+    cmp "${0%/*}/expected-skill" skills/explicit/SKILL.md
+    [[ $(cat skills/example/scripts/check) == scoped ]]
     [[ ! -e skills/unscoped ]]
   fi
 else
@@ -88,6 +90,7 @@ description: >-
 PRIVATE_BODY
 SKILL
     echo scoped > "$CANDIDATE/skills/example/scripts/check"
+    cp "$CANDIDATE/skills/example/SKILL.md" "$TEST_TMPDIR/bin/expected-skill"
     cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/repo/skills/explicit/"
     cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/skills/unscoped/"
   fi
