@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 test_nvim_paging() {
-  command -v nvim >/dev/null 2>&1 || return 0
+  command -v nvim >/dev/null || skip_test 'nvim unavailable'
 
   env -i PATH="$PATH" HOME="$TEST_TMPDIR" nvim --headless -u NONE -i NONE -l - \
     "$REPO_ROOT/home/.config/nvim/lua/autocommands.lua" <<'LUA'

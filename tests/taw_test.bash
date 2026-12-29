@@ -438,8 +438,7 @@ test_new_session_window_uses_home_and_session_name() {
 test_real_tmux_prefix_session_does_not_count_as_exact_match() {
   local repo other repo_real real_tmux fake_bin no_fzf_path log socket session_id
 
-  real_tmux="$(command -v tmux || true)"
-  [[ -n "$real_tmux" ]] || return 0
+  real_tmux="$(command -v tmux)" || skip_test 'tmux unavailable'
   repo="$TEST_TMPDIR/foo"
   other="$TEST_TMPDIR/other"
   make_git_repo "$repo"
@@ -468,8 +467,7 @@ test_real_tmux_prefix_session_does_not_count_as_exact_match() {
 test_real_tmux_preserves_dotted_name_and_uses_created_session_id() {
   local repo repo_real real_tmux fake_bin no_fzf_path log socket session_id
 
-  real_tmux="$(command -v tmux || true)"
-  [[ -n "$real_tmux" ]] || return 0
+  real_tmux="$(command -v tmux)" || skip_test 'tmux unavailable'
   repo="$TEST_TMPDIR/foo.bar"
   make_git_repo "$repo"
   repo_real="$(cd "$repo" && pwd -P)"
@@ -499,8 +497,7 @@ test_real_tmux_preserves_dotted_name_and_uses_created_session_id() {
 test_real_tmux_distinguishes_dotted_and_underscore_names() {
   local repo real_tmux fake_bin no_fzf_path log socket session_count session_id original
 
-  real_tmux="$(command -v tmux || true)"
-  [[ -n "$real_tmux" ]] || return 0
+  real_tmux="$(command -v tmux)" || skip_test 'tmux unavailable'
   repo="$TEST_TMPDIR/foo.bar"
   make_git_repo "$repo"
   fake_bin="$(make_real_tmux_wrapper "$TEST_TMPDIR/real-tmux")"
@@ -531,8 +528,7 @@ test_real_tmux_existing_window_preserves_active_pane() {
   local repo other repo_real real_tmux fake_bin no_fzf_path log socket
   local matching_pane active_pane selected_pane
 
-  real_tmux="$(command -v tmux || true)"
-  [[ -n "$real_tmux" ]] || return 0
+  real_tmux="$(command -v tmux)" || skip_test 'tmux unavailable'
   repo="$TEST_TMPDIR/repo"
   other="$TEST_TMPDIR/other"
   make_git_repo "$repo"

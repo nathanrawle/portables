@@ -117,7 +117,7 @@ make_no_lsof_path() {
 }
 
 test_agent_nvim_lua_context() {
-  command -v nvim >/dev/null 2>&1 || return 0
+  command -v nvim >/dev/null || skip_test 'nvim unavailable'
 
   cat >"$TEST_TMPDIR/context-test.lua" <<'EOF'
 vim.opt.runtimepath:prepend(vim.env.TAW_NVIM_RUNTIME)
@@ -166,7 +166,7 @@ EOF
 }
 
 test_agent_nvim_selection_limit() {
-  command -v nvim >/dev/null 2>&1 || return 0
+  command -v nvim >/dev/null || skip_test 'nvim unavailable'
 
   cat >"$TEST_TMPDIR/selection-test.lua" <<'EOF'
 vim.opt.runtimepath:prepend(vim.env.TAW_NVIM_RUNTIME)
@@ -221,7 +221,7 @@ test_nvim_tmux_missing_dependency() {
 test_nvim_tmux_zsh_command_preserves_shell() {
   local home="$TEST_TMPDIR/home with spaces" output
 
-  command -v zsh >/dev/null 2>&1 || return 0
+  command -v zsh >/dev/null || skip_test 'zsh unavailable'
   mkdir -p "$home/.local/bin"
   ln -s "$NVIM_TMUX" "$home/.local/bin/nvim-tmux"
   output="$(HOME="$home" TMUX= TMUX_PANE= zsh -dfc '
@@ -249,9 +249,9 @@ test_nvim_tmux_discovers_and_controls_exact_window() {
   local registration_lock registrations_while_locked
   local home prefix shell shell_path
 
-  command -v tmux >/dev/null 2>&1 || return 0
-  command -v nvim >/dev/null 2>&1 || return 0
-  command -v jq >/dev/null 2>&1 || return 0
+  command -v tmux >/dev/null || skip_test 'tmux unavailable'
+  command -v nvim >/dev/null || skip_test 'nvim unavailable'
+  command -v jq >/dev/null || skip_test 'jq unavailable'
   NVIM_TMUX_BIN="$(command -v tmux)"
   NVIM_TMUX_SOCKET="portables-nvim-tmux-$$-$RANDOM"
   trap cleanup_nvim_tmux_server EXIT

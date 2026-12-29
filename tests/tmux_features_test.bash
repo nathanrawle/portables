@@ -6,7 +6,7 @@ feature_tmux() {
 }
 
 setup_feature_server() {
-  command -v tmux >/dev/null 2>&1 || return 1
+  command -v tmux >/dev/null || skip_test 'tmux unavailable'
   export HOME="$TEST_TMPDIR/home"
   mkdir -p "$HOME/.local/bin"
   printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/taw-agent-status"
@@ -19,7 +19,6 @@ setup_feature_server() {
 
 test_feature_reload_and_options() {
   local before after hook binding
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_feature_server
   before="$(feature_tmux show-hooks -g)"
   feature_tmux source-file "$REPO_ROOT/home/.config/tmux/tmux.conf"
@@ -43,7 +42,6 @@ test_feature_reload_and_options() {
 
 test_feature_acknowledge_visible_pane() {
   local pane i
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_feature_server
   cat >"$HOME/.local/bin/taw-agent-status" <<'EOF'
 #!/bin/sh
@@ -79,7 +77,6 @@ test_case 'tmux features: acknowledge attached panes but not detached links' tes
 
 test_feature_failed_pane_lifecycle() {
   local live failed successful address window i
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_feature_server
   start_tmux_test_client "$FEATURE_SOCKET" features 120,40
   trap 'feature_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
@@ -147,7 +144,6 @@ feature_key() {
 
 test_feature_picker_bindings() {
   local pane original table key expected exit_key
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_feature_server
   start_tmux_test_client "$FEATURE_SOCKET" features 120,40
   trap 'feature_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
@@ -185,7 +181,6 @@ KEYS
 
 test_feature_navigation_and_split_bindings() {
   local first second pane key before path window
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_feature_server
   start_tmux_test_client "$FEATURE_SOCKET" features 120,40
   trap 'feature_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
@@ -244,7 +239,6 @@ test_case 'tmux features: navigation and split bindings preserve targets and pro
 
 test_feature_prefix_resize_bindings() {
   local pane floating size key direction amount before
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_feature_server
   start_tmux_test_client "$FEATURE_SOCKET" features 120,40
   trap 'feature_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT

@@ -6,6 +6,7 @@ layout_tmux() {
 }
 
 setup_layout_server() {
+  command -v tmux >/dev/null || skip_test 'tmux unavailable'
   export HOME="$TEST_TMPDIR/home"
   mkdir -p "$HOME/.local/bin" "$HOME/.config/tmux"
   ln -s "$REPO_ROOT/home/.config/tmux/reshape-pane" "$HOME/.config/tmux/reshape-pane"
@@ -81,7 +82,6 @@ assert_transition_layout() {
 test_layout_entry_first_transition_sequences() {
   local axis forward backward index before layout
   local -a states reverse_states
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   reverse_states=('12|43' '142|143' '122|143' '12|13|14' '122|134' '124|134')
   states=('124|134' '122|134' '12|13|14' '122|143' '142|143' '12|43' '412|413')
@@ -115,7 +115,6 @@ test_layout_entry_first_transition_sequences() {
 
 test_layout_single_pane_is_unchanged() {
   local direction before pane
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   pane="$(layout_tmux display-message -p -t layout:1 '#{pane_id}')"
   before="$(layout_tmux display-message -p -t "$pane" '#{window_layout}:#{pane_pid}')"
@@ -127,7 +126,6 @@ test_layout_single_pane_is_unchanged() {
 
 test_layout_zoom_and_marked_pane() {
   local marked before
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   marked="$(layout_tmux display-message -p -t layout:1 '#{pane_id}')"
   before="$(layout_tmux display-message -p -t "$marked" '#{window_layout}:#{pane_pid}')"
@@ -143,7 +141,6 @@ test_layout_zoom_and_marked_pane() {
 
 test_layout_failure_restores_order_geometry_and_zoom() {
   local real_tmux before order zoom socket helper floating floating_before
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal rollback
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -P -F '#{pane_id}' 'sleep 120')"
@@ -183,7 +180,6 @@ test_layout_equivalent_nested_containers() {
   local width height middle_width middle_x right_x body checksum code i fixture pane leaf
   local -a leaves
   leaves=()
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal nested
   read -r width height < <(layout_tmux display-message -p -t "$FOUR" '#{window_width} #{window_height}')
@@ -211,7 +207,6 @@ test_layout_equivalent_nested_containers() {
 }
 
 test_layout_three_pane_promotion_reverses() {
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   ONE="$(layout_tmux display-message -p -t layout:1 '#{pane_id}')"
   TWO="$(layout_tmux split-window -dh -P -F '#{pane_id}' -t "$ONE" 'sleep 120')"
@@ -227,7 +222,6 @@ test_layout_three_pane_promotion_reverses() {
 test_layout_middle_sibling_enters_then_expands() {
   local axis across within forward backward state before
   local -a states
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   states=('123|144' '13|12|14' '123|144' '12|13|14')
   for axis in horizontal vertical; do
@@ -254,7 +248,6 @@ test_layout_middle_sibling_enters_then_expands() {
 test_layout_larger_groups_pair_locally() {
   local axis across within forward backward step before outer pane
   local -a states
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   states=('1243' '143|123' '1243' '123|143')
   for axis in horizontal vertical; do
@@ -291,7 +284,6 @@ test_layout_larger_groups_pair_locally() {
 
 test_layout_local_pairing_with_neighbouring_group() {
   local before
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal local-group
   before="$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}' | sort)"
@@ -321,7 +313,6 @@ origin_hint() {
 
 test_layout_origin_guides_next_reverse_entry() {
   local axis side forward backward initial expanded hint before
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   for axis in horizontal vertical; do
     for side in before after; do
@@ -355,7 +346,6 @@ test_layout_origin_guides_next_reverse_entry() {
 
 test_layout_stale_origins_fall_back() {
   local scenario destination expected
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   for scenario in killed moved hidden malformed; do
     create_origin_layout horizontal before
@@ -381,7 +371,6 @@ test_layout_stale_origins_fall_back() {
 
 test_layout_origin_is_bounded_and_pane_scoped() {
   local independent
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   independent="$(layout_tmux display-message -p -t layout:1 '#{pane_id}')"
   layout_tmux set-option -p -t "$independent" @reshape_origin 'left %999999'
@@ -404,7 +393,6 @@ layout_window_state() {
 
 test_layout_unsupported_json_is_rejected_without_mutation() {
   local before socket real_tmux status fixture
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal unsupported-json
   layout_tmux select-pane -t "$FOUR"
@@ -441,7 +429,6 @@ floating_layout_state() {
 
 test_layout_mixed_floating_windows() {
   local floating other before identities tiled socket status zoomed
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal mixed
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -x 40 -y 15 -X 10 -Y 5 -P -F '#{pane_id}' 'sleep 120')"
@@ -470,7 +457,6 @@ test_layout_mixed_floating_windows() {
 
 test_layout_floating_controls_preserve_tiles() {
   local floating before x y width height expanded
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal floating-controls
   floating="$(layout_tmux new-pane -Ad -t "$FOUR" -B single -x 45 -y 15 -X 20 -Y 10 -P -F '#{pane_id}' 'sleep 120')"
@@ -498,7 +484,6 @@ test_layout_floating_controls_preserve_tiles() {
 
 test_layout_floating_terminal_binding_and_toggle() {
   local pane floating before bindings path
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   start_tmux_test_client "$TMUX_LAYOUT_SOCKET" layout
   trap 'layout_tmux kill-server >/dev/null 2>&1 || true; stop_tmux_test_client' EXIT
@@ -524,7 +509,6 @@ test_layout_floating_terminal_binding_and_toggle() {
 
 test_layout_local_equalization_keeps_nested_geometry_valid() {
   local before after pane
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_transition_layout horizontal equalize
   before="$(layout_tmux list-panes -t "$FOUR" -F '#{pane_id}:#{pane_pid}:#{pane_index}')"
@@ -538,7 +522,6 @@ test_layout_local_equalization_keeps_nested_geometry_valid() {
 test_layout_minimum_panes_can_be_reshaped() {
   local axis side along across width height direction before expected
   local -a placement
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   TWO=unused
   for axis in horizontal vertical; do
@@ -580,7 +563,6 @@ test_layout_minimum_panes_can_be_reshaped() {
 
 test_layout_nested_branch_minimum_is_reserved() {
   local lower before
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   FOUR="$(layout_tmux new-window -d -P -F '#{pane_id}' -n nested-minimum 'sleep 120')"
   layout_tmux resize-window -t "$FOUR" -x 100 -y 20
@@ -604,7 +586,6 @@ test_layout_nested_branch_minimum_is_reserved() {
 
 test_layout_insufficient_space_preserves_state() {
   local before socket status
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   FOUR="$(layout_tmux new-window -d -P -F '#{pane_id}' -n insufficient 'sleep 120')"
   layout_tmux resize-window -t "$FOUR" -x 2 -y 8
@@ -633,7 +614,6 @@ create_sizing_stack() {
 }
 
 test_layout_sizing_width_cycle() {
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_sizing_stack
   local width percent expected
@@ -652,7 +632,6 @@ test_layout_sizing_width_cycle() {
 }
 
 test_layout_sizing_height_toggle() {
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_sizing_stack
   local height outer top bottom saved
@@ -683,7 +662,6 @@ test_layout_sizing_height_toggle() {
 }
 
 test_layout_sizing_capped_height() {
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   create_sizing_stack
   local height actual top bottom
@@ -700,7 +678,6 @@ test_layout_sizing_capped_height() {
 }
 
 test_layout_sizing_zoom_and_single_pane() {
-  command -v tmux >/dev/null 2>&1 || return 0
   setup_layout_server
   local before key
   ONE="$(layout_tmux display-message -p '#{pane_id}')"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 test_csvview_keeps_requesting_buffer() {
-  command -v nvim >/dev/null 2>&1 || return 0
+  command -v nvim >/dev/null || skip_test 'nvim unavailable'
 
   cat > "$TEST_TMPDIR/csvview.lua" <<'LUA'
 local api = vim.api
