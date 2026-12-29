@@ -12,7 +12,8 @@ tests/run tests/wspath_test.bash
 select multiple sets of cases. Explicit files and filters run sequentially by default.
 
 Terminal runs show one progress row per selected test file. Rows start queued, spin
-while the group's cases run, and finish with pass/fail and completed/selected counts.
+while the group's cases run, and show completed and selected counts. A group with
+only skipped cases shows `SKIP`. Mixed groups show `PASS` or `FAIL` with a skip count.
 Group names omit the file extension and replace underscores with spaces, preserving casing.
 Filtered runs include only files with matching cases. Progress combines cases across
 parallel workers. Small terminals use a static group list and final group statuses;
@@ -32,10 +33,12 @@ the suite total. Choose the individual results shown at completion with `--repor
 | --- | --- |
 | `failed` (default) | Failed cases and diagnostics |
 | `passed` | Successful cases |
-| `all` | Every case in test order, including failure diagnostics |
+| `all` | Every case in test order, including failure diagnostics and skip reasons |
 | `none` | Only the suite total |
 
 Completed progress rows remain visible in terminals even with `--report none`.
+The total includes skipped cases and lists their count when any were skipped.
+Skips do not cause a nonzero exit. Use `--report all` to see which cases skipped.
 Report selection does not change failure counts or exit status, and runner errors
 remain visible in every mode. Successful cases' captured output stays hidden.
 Both `--report MODE` and `--report=MODE` are supported. `--list` continues to print
@@ -62,14 +65,17 @@ Full runs detect the available logical cores and shard test cases across them. O
 the concurrency for diagnosis with `tests/run --jobs N` or `TEST_JOBS=N`; use
 `--jobs 1` to reproduce a case without parallel workers.
 
-The test system is intentionally dependency-free so it can run on a fresh
-machine before `instantiate` has installed any tooling. Tests execute scripts as
-black boxes, isolate `$HOME` in temporary directories, clean up after
-themselves, and assert observable filesystem behavior instead of internal
-implementation details.
+Keep the runner dependency-free so it works before `instantiate` installs any tools.
+The runner gives each case a fresh `$HOME` inside `$TEST_TMPDIR`, clears inherited
+Git and XDG variables, and disables system Git configuration. Set any required
+configuration inside the case. Exercise scripts as black boxes and assert
+observable filesystem behavior.
 
 Add new script tests as `tests/<script>_test.bash`. Source files are loaded by
 `tests/run`, and each test module should register cases with `test_case`.
+When an optional prerequisite is missing, call `skip_test 'reason'` in the case
+or its setup function. This ends the case immediately. A command that exits
+with status 77 on its own still fails the case.
 
 Prefer representative equivalence classes over combinatorial matrices. Retain explicit
 boundaries for destructive operations, data preservation, rollback, bootstrap and

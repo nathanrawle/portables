@@ -19,6 +19,12 @@ fail() {
   return 1
 }
 
+skip_test() {
+  # A command that happens to exit 77 must still fail the case.
+  printf '%s\n' "${1:?missing skip reason}" >"$TEST_TMPDIR/.skip"
+  exit 77
+}
+
 assert_eq() {
   local expected="$1"
   local actual="$2"
@@ -124,7 +130,7 @@ test_case() {
   output="$(
     {
       set -euo pipefail
-      # Git variables from hooks can redirect even git -C into the caller's repository.
+      # Hook variables can redirect even git -C into the parent repository.
       unset "${!GIT_@}" "${!XDG_@}" ZDOTDIR BASH_ENV ENV
       export TEST_TMPDIR="$test_tmp" HOME="$test_tmp/.home" GIT_CONFIG_NOSYSTEM=1
       unset TEST_JOBS TESTS_WORKER TESTS_SHARD_COUNT TESTS_SHARD_INDEX TESTS_RESULTS_DIR
@@ -137,6 +143,9 @@ test_case() {
 
   if [[ $rc -eq 0 ]]; then
     status=ok
+  elif [[ $rc -eq 77 && -s "$test_tmp/.skip" ]]; then
+    status=skip
+    output="$(<"$test_tmp/.skip")"
   else
     status=failed
     TESTS_FAILED=$((TESTS_FAILED + 1))
