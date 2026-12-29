@@ -242,7 +242,7 @@ test_maintenance_git_writes_owned_defaults() {
   ln -sf "$(command -v git)" "$TEST_TMPDIR/bin/git"
   printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-manager"
   printf '#!/bin/sh\nexit 0\n' >"$TEST_TMPDIR/bin/git-credential-oauth"
-  chmod +x "$TEST_TMPDIR/bin/"*
+  chmod +x "$TEST_TMPDIR/bin/git-credential-manager" "$TEST_TMPDIR/bin/git-credential-oauth"
   export PATH="$TEST_TMPDIR/bin:/usr/bin:/bin"
   export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
   bash "$FIXTURE/configure" gcm
@@ -794,7 +794,8 @@ test_maintenance_go_removes_partial_tree_before_restore() {
   cp "$REPO_ROOT/machine-tools/go.sh" "$FIXTURE/machine-tools/"
   export GO_BACKUP="$TEST_TMPDIR/go-backup"
   export GO_INSTALL_ROOT="$TEST_TMPDIR/usr-local-go"
-  mkdir -p "$GO_INSTALL_ROOT"
+  mkdir -p "$GO_INSTALL_ROOT/bin"
+  printf original >"$GO_INSTALL_ROOT/bin/go"
   cat >"$TEST_TMPDIR/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 while [[ $# -gt 0 ]]; do
@@ -815,23 +816,24 @@ chmod +x "$directory/go/bin/go"
 EOF
   cat >"$TEST_TMPDIR/bin/sudo" <<'EOF'
 #!/usr/bin/env bash
-printf 'sudo %s\n' "$*" >>"$TRACE"
-case "$1" in
-  mktemp) mkdir -p "$GO_BACKUP/go"; printf '%s\n' "$GO_BACKUP" ;;
-  mv)
-    if [[ "$2" != "$GO_INSTALL_ROOT" && "$2" != "$GO_BACKUP/go" && "$3" = "$GO_INSTALL_ROOT" ]]; then
-      exit 1
-    fi
-    ;;
+set -eu
+case "$*" in
+  "mktemp -d $GO_INSTALL_ROOT.backup.XXXXXX") mkdir "$GO_BACKUP"; echo "$GO_BACKUP" ;;
+  "mv $GO_INSTALL_ROOT $GO_BACKUP/go") mv "$GO_INSTALL_ROOT" "$GO_BACKUP/go" ;;
+  "mv $GO_BACKUP/go $GO_INSTALL_ROOT") mv "$GO_BACKUP/go" "$GO_INSTALL_ROOT" ;;
+  "rm -rf -- $GO_INSTALL_ROOT") rm -rf -- "$GO_INSTALL_ROOT" ;;
+  "mv "*"/go $GO_INSTALL_ROOT")
+    mkdir -p "$GO_INSTALL_ROOT/bin"
+    printf partial >"$GO_INSTALL_ROOT/bin/go"
+    printf failed >"$TRACE"
+    exit 1 ;;
+  *) exit 2 ;;
 esac
 EOF
   chmod +x "$TEST_TMPDIR/bin/curl" "$TEST_TMPDIR/bin/tar" "$TEST_TMPDIR/bin/sudo"
   if bash "$FIXTURE/machine-tools/go.sh" self-install; then fail 'failed Go install returned success'; fi
-  local remove_line restore_line
-  remove_line="$(grep -Fn "sudo rm -rf -- $GO_INSTALL_ROOT" "$TRACE" | cut -d: -f1)"
-  restore_line="$(grep -Fn "sudo mv $GO_BACKUP/go $GO_INSTALL_ROOT" "$TRACE" | cut -d: -f1)"
-  [[ -n "$remove_line" && -n "$restore_line" && "$remove_line" -lt "$restore_line" ]] ||
-    fail 'previous Go tree restored before removing partial destination'
+  assert_file_contents "$TRACE" failed
+  assert_file_contents "$GO_INSTALL_ROOT/bin/go" original
 }
 
 test_case 'maintenance: existing Linux package managers dispatch without blanket upgrades' test_maintenance_linux_package_backends

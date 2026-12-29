@@ -274,6 +274,22 @@ test_alias_cannot_damage_source() {
   done
 }
 
+test_alias_cannot_overwrite_other_repository_files() {
+  local repo home mode
+  repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
+  home="$TEST_TMPDIR/home"
+  mkdir -p "$home/.config" "$repo/other"
+  ln -s "$repo/other" "$home/.config/nvim"
+  printf 'keep me\n' >"$repo/other/init.lua"
+  for mode in force backup; do
+    if LINK_CONFLICT_MODE="$mode" run_symlinks "$repo" "$home" .config/nvim; then
+      fail "accepted a destination inside the repository in $mode mode"
+    fi
+    [[ -f "$repo/other/init.lua" && ! -L "$repo/other/init.lua" ]] || fail 'repository file replaced'
+    printf 'keep me\n' | cmp - "$repo/other/init.lua"
+  done
+}
+
 test_git_negations_and_builtin_ignores() {
   local repo home
   repo="$(make_symlinks_fixture "$TEST_TMPDIR")"
@@ -336,6 +352,7 @@ test_loop_reports_failure_without_hiding_other_links() {
 }
 
 test_case 'symlinks: directory aliases cannot damage sources in force or backup mode' test_alias_cannot_damage_source
+test_case 'symlinks: directory aliases cannot overwrite other repository files' test_alias_cannot_overwrite_other_repository_files
 test_case 'symlinks: negation and built-in ignore rules work independently' test_git_negations_and_builtin_ignores
 test_case 'symlinks: errors preserve independent links and return failure' test_link_failure_continues_independent_paths
 test_case 'symlinks: backup collisions preserve both versions' test_backup_does_not_overwrite_previous_backup
