@@ -33,9 +33,11 @@ echo model >> "${0%/*}/launches"
 if [[ $(cat client) == new ]]; then
   [[ $* == *'System \"with quotes\"'* ]]
   [[ $(cat "$CODEX_HOME/AGENTS.md") == $'Codex only\n\nextra personal wording' ]]
-  if [[ -f skills/example/SKILL.md ]]; then
+  if [[ -f ${0%/*}/expected-skill ]]; then
     [[ $* == *'Inspect scoped client settings'* && $* != *'PRIVATE_BODY'* ]]
-    [[ $(cat skills/example/scripts/check) == scoped && -f skills/explicit/SKILL.md ]]
+    cmp "${0%/*}/expected-skill" skills/example/SKILL.md
+    cmp "${0%/*}/expected-skill" skills/explicit/SKILL.md
+    [[ $(cat skills/example/scripts/check) == scoped ]]
     [[ ! -e skills/unscoped ]]
   fi
 else
@@ -66,19 +68,18 @@ FAKE
   chmod +x "$TEST_TMPDIR/bin/"{codex,claude}
 }
 
-test_fleet_runner_layers() {
+test_fleet_runner_skills() {
+  command -v yq >/dev/null || skip_test 'yq unavailable'
   fleet_runner_fixture
-  ln -s client "$FLEET_CASES/demo-2/repo/selected-client"
-  if command -v yq >/dev/null 2>&1; then
-    mkdir -p "$FLEET_CASES/demo-2/repo/skills/example/scripts" "$CANDIDATE/skills/example/scripts"
-    mkdir -p "$CANDIDATE/repo/skills/explicit" "$CANDIDATE/skills/unscoped"
-    cat > "$FLEET_CASES/demo-2/repo/skills/example/SKILL.md" <<'SKILL'
+  mkdir -p "$FLEET_CASES/demo-2/repo/skills/example/scripts" "$CANDIDATE/skills/example/scripts"
+  mkdir -p "$CANDIDATE/repo/skills/explicit" "$CANDIDATE/skills/unscoped"
+  cat > "$FLEET_CASES/demo-2/repo/skills/example/SKILL.md" <<'SKILL'
 ---
 description: Inspect the original workspace.
 ---
 SKILL
-    echo original > "$FLEET_CASES/demo-2/repo/skills/example/scripts/check"
-    cat > "$CANDIDATE/skills/example/SKILL.md" <<'SKILL'
+  echo original > "$FLEET_CASES/demo-2/repo/skills/example/scripts/check"
+  cat > "$CANDIDATE/skills/example/SKILL.md" <<'SKILL'
 ---
 name: example
 description: >-
@@ -87,10 +88,17 @@ description: >-
 ---
 PRIVATE_BODY
 SKILL
-    echo scoped > "$CANDIDATE/skills/example/scripts/check"
-    cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/repo/skills/explicit/"
-    cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/skills/unscoped/"
-  fi
+  echo scoped > "$CANDIDATE/skills/example/scripts/check"
+  cp "$CANDIDATE/skills/example/SKILL.md" "$TEST_TMPDIR/bin/expected-skill"
+  cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/repo/skills/explicit/"
+  cp "$CANDIDATE/skills/example/SKILL.md" "$CANDIDATE/skills/unscoped/"
+  "$runner" --fleet mock "$out" demo-2
+  assert_eq $'current\nnew' "$(sort "$out"/demo-2-1/*/answer)"
+}
+
+test_fleet_runner_layers() {
+  fleet_runner_fixture
+  ln -s client "$FLEET_CASES/demo-2/repo/selected-client"
   assert_eq $'demo-2\tRead the project.' "$("$runner" --fleet --list)"
   "$runner" --fleet mock "$out" demo-2
   assert_eq $'current\nnew' "$(sort "$out"/demo-2-1/*/answer)"
@@ -211,6 +219,7 @@ test_fleet_runner_preflights_overlay_collisions() {
 }
 
 test_fleet_runner_preflights_skill_catalogues() {
+  command -v yq >/dev/null || skip_test 'yq unavailable'
   fleet_runner_fixture
   cp -R "$FLEET_CASES/demo-2" "$FLEET_CASES/later"
   mkdir -p "$CANDIDATE/cases/later/skills/malformed"
@@ -223,7 +232,8 @@ test_fleet_runner_preflights_skill_catalogues() {
   assert_not_exists "$TEST_TMPDIR/bin/launches"
 }
 
-test_case 'fleet runner: combines isolated provider, system, skill, project and tool layers' test_fleet_runner_layers
+test_case 'fleet runner: delivers scoped skills and their catalogue' test_fleet_runner_skills
+test_case 'fleet runner: combines isolated provider, system, project and tool layers' test_fleet_runner_layers
 test_case 'fleet runner: preserves staged and unstaged notes despite project ignores' test_fleet_runner_ignored_notes
 test_case 'fleet runner: rejects external profile links before copying inputs' test_fleet_runner_profile_links
 test_case 'fleet runner: inspect both prepared profiles offline without login' test_fleet_runner_offline_preparation

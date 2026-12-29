@@ -16,7 +16,7 @@ setup_tmux_status_formats() {
   # The format fixtures own the pane state. Background reconciliation must leave it alone.
   printf '#!/bin/sh\nexit 0\n' >"$HOME/.local/bin/taw-agent-status"
   chmod +x "$HOME/.local/bin/taw-agent-status"
-  TMUX_AGENT_STATUS_BIN="$(command -v tmux)"
+  TMUX_AGENT_STATUS_BIN="$(command -v tmux)" || skip_test 'tmux unavailable'
   TMUX_AGENT_STATUS_SOCKET="portables-agent-status-$$-$RANDOM"
   trap cleanup_tmux_agent_status_server EXIT
   "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" -f "$TMUX_AGENT_STATUS_CONFIG" \
@@ -74,7 +74,6 @@ test_tmux_status_formats_show_agent_state_and_priority() {
   local inactive_window_tab codex_binding
   local -a panes states icons
 
-  command -v tmux >/dev/null || return 0
   setup_tmux_status_formats agent-status agents
   first="$("$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" display-message -p '#{pane_id}')"
   codex_binding="$("$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" \
@@ -193,7 +192,6 @@ test_case "tmux agent status: formats show pane state and window priority" \
 test_tmux_agent_source_labels() {
   local format actual
 
-  command -v tmux >/dev/null || return 0
   setup_tmux_status_formats source original
   # Keep the label assertions independent of the time spent scanning panes for agent icons.
   "$TMUX_AGENT_STATUS_BIN" -L "$TMUX_AGENT_STATUS_SOCKET" set-option -g @taw_window_agent_icon ''

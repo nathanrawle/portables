@@ -180,6 +180,7 @@ cleanup_dashboard_server() {
 
 # Populate the calling test's local project, home and wrapper variables.
 setup_dashboard_fixture() {
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   DASHBOARD_SOCKET="$1-$$-$RANDOM"
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
@@ -275,8 +276,7 @@ test_dashboard_namespaces_default_state_by_tmux_server() {
   local project home wrapper pane state_count state_a state_b runtime
   local socket_a socket_b
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   socket_a="portables-agent-dashboard-server-a-$$-$RANDOM"
   socket_b="portables-agent-dashboard-server-b-$$-$RANDOM"
   DASHBOARD_SOCKET="$socket_b"
@@ -355,8 +355,6 @@ test_dashboard_uses_private_views_and_does_not_reopen() {
   local -a source_windows view_sessions
   local kind terminal source
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -423,8 +421,6 @@ test_dashboard_uses_private_views_and_does_not_reopen() {
 test_dashboard_restores_active_private_window() {
   local project home wrapper pane source_window session new_window active_window
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-active-window
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -458,8 +454,6 @@ test_dashboard_restores_active_private_window() {
 test_dashboard_closes_private_views_but_keeps_source_alive() {
   local project home wrapper first_window pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-close
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -487,8 +481,6 @@ test_dashboard_closes_private_views_but_keeps_source_alive() {
 test_dashboard_unlink_resolves_session_id() {
   local project home wrapper source_window pane session session_id terminal
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-unlink
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -525,8 +517,6 @@ test_dashboard_unlink_resolves_session_id() {
 test_dashboard_preserves_explicitly_closed_views() {
   local project home wrapper pane session session_id source_window build_count
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-closed-view
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -593,8 +583,6 @@ test_dashboard_preserves_explicitly_closed_views() {
 test_dashboard_cleans_failed_new_view_session() {
   local project home wrapper pane session_count
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-failed-view
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -616,8 +604,6 @@ test_dashboard_cleans_failed_new_view_session() {
 test_dashboard_preserves_link_cleanup_failure() {
   local project home wrapper pane session session_id
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-link-cleanup
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -653,8 +639,6 @@ test_dashboard_preserves_link_cleanup_failure() {
 test_dashboard_cleans_state_persistence_failure() {
   local project home wrapper pane session_count
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-state-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -678,8 +662,6 @@ test_dashboard_cleans_state_persistence_failure() {
 test_dashboard_tracks_window_when_persistence_cleanup_fails() {
   local project home wrapper pane pending_window
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-pending-window
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -712,8 +694,6 @@ test_dashboard_tracks_window_when_persistence_cleanup_fails() {
 test_dashboard_build_errors_close_partial_window() {
   local project home wrapper pane
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-build-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -735,8 +715,6 @@ test_dashboard_build_errors_close_partial_window() {
 test_dashboard_preserves_failed_initial_cleanup() {
   local project home wrapper pane session session_id
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-initial-cleanup
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -774,8 +752,7 @@ test_dashboard_preserves_state_on_unlink_persistence_failure() {
   local project home wrapper pane first_session first_source session_id
   local state_dir state_file
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   DASHBOARD_SOCKET="portables-agent-dashboard-unlink-state-failure-$$-$RANDOM"
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
@@ -837,8 +814,7 @@ test_dashboard_preserves_state_when_clear_fails() {
   local project home wrapper pane first_session first_source session_id
   local state_dir state_file
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   DASHBOARD_SOCKET="portables-agent-dashboard-clear-failure-$$-$RANDOM"
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
@@ -895,8 +871,6 @@ test_dashboard_preserves_state_when_clear_fails() {
 test_dashboard_cleans_source_lookup_failure() {
   local project home wrapper pane session_count
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-source-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -921,8 +895,6 @@ test_dashboard_cleans_source_lookup_failure() {
 test_dashboard_preserves_state_on_health_query_failure() {
   local project home wrapper pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-health-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -952,8 +924,6 @@ test_dashboard_preserves_state_on_health_query_failure() {
 test_dashboard_health_sync_does_not_launch_stopped_ghostty() {
   local project home wrapper pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-stopped-ghostty
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -981,8 +951,6 @@ test_dashboard_health_sync_does_not_launch_stopped_ghostty() {
 test_dashboard_preserves_state_on_session_query_failure() {
   local project home wrapper pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-session-query-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1012,8 +980,6 @@ test_dashboard_preserves_state_on_session_query_failure() {
 test_dashboard_preserves_state_on_close_health_query_failure() {
   local project home wrapper pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-close-health-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1043,8 +1009,6 @@ test_dashboard_preserves_state_on_close_health_query_failure() {
 test_dashboard_preserves_state_on_tmux_membership_query_failure() {
   local project home wrapper pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-tmux-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1067,8 +1031,6 @@ test_dashboard_preserves_state_on_tmux_membership_query_failure() {
 test_dashboard_rebuilds_missing_saved_view() {
   local project home wrapper pane session source_window marker source
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-missing-view
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1105,8 +1067,6 @@ test_dashboard_rebuilds_missing_saved_view() {
 test_dashboard_rebuilds_missing_terminal() {
   local project home wrapper pane old_session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-missing-terminal
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1141,8 +1101,6 @@ test_dashboard_rebuilds_missing_terminal() {
 test_dashboard_preserves_state_on_terminal_health_query_failure() {
   local project home wrapper pane session old_state
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-terminal-health-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1170,8 +1128,6 @@ test_dashboard_preserves_state_on_terminal_health_query_failure() {
 test_dashboard_rolls_back_when_old_window_close_fails() {
   local project home wrapper pane old_window old_session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-old-close-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1215,8 +1171,6 @@ test_dashboard_rolls_back_when_old_window_close_fails() {
 test_dashboard_tracks_obsolete_session_teardown_failures() {
   local project home wrapper pane first_session first_source second_session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-obsolete-session-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1263,8 +1217,6 @@ test_dashboard_tracks_obsolete_session_teardown_failures() {
 test_dashboard_preserves_state_when_view_teardown_fails() {
   local project home wrapper pane session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-teardown-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1294,8 +1246,7 @@ test_dashboard_preserves_state_when_view_teardown_fails() {
 test_dashboard_rechecks_membership_after_initial_state_write() {
   local project home wrapper pane source_window session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   DASHBOARD_SOCKET="portables-agent-dashboard-membership-race-$$-$RANDOM"
   trap cleanup_dashboard_server EXIT
   project="$TEST_TMPDIR/project"
@@ -1331,8 +1282,6 @@ test_dashboard_rechecks_membership_after_initial_state_write() {
 test_dashboard_preserves_state_when_rebuild_fails() {
   local project home wrapper pane first_session second_session old_state close_count
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-rebuild-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1379,8 +1328,6 @@ test_dashboard_preserves_old_state_when_cleanup_is_deferred() {
   local project home wrapper pane old_window old_session old_source new_source
   local pending_session pending_window
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-deferred-cleanup
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1451,8 +1398,6 @@ test_dashboard_preserves_old_state_when_cleanup_is_deferred() {
 test_dashboard_tracks_replacement_when_rollback_close_fails() {
   local project home wrapper pane old_window old_session
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-rollback-close-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1494,8 +1439,6 @@ test_dashboard_tracks_replacement_when_rollback_close_fails() {
 test_dashboard_preserves_state_when_close_terminal_fails() {
   local project home wrapper pane first_session first_source session_id
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-close-terminal-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1550,8 +1493,6 @@ test_dashboard_preserves_state_when_close_terminal_fails() {
 test_dashboard_tracks_unlinked_session_teardown_failures() {
   local project home wrapper pane first_session first_source session_id
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-unlink-teardown-failure
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1589,8 +1530,6 @@ test_agent_unlink_syncs_dashboard() {
   local project home wrapper source_window pane session
   local attempt
 
-  DASHBOARD_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$DASHBOARD_REAL_TMUX" ]] || return 0
   setup_dashboard_fixture portables-agent-dashboard-agent-unlink
 
   "$DASHBOARD_REAL_TMUX" -L "$DASHBOARD_SOCKET" -f /dev/null \
@@ -1680,8 +1619,7 @@ cleanup_dashboard_lock_test() {
 }
 
 setup_dashboard_lock_test() {
-  # Each case runs in its own subshell. Skip the entire case, including nested callers.
-  DASHBOARD_REAL_TMUX="$(command -v tmux)" || exit 0
+  DASHBOARD_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   DASHBOARD_SOCKET="portables-dashboard-lock-$$-$RANDOM"
   DASHBOARD_LOCK_TEST_PIDS=()
   trap cleanup_dashboard_lock_test EXIT
@@ -1906,7 +1844,7 @@ setup_dashboard_toggle_test() {
 
 test_dashboard_saves_initial_state_with_system_bash() {
   local DASHBOARD_BASH=/bin/bash state="$TEST_TMPDIR/dashboard.state"
-  [[ "$(uname -s)" = Darwin ]] || return 0
+  [[ "$(uname -s)" = Darwin ]] || skip_test 'requires macOS'
   setup_dashboard_toggle_test
 
   assert_file_contains "$state" $'window\told-window'
@@ -2050,7 +1988,7 @@ test_dashboard_discovers_agents_without_utf8_locale() {
 
 test_dashboard_zsh_runs_bash_command() {
   local home="$TEST_TMPDIR/home" entry="$TEST_TMPDIR/zsh-entry"
-  command -v zsh >/dev/null 2>&1 || return 0
+  command -v zsh >/dev/null || skip_test 'zsh unavailable'
   setup_dashboard_lock_test
   mkdir -p "$home/.local/bin"
   ln -s "$DASHBOARD_SCRIPT" "$home/.local/bin/taw-agent-dashboard"
@@ -2091,7 +2029,7 @@ test_case "agent dashboard: toggle reports only successful outcomes" test_dashbo
 
 test_dashboard_legacy_darwin_lockf_preserves_children() {
   local legacy="$TEST_TMPDIR/legacy-lockf" log="$TEST_TMPDIR/legacy-lockf.log"
-  [[ "$(uname -s)" = Darwin ]] || return 0
+  [[ "$(uname -s)" = Darwin ]] || skip_test 'requires macOS'
   cat >"$legacy" <<'EOF'
 #!/usr/bin/env bash
 [[ "$*" = '-s -t 0 9' ]] || exit 1
@@ -2106,7 +2044,7 @@ EOF
 
 test_dashboard_darwin_lockf_failure_has_no_fallback() {
   local utility="$TEST_TMPDIR/failing-lockf" status=0
-  [[ "$(uname -s)" = Darwin ]] || return 0
+  [[ "$(uname -s)" = Darwin ]] || skip_test 'requires macOS'
   setup_dashboard_lock_test
   printf '#!/usr/bin/env bash\nexit 73\n' >"$utility"
   chmod +x "$utility"

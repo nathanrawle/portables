@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 test_fleet_shell_recovers_from_alias_collision() {
-  command -v zsh >/dev/null 2>&1 || return 0
+  command -v zsh >/dev/null || skip_test 'zsh unavailable'
   local probe="$REPO_ROOT/benchmarks/fleet/probes/shell/run"
   local status=0 diagnostic
 

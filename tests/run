@@ -80,7 +80,7 @@ run_workers() {
   shift
   local results_parent results_dir worker_index worker_status disable_monitor=0
   local expected_discovered=-1 expected_matched=-1
-  local discovered matched run failed result_count=0 total_run=0 total_failed=0
+  local discovered matched run failed result_count=0 total_run=0 total_failed=0 skipped=0
   local result status name pid alive progress_dir=
   local -a worker_args pids logs discovery_args
   local -a worker_command=( "$TESTS_DIR/run" )
@@ -178,15 +178,14 @@ run_workers() {
     [[ "$result" != *.tmp ]] || continue
     result_count=$((result_count + 1))
     IFS=$'\t' read -r status name <"$result"
+    if [[ "$status" == skip ]]; then skipped=$((skipped + 1)); fi
     case "$report:$status" in
-      none:*|failed:ok|passed:failed) continue ;;
+      all:*|failed:failed|passed:ok) ;;
+      *) continue ;;
     esac
-    if [[ "$status" = ok ]]; then
-      printf 'ok %d - %s\n' "$result_count" "$name"
-    else
-      printf 'not ok %d - %s\n' "$result_count" "$name"
-      sed '1d; s/^/    /' "$result"
-    fi
+    if [[ "$status" == failed ]]; then status='not ok'; fi
+    printf '%s %d - %s\n' "$status" "$result_count" "$name"
+    if [[ "$status" != ok ]]; then sed '1d; s/^/    /' "$result"; fi
   done
   shopt -u nullglob
 
@@ -200,7 +199,9 @@ run_workers() {
     worker_status=1
   fi
 
-  printf '\n%d test(s), %d failure(s)\n' "$result_count" "$total_failed"
+  printf '\n%d test(s), %d failure(s)' "$result_count" "$total_failed"
+  if [[ $skipped -gt 0 ]]; then printf ', %d skipped' "$skipped"; fi
+  printf '\n'
   [[ $worker_status -eq 0 && $total_failed -eq 0 ]]
 }
 

@@ -7,6 +7,7 @@ PROGRESS_LABELS=()
 PROGRESS_TOTAL=()
 PROGRESS_DONE=()
 PROGRESS_FAILED=()
+PROGRESS_SKIPPED=()
 PROGRESS_STARTED=()
 PROGRESS_SEEN_START=()
 PROGRESS_SEEN_RESULT=()
@@ -57,6 +58,7 @@ progress_initialize() {
     PROGRESS_GROUPS+=( "$i" )
     PROGRESS_DONE[$i]=0
     PROGRESS_FAILED[$i]=0
+    PROGRESS_SKIPPED[$i]=0
     PROGRESS_STARTED[$i]=0
     label="${file_labels[$i]}"
     for ((other = 0; other < ${#test_files[@]}; other++)); do
@@ -100,7 +102,9 @@ progress_collect() {
     [[ -n "$group" ]] || continue
     IFS=$'\t' read -r status name <"$record"
     PROGRESS_DONE[$group]=$((PROGRESS_DONE[$group] + 1))
-    if [[ "$status" != ok ]]; then
+    if [[ "$status" == skip ]]; then
+      PROGRESS_SKIPPED[$group]=$((PROGRESS_SKIPPED[$group] + 1))
+    elif [[ "$status" != ok ]]; then
       PROGRESS_FAILED[$group]=$((PROGRESS_FAILED[$group] + 1))
     fi
   done
@@ -135,6 +139,9 @@ progress_draw() {
       if [[ "${PROGRESS_FAILED[$group]}" -gt 0 ]]; then
         symbol='!'
         state=FAIL
+      elif [[ "${PROGRESS_SKIPPED[$group]}" -eq "${PROGRESS_TOTAL[$group]}" ]]; then
+        symbol='-'
+        state=SKIP
       fi
     elif [[ "$phase" != running ]]; then
       state=ERROR
@@ -146,6 +153,9 @@ progress_draw() {
     suffix=" (${PROGRESS_DONE[$group]}/${PROGRESS_TOTAL[$group]}) $state"
     if [[ "${PROGRESS_FAILED[$group]}" -gt 0 ]]; then
       suffix="$suffix, ${PROGRESS_FAILED[$group]} failed"
+    fi
+    if [[ "${PROGRESS_SKIPPED[$group]}" -gt 0 && "$state" != SKIP ]]; then
+      suffix="$suffix, ${PROGRESS_SKIPPED[$group]} skipped"
     fi
     label="${PROGRESS_LABELS[$group]}"
     if [[ "$PROGRESS_MODE" == animated ]]; then

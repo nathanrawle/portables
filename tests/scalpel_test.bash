@@ -16,7 +16,7 @@ scalpel_fgrep_supported() {
 }
 
 test_scalpel_automatic_separators() {
-  scalpel_sed_supported || return 0
+  scalpel_sed_supported || skip_test 'requires BSD sed'
   local file="$TEST_TMPDIR/sample" pattern
   for pattern in plain 'a/b' 'a/b#c'; do
     printf '%s\n' keep "prefix $pattern" "$pattern" >"$file"
@@ -26,7 +26,7 @@ test_scalpel_automatic_separators() {
 }
 
 test_scalpel_custom_separator() {
-  scalpel_sed_supported && scalpel_fgrep_supported || return 0
+  scalpel_sed_supported && scalpel_fgrep_supported || skip_test 'requires BSD sed and fgrep'
   local file="$TEST_TMPDIR/sample"
   printf '%s\n' 'a/b#c:d' keep >"$file"
   run_scalpel "$file" 'a/b#c:d' replacement %

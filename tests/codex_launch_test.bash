@@ -33,7 +33,7 @@ test_case "Codex launch: Bash alias bypasses the daemon" test_codex_bash_alias
 test_case "Codex launch: Zsh alias bypasses the daemon" test_codex_zsh_alias
 
 test_codex_pane_lifecycle() (
-  command -v tmux >/dev/null || return 0
+  command -v tmux >/dev/null || skip_test 'tmux unavailable'
   local socket="portables-codex-$$-$RANDOM" i
   trap 'tmux -L "$socket" kill-server 2>/dev/null || true' EXIT
   cd "$TEST_TMPDIR" || return 1

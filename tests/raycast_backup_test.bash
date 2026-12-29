@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 setup_raycast_backup() {
-  export HOME="$TEST_TMPDIR/home" REMOTE_SHA=abc
+  export HOME="$TEST_TMPDIR/home" REMOTE_SHA=abc PUT_SHA=''
   local dir="$HOME/Library/Application Support/Portables/Raycast"
   mkdir -p "$dir"
   cd "$dir"
@@ -41,7 +41,11 @@ gh() {
       else
         [[ $* == *" -f sha=$REMOTE_SHA "* ]] || return 1
       fi
-      git hash-object pending/*.rayconfig ;;
+      if [[ -n $PUT_SHA ]]; then
+        echo "$PUT_SHA"
+      else
+        git hash-object pending/*.rayconfig
+      fi ;;
     *'contents?ref=main'*) echo "$REMOTE_SHA" ;;
     *'.visibility'*) echo "${VISIBILITY:-private}" ;;
     *) return 1 ;;
@@ -95,7 +99,23 @@ test_raycast_weekly_schedule() {
   assert_file_contents calls $'export\nput\nexport\nput'
 }
 
+test_raycast_mismatched_upload() {
+  setup_raycast_backup
+  if PUT_SHA="$(printf other | git hash-object --stdin)" run_raycast_backup; then
+    fail 'accepted an upload with a different blob ID'
+  fi
+  assert_file_contents calls $'export\nput'
+  assert_not_exists last-success
+  assert_file_contents pending/Raycast-X-test.rayconfig example
+
+  IDLE=1 run_raycast_backup
+  assert_file_contents calls $'export\nput\nput'
+  assert_exists last-success
+  assert_not_exists pending/Raycast-X-test.rayconfig
+}
+
 test_case 'raycast backup: export after two idle minutes' test_raycast_idle_threshold
 test_case 'raycast backup: omit SHA on first upload' test_raycast_first_upload
 test_case 'raycast backup: refuse public uploads and retry the pending file' test_raycast_private_retry
+test_case 'raycast backup: keep and retry the pending file on a mismatched blob ID' test_raycast_mismatched_upload
 test_case 'raycast backup: wait a week after success' test_raycast_weekly_schedule

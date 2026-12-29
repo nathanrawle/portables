@@ -274,6 +274,38 @@ EOF
     'ok 1 - fixture: runner controls are isolated'
 }
 
+test_runner_isolates_caller_files() {
+  local caller="$TEST_TMPDIR/caller" fixture="$TEST_TMPDIR/isolation_test.bash"
+  command -v git >/dev/null || skip_test 'git unavailable'
+  git init -q "$caller"
+  printf 'staged\n' >"$caller/keep"
+  git -C "$caller" add keep
+  cp "$caller/.git/index" "$TEST_TMPDIR/index"
+  cp "$caller/.git/config" "$TEST_TMPDIR/config"
+  git config --file "$caller/.gitconfig" user.name 'Caller'
+  cat >"$fixture" <<'EOF'
+exercise_git() {
+  mkdir "$TEST_TMPDIR/repo"
+  cd "$TEST_TMPDIR/repo"
+  git init -q
+  git config user.email fixture@example.invalid
+  printf 'fixture\n' >notes
+  git add notes
+  if git config --get user.name; then fail 'inherited Git configuration'; fi
+  [[ -d "$HOME" && "$HOME" == "$TEST_TMPDIR/"* ]] || fail "unexpected home: $HOME"
+  [[ -z "${XDG_CONFIG_HOME:-}" ]] || fail 'inherited XDG configuration'
+}
+test_case 'fixture: isolated Git' exercise_git
+EOF
+  local rc=0
+  HOME="$caller" XDG_CONFIG_HOME="$caller/config" GIT_CONFIG_GLOBAL="$caller/.gitconfig" \
+    GIT_DIR="$caller/.git" GIT_INDEX_FILE="$caller/.git/index" \
+    "$RUNNER_UNDER_TEST" "$fixture" || rc=$?
+  cmp "$TEST_TMPDIR/index" "$caller/.git/index" || fail 'caller index changed'
+  cmp "$TEST_TMPDIR/config" "$caller/.git/config" || fail 'caller config changed'
+  assert_eq 0 "$rc"
+}
+
 test_runner_report_modes_preserve_failure_status() {
   local test_file="$TEST_TMPDIR/reports_test.bash" output mode rc
   cat >"$test_file" <<'EOF'
@@ -302,6 +334,31 @@ EOF
       failed|none) [[ "$output" != *'ok 1 -'* ]] || fail 'passing report was not suppressed' ;;
     esac
   done
+}
+
+test_runner_reports_skips() {
+  local file="$TEST_TMPDIR/skip_test.bash" output rc=0
+  cat >"$file" <<'EOF'
+fixture_skip() { skip_test 'tmux unavailable'; fail 'continued after skip'; }
+fixture_pass() { :; }
+fixture_error() { return 77; }
+test_case 'fixture: skipped' fixture_skip
+test_case 'fixture: passed' fixture_pass
+test_case 'fixture: unexpected exit' fixture_error
+EOF
+  output="$("$RUNNER_UNDER_TEST" --report all --filter skipped "$file")"
+  assert_runner_output_contains "$output" 'skip 1 - fixture: skipped'
+  assert_runner_output_contains "$output" 'tmux unavailable'
+  assert_runner_output_contains "$output" '1 test(s), 0 failure(s), 1 skipped'
+
+  output="$("$RUNNER_UNDER_TEST" --jobs 2 --report all "$file")" || rc=$?
+  assert_eq 1 "$rc"
+  assert_runner_output_contains "$output" 'skip 1 - fixture: skipped'
+  assert_runner_output_contains "$output" 'ok 2 - fixture: passed'
+  assert_runner_output_contains "$output" 'not ok 3 - fixture: unexpected exit'
+  assert_runner_output_contains "$output" '3 test(s), 1 failure(s), 1 skipped'
+  output="$("$RUNNER_UNDER_TEST" --report passed --filter skipped --filter passed "$file")"
+  assert_eq $'ok 2 - fixture: passed\n\n2 test(s), 0 failure(s), 1 skipped' "$output"
 }
 
 test_runner_validates_report_and_keeps_list_plain() {
@@ -349,7 +406,7 @@ test_runner_terminal_groups_publish_before_completion() {
   local first="$TEST_TMPDIR/first_test.bash" second="$TEST_TMPDIR/second_test.bash"
   local excluded="$TEST_TMPDIR/excluded_test.bash" log="$TEST_TMPDIR/terminal.log"
   local release="$TEST_TMPDIR/release" terminal_pid attempt output cleanup
-  command -v script >/dev/null 2>&1 || return 0
+  command -v script >/dev/null || skip_test 'script unavailable'
   cat >"$first" <<'EOF'
 test_fixture_wait() {
   local attempt
@@ -402,7 +459,7 @@ EOF
 test_runner_terminal_suppression_and_small_panel() {
   local first="$TEST_TMPDIR/first_test.bash" second="$TEST_TMPDIR/second_test.bash"
   local log="$TEST_TMPDIR/terminal.log" output
-  command -v script >/dev/null 2>&1 || return 0
+  command -v script >/dev/null || skip_test 'script unavailable'
   make_runner_test_file "$first"
   make_runner_test_file "$second"
   RUNNER_MARKER="$TEST_TMPDIR/marker" run_runner_terminal "$log" 24 \
@@ -425,10 +482,28 @@ test_runner_terminal_suppression_and_small_panel() {
   assert_eq 1 "$(grep -c QUEUED "$log")" 'the same file must form one group'
 }
 
+test_runner_terminal_reports_skips() {
+  local file="$TEST_TMPDIR/skip_test.bash" log="$TEST_TMPDIR/terminal.log" output
+  command -v script >/dev/null || skip_test 'script unavailable'
+  cat >"$file" <<'EOF'
+fixture_skip() { skip_test 'tmux unavailable'; }
+test_case 'fixture: skipped' fixture_skip
+EOF
+  run_runner_terminal "$log" 24 --report none "$file"
+  output="$(cat "$log")"
+  assert_runner_output_contains "$output" 'skip test (1/1) SKIP'
+  assert_runner_output_contains "$output" '1 test(s), 0 failure(s), 1 skipped'
+  [[ "$output" != *PASS* && "$output" != *'tmux unavailable'* ]] || fail 'misreported skip'
+
+  echo "test_case 'fixture: passed' true" >>"$file"
+  run_runner_terminal "$log" 24 --jobs 2 --report none "$file"
+  assert_runner_output_contains "$(cat "$log")" 'skip test (2/2) PASS, 1 skipped'
+}
+
 test_runner_terminal_honors_job_override() {
   local test_file="$TEST_TMPDIR/jobs_test.bash" log="$TEST_TMPDIR/terminal.log"
   local shards="$TEST_TMPDIR/shards" output rc=0
-  command -v script >/dev/null 2>&1 || return 0
+  command -v script >/dev/null || skip_test 'script unavailable'
   cat >"$test_file" <<'EOF'
 [[ -z "${TESTS_SHARD_COUNT:-}" ]] || printf '%s\n' "$TESTS_SHARD_COUNT" >>"$RUNNER_SHARDS"
 test_fixture_pass() { return 0; }
@@ -454,7 +529,7 @@ EOF
 
 test_runner_terminal_worker_crash_finishes_groups() {
   local test_file="$TEST_TMPDIR/crash_test.bash" log="$TEST_TMPDIR/terminal.log" output
-  command -v script >/dev/null 2>&1 || return 0
+  command -v script >/dev/null || skip_test 'script unavailable'
   cat >"$test_file" <<'EOF'
 [[ "${TESTS_LIST_ONLY:-0}" -eq 1 ]] || return 7
 test_fixture_pass() { return 0; }
@@ -488,7 +563,7 @@ test_runner_terminal_interrupt_cancels_and_reaps() {
   local test_file="$TEST_TMPDIR/wait_test.bash" fixture="$TEST_TMPDIR/wait-fixture"
   local marker="$TEST_TMPDIR/pids" pid_file="$TEST_TMPDIR/runner-pid"
   local log="$TEST_TMPDIR/terminal.log" terminal_pid target attempt output cleanup pid kind bin
-  command -v script >/dev/null 2>&1 || return 0
+  command -v script >/dev/null || skip_test 'script unavailable'
   bin="$(make_runner_focus_tmux)"
   cat >"$fixture" <<'EOF'
 #!/usr/bin/env bash
@@ -576,7 +651,7 @@ EOF
 test_runner_terminal_focus_reporting() {
   local test_file="$TEST_TMPDIR/focus_test.bash" bin
   local log="$TEST_TMPDIR/terminal.log" output modes
-  command -v script >/dev/null 2>&1 || return 0
+  command -v script >/dev/null || skip_test 'script unavailable'
   bin="$(make_runner_focus_tmux)"
   cat >"$test_file" <<'EOF'
 test_fixture_pass() { return 0; }
@@ -618,10 +693,14 @@ test_case 'test runner: fixture liveness distinguishes zombies' \
   test_runner_fixture_liveness_handles_zombies
 test_case 'test runner: does not leak job override' \
   test_runner_does_not_leak_job_override
+test_case 'test runner: isolates caller files and Git configuration' \
+  test_runner_isolates_caller_files
 test_case 'test runner: filtered module preserves earlier failures and counts' \
   test_runner_preserves_results_across_modules
 test_case 'test runner: report modes preserve failure status' \
   test_runner_report_modes_preserve_failure_status
+test_case 'test runner: reports skips separately from passes and failures' test_runner_reports_skips
+test_case 'test runner: terminal reports skips without a passing row' test_runner_terminal_reports_skips
 test_case 'test runner: validates report and keeps lists plain' \
   test_runner_validates_report_and_keeps_list_plain
 test_case 'test runner: terminal groups publish before completion' \

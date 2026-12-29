@@ -35,8 +35,7 @@ hold_status_lock() {
 test_real_refresh_lifecycle_and_guard() {
   local pane root owner window started state meta snapshot revision address i native_at event_at
 
-  REFRESH_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$REFRESH_REAL_TMUX" ]] || return 0
+  REFRESH_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   REFRESH_REAL_SOCKET="portables-status-refresh-$$-$RANDOM"
   REFRESH_REAL_HOME="$TEST_TMPDIR/home"
   REFRESH_REAL_CONFIG="$TEST_TMPDIR/claude config"
@@ -191,7 +190,7 @@ test_case 'agent refresh tmux: recovers turns and exits, and guards newer public
 
 test_status_lock_recovery() {
   local i script="$REPO_ROOT/home/.local/bin/taw-agent-status"
-  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   REFRESH_REAL_SOCKET="status-recovery-$$-$RANDOM"
   export REFRESH_REAL_TMUX REFRESH_REAL_SOCKET
   trap cleanup_refresh_tmux EXIT
@@ -228,7 +227,7 @@ test_case 'status lock recovers after forced termination' test_status_lock_recov
 
 test_status_contention() {
   local script="$REPO_ROOT/home/.local/bin/taw-agent-status" output start server
-  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   REFRESH_REAL_SOCKET="status-contention-$$-$RANDOM"
   STATUS_OTHER_SOCKET="$REFRESH_REAL_SOCKET-other"
   trap 'cleanup_refresh_tmux; "$REFRESH_REAL_TMUX" -L "$STATUS_OTHER_SOCKET" kill-server 2>/dev/null || true' EXIT
@@ -278,7 +277,7 @@ test_case 'status contention isolates servers and cancels waiters' test_status_c
 
 test_dashboard_lock_release() {
   local i
-  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   REFRESH_REAL_SOCKET="status-dashboard-$$-$RANDOM"
   trap cleanup_refresh_tmux EXIT
   export HOME="$TEST_TMPDIR/home" TAW_AGENT_DASHBOARD_STATE_FILE="$TEST_TMPDIR/state"
@@ -311,7 +310,7 @@ test_codex_attention() {
   local question='{"hook_event_name":"PreToolUse","tool_name":"request_user_input_async"}'
   export CODEX_HOME="$TEST_TMPDIR/codex home"
   mkdir -p "$CODEX_HOME"
-  REFRESH_REAL_TMUX="$(command -v tmux)" || return 0
+  REFRESH_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   REFRESH_REAL_SOCKET="codex-attention-$$-$RANDOM"
   trap cleanup_refresh_tmux EXIT
   export TMUX_PANE TMUX

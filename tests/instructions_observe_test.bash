@@ -56,7 +56,8 @@ test_observation_transient() {
 
 test_observation_modes() {
   observation_fixture
-  git update-index --chmod=+x notes
+  git update-index --cacheinfo 100755 "$staged" notes
+  assert_eq "$staged" "$(git rev-parse :notes)"
   observe > "$dir/state"
   assert_eq 'defaults=unchanged notes=changed main=unchanged' "$(head -1 "$dir/state")"
 }

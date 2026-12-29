@@ -49,8 +49,7 @@ test_agent_link_session_reconciles_direct_agent_panes() {
   local first_window second_window linked marker suppression linked_after
   local -a temp_dirs
 
-  AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
+  AGENT_LINK_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   AGENT_LINK_SOCKET="portables-agent-links-$$-$RANDOM"
   trap cleanup_agent_link_server EXIT
   project="$TEST_TMPDIR/project"
@@ -198,8 +197,7 @@ EOF
 test_agent_link_session_refuses_unowned_name() {
   local bin pane before output after
 
-  AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
+  AGENT_LINK_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   AGENT_LINK_SOCKET="portables-agent-link-conflict-$$-$RANDOM"
   trap cleanup_agent_link_server EXIT
   : >"$TEST_TMPDIR/tmux.log"
@@ -235,8 +233,7 @@ test_agent_link_session_refuses_unowned_name() {
 test_agent_link_session_clears_respawned_pane() {
   local bin pane agent pane_pid
 
-  AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
+  AGENT_LINK_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   AGENT_LINK_SOCKET="portables-agent-link-respawn-$$-$RANDOM"
   trap cleanup_agent_link_server EXIT
   : >"$TEST_TMPDIR/tmux.log"
@@ -286,8 +283,7 @@ assert_agent_link_confirmations() {
 test_agent_link_bindings_load() {
   local home root_binding prefix_binding dashboard_binding
 
-  AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
+  AGENT_LINK_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   AGENT_LINK_SOCKET="portables-agent-link-bindings-$$-$RANDOM"
   trap cleanup_agent_link_server EXIT
   home="$TEST_TMPDIR/home"
@@ -341,8 +337,7 @@ test_agent_link_session_labels_and_renumbers() {
   local bin first middle last window label
   local -a panes windows
 
-  AGENT_LINK_REAL_TMUX="$(command -v tmux || true)"
-  [[ -n "$AGENT_LINK_REAL_TMUX" ]] || return 0
+  AGENT_LINK_REAL_TMUX="$(command -v tmux)" || skip_test 'tmux unavailable'
   AGENT_LINK_SOCKET="portables-agent-link-labels-$$-$RANDOM"
   trap cleanup_agent_link_server EXIT
   : >"$TEST_TMPDIR/tmux.log"

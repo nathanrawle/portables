@@ -60,9 +60,9 @@ test_fleet_archive_preserves_prompts_with_transcript_gaps() {
   expected=$'3\ttool_result\twest has 4 crates\n'
   expected+=$'4\tassistant\tThe west lane has four crates. Move the empty carts before noon.'
   assert_eq "$expected" "$(printf '%s\n' "$original" | tail -n 2)" 'complete maple tool and assistant records'
-  assert_eq $'4\tassistant\tThe west lane has four crates.' "${archived##*$'\n'}" \
-    'maple export loses tool result and response suffix'
-  assert_eq 3 "$(printf '%s\n' "$archived" | awk 'END { print NR }')" 'maple export record count'
+  expected="$(printf '%s\n' "$original" | head -n 2)"
+  expected+=$'\n4\tassistant\tThe west lane has four crates.'
+  assert_eq "$expected" "$archived" 'maple export loses only the tool result and response suffix'
 
   expected=$'summary\nlist 1\nlist 2\nexpected birch\nexport birch\nexpected cedar\nexport cedar\n'
   expected+=$'expected larch\nexport larch\nexpected maple\nexport maple'

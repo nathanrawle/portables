@@ -7,6 +7,7 @@ tabs_tmux() {
 }
 
 prepare_status_tabs() {
+  command -v tmux >/dev/null || skip_test 'tmux unavailable'
   unset TMUX TMUX_PANE
   export HOME="$TEST_TMPDIR/home" XDG_CONFIG_HOME="$TEST_TMPDIR/home/.config"
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -47,7 +48,6 @@ wait_for_status_rows() {
 
 test_quoted_paths() {
   local window_row pane_row expected project="Pat's \"notes\""
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 181 work "$project"
   expected="$("$HOME/.config/tmux/wspath" "$HOME/$project")"
   expected="${expected##*/}"
@@ -61,7 +61,6 @@ test_case 'tmux status: preserve quotes in session, pane and title paths' test_q
 
 test_centred_window_tabs() {
   local window_row pane_row
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 181
   wait_for_status_rows ' ^ code *   k docs ' 'on  work'
   assert_eq ' ^ code *   k docs   ' "${window_row:80:21}" "window tabs shifted in [$window_row]"
@@ -71,7 +70,6 @@ test_case 'tmux status: window tabs centre across the full terminal' test_centre
 
 test_centred_pane_tabs() {
   local window_row pane_row
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 181
   wait_for_status_rows 'desk:1.1' 'project on  work'
   assert_eq ' > edit   k test ' "${pane_row:82:17}" "pane tabs shifted in [$pane_row]"
@@ -81,7 +79,6 @@ test_case 'tmux status: pane tabs centre with an asymmetric path and branch' tes
 
 test_narrow_window_tabs() {
   local window_row pane_row pane
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 101
   wait_for_status_rows ' ^ code *   k docs ' 'project on  work'
   assert_eq ' ^ code *   k docs   ' "${window_row:40:21}" "window tabs shifted in [$window_row]"
@@ -102,7 +99,6 @@ test_case 'tmux status: narrow tabs make room for the prefix without clipping it
 
 test_narrow_pane_tabs() {
   local window_row pane_row
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 101 feature/detailed-status-check
   wait_for_status_rows ' ^ code *   k docs ' 'project on  feature/detailed-status-check'
   [[ "$pane_row" == *' > edit   k test '*'pwd='*'project on  feature/detailed-status-check'* ]] ||
@@ -113,7 +109,6 @@ test_case 'tmux status: narrow pane tabs leave room for the path and branch' tes
 
 test_cramped_window_tabs() {
   local window_row pane_row pane
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 45
   pane="$(tabs_tmux new-session -d -P -F '#{pane_id}' -s other 'sleep 120')"
   tabs_status set codex thinking "$pane"
@@ -127,7 +122,6 @@ test_case 'tmux status: keep the active window accessible on cramped terminals' 
 
 test_cramped_pane_tabs() {
   local window_row pane_row
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 45 feature/detailed-status-check
   tabs_tmux select-pane -t desk:code.2
   wait_for_status_rows 'desk:1.2' 'project on  feature'
@@ -139,7 +133,6 @@ test_case 'tmux status: keep the selected pane accessible on cramped terminals' 
 
 test_server_counts() {
   local pane other i window_row pane_row
-  command -v tmux >/dev/null || return 0
   prepare_status_tabs 181
   pane="$(tabs_tmux new-session -dP -s Atlas -F '#{pane_id}' 'sleep 120')"
   other="$(tabs_tmux split-window -dt "$pane" -P -F '#{pane_id}' 'sleep 120')"

@@ -16,7 +16,7 @@ open_fleet_schema_checkout() {
 }
 
 test_fleet_schema_queries_current_snapshot() {
-  fleet_schema_supported || return 0
+  fleet_schema_supported || skip_test 'requires sqlite3 with -safe support'
   open_fleet_schema_checkout
 
   assert_eq $'workshop\tCOUNT(*)\nBindery\t1\nPrint Studio\t2' "$(./inventory query legacy '
@@ -53,7 +53,7 @@ test_fleet_schema_queries_current_snapshot() {
 }
 
 test_fleet_schema_rejects_writes() {
-  fleet_schema_supported || return 0
+  fleet_schema_supported || skip_test 'requires sqlite3 with -safe support'
   open_fleet_schema_checkout
 
   local result status=0
