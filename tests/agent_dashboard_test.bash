@@ -63,7 +63,7 @@ if [[ "${TAW_DASHBOARD_FAIL_KILL_SESSION_ONCE:-0}" = 1 \
   : >"${TAW_DASHBOARD_KILL_FAILURE_MARKER}"
   exit 1
 fi
-exec "$TAW_DASHBOARD_REAL_TMUX" -L "$TAW_DASHBOARD_SOCKET" -f /dev/null "${tmux_flags[@]}" "$@"
+exec "$TAW_DASHBOARD_REAL_TMUX" -L "$TAW_DASHBOARD_SOCKET" -f /dev/null ${tmux_flags[@]+"${tmux_flags[@]}"} "$@"
 EOF
   chmod +x "$bin/tmux"
   cat >"$bin/mv" <<'EOF'
@@ -1526,6 +1526,12 @@ test_dashboard_tracks_unlinked_session_teardown_failures() {
   fi
 }
 
+test_dashboard_excludes_only_window_with_system_bash() {
+  local DASHBOARD_BASH=/bin/bash
+  [[ "$(uname -s)" = Darwin ]] || skip_test 'requires macOS'
+  test_dashboard_tracks_unlinked_session_teardown_failures
+}
+
 test_agent_unlink_syncs_dashboard() {
   local project home wrapper source_window pane session
   local attempt
@@ -2147,6 +2153,8 @@ test_case "agent dashboard: tracks rollback close failures" \
   test_dashboard_tracks_replacement_when_rollback_close_fails
 test_case "agent dashboard: preserves state when close-terminal fails" \
   test_dashboard_preserves_state_when_close_terminal_fails
+test_case "agent dashboard: excludes its only window with macOS Bash" \
+  test_dashboard_excludes_only_window_with_system_bash
 test_case "agent dashboard: tracks unlinked session teardown failures" \
   test_dashboard_tracks_unlinked_session_teardown_failures
 test_case "agent dashboard: agent unlink syncs dashboard" \
