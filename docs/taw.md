@@ -598,7 +598,8 @@ The shim calls `taw-open DIRECTORY`, which works from any GUI app on macOS:
 
 - With tmux attached in Ghostty, it focuses the most recently active client and
   switches it through a taw popup. Agent dashboard clients are left alone.
-- Otherwise it opens a new Ghostty window running taw.
+- Otherwise it runs taw in a new tab of the front Ghostty window, or in a new window
+  if none is open. The tab closes when you detach.
 
 Opening a file opens its worktree, not the file itself. Link both commands with
 `./symlinks --no-clobber .local/bin/aqua .local/bin/taw-open`.

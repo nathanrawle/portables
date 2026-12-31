@@ -39,13 +39,18 @@ end run
 APPLESCRIPT
 }
 
-open_ghostty_window() {
+# Prefer a tab in the front window, so an open Ghostty is not joined by a second window.
+open_ghostty_tab() {
   "$OSASCRIPT" - "$@" <<'APPLESCRIPT'
 on run argv
     tell application "Ghostty"
         set cfg to new surface configuration
-        set command of cfg to item 1 of argv
-        new window with configuration cfg
+        set initial input of cfg to (item 1 of argv) & linefeed
+        if (count of windows) is 0 then
+            new window with configuration cfg
+        else
+            new tab in front window with configuration cfg
+        end if
         activate
     end tell
 end run
@@ -78,7 +83,7 @@ if [[ -n "$client" ]]; then
   tmux display-popup -c "$client" -EE -w 70% -h 70% -b rounded -T ' taw ' \
     -d "$dir" -- "$TAW" "${taw_args[@]}"
 else
-  # An interactive login shell provides PATH and EDITOR; keep it if taw fails.
-  printf -v command '%q ' zsh -lic '"$@" || exec zsh -i' taw-open "$TAW" "${taw_args[@]}"
-  open_ghostty_window "$command" >/dev/null
+  # Typed into a normal shell because Ghostty keeps tabs open after a configured command exits.
+  printf -v command '%q ' "$TAW" "${taw_args[@]}"
+  open_ghostty_tab " $command&& exit" >/dev/null
 fi

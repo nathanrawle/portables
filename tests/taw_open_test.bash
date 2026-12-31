@@ -7,7 +7,6 @@ setup_taw_open() {
   export CLIENTS= GHOSTTY_TTYS= PATH="$bin:$PATH"
   export TAW_OPEN_OSASCRIPT="$bin/osascript"
   mkdir -p "$bin" "$HOME/.local/bin" "$HOME/.local/share/zsh/functions"
-  : >"$HOME/.zshrc"
   : >"$LOG"
   ln -s "$REPO_ROOT/home/.local/bin/taw-open" "$HOME/.local/bin/taw-open"
 
@@ -29,13 +28,13 @@ case "$1" in
     ;;
 esac
 FAKE
-  # Window commands go through a shell, as Ghostty runs them.
+  # The new tab's shell runs the typed command.
   cat >"$bin/osascript" <<'FAKE'
 #!/usr/bin/env bash
 script="$(cat)"
 shift
-if [[ "$script" == *'new window'* ]]; then
-  printf 'window\n' >>"$LOG"
+if [[ "$script" == *'new tab'* ]]; then
+  printf 'tab\n' >>"$LOG"
   sh -c "$1"
 else
   for tty in "$@"; do
@@ -55,11 +54,10 @@ run_editor() {
   bash "$REPO_ROOT/home/.local/bin/aqua" "$@"
 }
 
-test_opens_window_without_client() {
-  command -v zsh >/dev/null || skip_test 'zsh unavailable'
+test_opens_tab_without_client() {
   setup_taw_open
   run_editor "$PROJECT"
-  assert_eq "window
+  assert_eq "tab
 taw [-p] [$PROJECT] [-b] [main]" "$(<"$LOG")"
 }
 
@@ -73,11 +71,10 @@ taw [-p] [$PROJECT] [-b] [main]" "$(<"$LOG")"
 }
 
 test_ignores_clients_outside_ghostty() {
-  command -v zsh >/dev/null || skip_test 'zsh unavailable'
   setup_taw_open
   CLIENTS=$'10 /dev/ttys001\n'
   run_editor "$PROJECT"
-  assert_eq window "$(head -n 1 "$LOG")"
+  assert_eq tab "$(head -n 1 "$LOG")"
 }
 
 test_file_opens_containing_directory() {
@@ -98,7 +95,7 @@ test_omits_branch_when_there_is_none() {
   assert_eq "taw [-p] [${PROJECT%/*}/plain]" "$(tail -n 1 "$LOG")" 'plain directory'
 }
 
-test_case 'taw-open: opens a Ghostty window when no client is attached' test_opens_window_without_client
+test_case 'taw-open: opens a Ghostty tab when no client is attached' test_opens_tab_without_client
 test_case 'taw-open: uses the most recently active Ghostty client' test_uses_most_recent_ghostty_client
 test_case 'taw-open: ignores tmux clients outside Ghostty' test_ignores_clients_outside_ghostty
 test_case 'taw-open: a file opens its containing directory' test_file_opens_containing_directory
