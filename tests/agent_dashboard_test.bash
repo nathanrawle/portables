@@ -1611,7 +1611,8 @@ dashboard_lock_wait_for_utility() {
 
 cleanup_dashboard_lock_test() {
   local pid
-  for pid in "${DASHBOARD_LOCK_TEST_PIDS[@]}"; do
+  # Bash 3.2 treats an empty array as unset, which would abort before kill-server under set -u.
+  for pid in ${DASHBOARD_LOCK_TEST_PIDS[@]+"${DASHBOARD_LOCK_TEST_PIDS[@]}"}; do
     dashboard_lock_kill_tree "$pid"
     wait "$pid" 2>/dev/null || true
   done
@@ -1632,6 +1633,25 @@ setup_dashboard_lock_test() {
     new-session -d -s source 'sleep 300'
   printf 'window\told-window\nterminal\told-terminal\tview\t@0\n' \
     >"$TEST_TMPDIR/dashboard.state"
+}
+
+test_dashboard_lock_cleanup_stops_server_with_system_bash() {
+  local real_tmux socket status=0
+  real_tmux="$(command -v tmux)" || skip_test 'tmux unavailable'
+  # Load the fixture's functions without running the cases registered beside them.
+  /bin/bash -c '
+    set -euo pipefail
+    test_case() { :; }
+    . "$TESTS_DIR/agent_dashboard_test.bash"
+    setup_dashboard_lock_test
+    printf "%s\n" "$DASHBOARD_SOCKET" >"$TEST_TMPDIR/socket"
+  ' || status=$?
+  socket="$(<"$TEST_TMPDIR/socket")"
+  if "$real_tmux" -L "$socket" has-session 2>/dev/null; then
+    "$real_tmux" -L "$socket" kill-server
+    fail 'expected cleanup to stop the fixture server'
+  fi
+  assert_eq 0 "$status" 'expected the fixture to exit cleanly'
 }
 
 test_dashboard_lock_recovers_after_termination() {
@@ -2056,6 +2076,8 @@ test_dashboard_darwin_lockf_failure_has_no_fallback() {
 
 test_case "agent dashboard: legacy Darwin lockf preserves surviving children" test_dashboard_legacy_darwin_lockf_preserves_children
 test_case "agent dashboard: Darwin lockf errors do not fall back" test_dashboard_darwin_lockf_failure_has_no_fallback
+test_case "agent dashboard: lock fixture stops its server with system Bash" \
+  test_dashboard_lock_cleanup_stops_server_with_system_bash
 test_case "agent dashboard: lock recovers after forced termination" test_dashboard_lock_recovers_after_termination
 test_case "agent dashboard: lock cancellation preserves surviving operations" test_dashboard_lock_cancelled_waiter_and_surviving_child
 test_case "agent dashboard: lock failure performs no operation" test_dashboard_lock_failure_does_not_run_operation
