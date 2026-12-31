@@ -673,6 +673,41 @@ EOF
   done
 }
 
+test_runner_cleans_up_after_killed_worker() {
+  local test_file marker server_pid temp_dir socket attempt
+  command -v tmux >/dev/null || skip_test 'tmux unavailable'
+  test_file="$TEST_TMPDIR/killed_worker_test.bash"
+  marker="$TEST_TMPDIR/killed-worker"
+  cat >"$test_file" <<'EOF'
+test_fixture_leaves_server() {
+  local socket="portables-killed-worker-$$"
+  mktemp -d "$TMPDIR/fixture.XXXXXX" >"$RUNNER_MARKER.dir"
+  tmux -L "$socket" -f /dev/null new-session -d 'sleep 300'
+  tmux -L "$socket" display-message -p '#{pid} #{socket_path}' >"$RUNNER_MARKER"
+  kill -KILL "$$"
+}
+test_case 'fixture: worker dies before cleanup' test_fixture_leaves_server
+EOF
+  if RUNNER_MARKER="$marker" "$RUNNER_UNDER_TEST" --jobs 1 "$test_file" \
+    >"$TEST_TMPDIR/output" 2>&1; then
+    fail 'expected a killed worker to fail the run'
+  fi
+  read -r server_pid socket <"$marker"
+  temp_dir="$(<"$marker.dir")"
+  for ((attempt = 0; attempt < 100; attempt++)); do
+    runner_fixture_is_running "$server_pid" || break
+    sleep 0.05
+  done
+  if runner_fixture_is_running "$server_pid"; then
+    kill -TERM "$server_pid"
+    fail 'expected the runner to stop the server its worker left behind'
+  fi
+  assert_not_exists "$socket"
+  assert_not_exists "$temp_dir"
+}
+
+test_case 'test runner: cleans up after a killed worker' \
+  test_runner_cleans_up_after_killed_worker
 test_case 'test runner: terminal focus reporting' \
   test_runner_terminal_focus_reporting
 test_case 'test runner: isolates worker stdin' \

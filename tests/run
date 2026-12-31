@@ -25,6 +25,15 @@ suppress_terminal_focus() {
   printf '\033[?1004l'
 }
 
+stop_leftover_tmux_servers() {
+  local socket
+  # A killed worker cannot stop its own servers, and removing a socket would only hide them.
+  for socket in "$TESTS_PARALLEL_TMP"/tmux-*/*; do
+    [[ -S "$socket" ]] || continue
+    tmux -S "$socket" kill-server >/dev/null 2>&1 || true
+  done
+}
+
 cleanup_parallel_tests() {
   progress_finish error
   if [[ "$TESTS_RESTORE_FOCUS" -eq 1 ]]; then
@@ -32,6 +41,7 @@ cleanup_parallel_tests() {
     TESTS_RESTORE_FOCUS=0
   fi
   if [[ -n "$TESTS_PARALLEL_TMP" && -d "$TESTS_PARALLEL_TMP" ]]; then
+    stop_leftover_tmux_servers
     rm -rf "$TESTS_PARALLEL_TMP"
   fi
 }
@@ -78,16 +88,15 @@ detect_test_jobs() {
 run_workers() {
   local jobs="$1"
   shift
-  local results_parent results_dir worker_index worker_status disable_monitor=0
+  local results_dir worker_index worker_status disable_monitor=0
   local expected_discovered=-1 expected_matched=-1
   local discovered matched run failed result_count=0 total_run=0 total_failed=0 skipped=0
   local result status name pid alive progress_dir=
   local -a worker_args pids logs discovery_args
   local -a worker_command=( "$TESTS_DIR/run" )
 
-  results_parent="${TMPDIR:-/tmp}"
-  results_parent="${results_parent%/}"
-  results_dir="$(mktemp -d "$results_parent/portables-test-results.XXXXXX")"
+  # Socket paths are limited to about 100 bytes, which macOS's default TMPDIR nearly exhausts.
+  results_dir="$(mktemp -d /tmp/pt.XXXXXX)"
   TESTS_PARALLEL_TMP="$results_dir"
   trap cleanup_parallel_tests EXIT
   trap 'interrupt_parallel_tests 130' INT
@@ -127,6 +136,7 @@ run_workers() {
     logs[$worker_index]="$results_dir/worker-$worker_index.log"
     TESTS_WORKER=1 TESTS_SHARD_COUNT="$jobs" TESTS_SHARD_INDEX="$worker_index" \
       TESTS_RESULTS_DIR="$results_dir" TESTS_PROGRESS_DIR="$progress_dir" \
+      TMPDIR="$results_dir" TMUX_TMPDIR="$results_dir" \
       "${worker_command[@]}" "${worker_args[@]}" </dev/null >"${logs[$worker_index]}" 2>&1 &
     pids[$worker_index]=$!
     TESTS_PARALLEL_PIDS[$worker_index]="${pids[$worker_index]}"
