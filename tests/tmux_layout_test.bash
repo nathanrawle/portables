@@ -304,7 +304,7 @@ create_origin_layout() {
   ONE="$(layout_tmux new-window -d -P -F '#{pane_id}' -n "origin-$axis-$side" 'sleep 120')"
   TWO="$(layout_tmux split-window -d "$across" -P -F '#{pane_id}' -t "$ONE" 'sleep 120')"
   THREE="$(layout_tmux split-window -d "$across" -f -P -F '#{pane_id}' -t "$ONE" 'sleep 120')"
-  FOUR="$(layout_tmux split-window -d "$within" "${placement[@]}" -P -F '#{pane_id}' -t "$TWO" 'sleep 120')"
+  FOUR="$(layout_tmux split-window -d "$within" ${placement[@]+"${placement[@]}"} -P -F '#{pane_id}' -t "$TWO" 'sleep 120')"
 }
 
 origin_hint() {
@@ -532,7 +532,7 @@ test_layout_minimum_panes_can_be_reshaped() {
       if [[ "$side" == after ]]; then placement=(-b); fi
       FOUR="$(layout_tmux new-window -d -P -F '#{pane_id}' -n "minimum-$axis-$side" 'sleep 120')"
       layout_tmux resize-window -t "$FOUR" -x "$width" -y "$height"
-      ONE="$(layout_tmux split-window -d "$along" "${placement[@]}" -l 17 -P -F '#{pane_id}' -t "$FOUR" 'sleep 120')"
+      ONE="$(layout_tmux split-window -d "$along" ${placement[@]+"${placement[@]}"} -l 17 -P -F '#{pane_id}' -t "$FOUR" 'sleep 120')"
       THREE="$(layout_tmux split-window -d "$across" -l 97 -P -F '#{pane_id}' -t "$ONE" 'sleep 120')"
       case "$axis:$side" in
         horizontal:before) direction=S-down ;;

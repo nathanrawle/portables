@@ -4955,7 +4955,7 @@ exercise_picker_worktree_removal() {
     TAW_FAKE_FZF_MATCH=develop TAW_FZF_ARGS_LOG="$args_log" TAW_FZF_INPUT_LOG="$rows_log" \
     TAW_FAKE_TMUX_ALL_PANES=$'%7\t'"$(cd "$repo" && pwd -P)" \
     TAW_FAKE_TMUX_BIN="$fake_bin" TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" \
-    run_taw "$repo" "${picker_args[@]}"
+    run_taw "$repo" ${picker_args[@]+"${picker_args[@]}"}
 
   assert_not_exists "$worktree"
   if [[ "$kind" = bare ]]; then
@@ -5035,6 +5035,8 @@ test_picker_stops_pending_publications() {
 
 test_picker_worktree_removal_transform_is_inert() {
   local repo fake_bin no_fzf_path log args_log bind transform output expanded kind path
+  # Bash 3.2 keeps backslashes from a quoted replacement, so substitute quotes through variables.
+  local empty="''" branch="'branch'"
   repo="$TEST_TMPDIR/repo"
   make_git_repo "$repo"
   fake_bin="$(make_fake_tmux "$TEST_TMPDIR/fake")"
@@ -5049,11 +5051,11 @@ test_picker_worktree_removal_transform_is_inert() {
   transform="${bind#--bind=ctrl-d:transform:}"
   for kind in "''" "'message'" "'branch-message'" "'branch'"; do
     expanded="${transform//\{2\}/$kind}"
-    expanded="${expanded//\{5\}/\'\'}"
+    expanded="${expanded//\{5\}/$empty}"
     output="$(zsh -f -c "$expanded" || true)"
     assert_eq '' "$output" "Ctrl-D should ignore missing worktree paths"
   done
-  expanded="${transform//\{2\}/\'branch\'}"
+  expanded="${transform//\{2\}/$branch}"
   path="'/tmp/worktree space'"
   expanded="${expanded//\{5\}/$path}"
   output="$(zsh -f -c "$expanded")"
@@ -5189,7 +5191,7 @@ exercise_legacy_removal_without_selection() {
   EDITOR=vim TAW_FAKE_FZF_VERSION=0.52.1 TAW_FAKE_FZF_KEYS=$'ctrl-d\ncancel' \
     TAW_FAKE_FZF_NO_MATCH_QUERY=no-matching-branch TAW_FAKE_FZF_COUNT_FILE="$count_file" \
     TAW_FZF_ARGS_LOG="$args_log" TAW_FAKE_TMUX_BIN="$fake_bin" \
-    TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" run_taw "$repo" "${picker_args[@]}"
+    TAW_TMUX_LOG="$log" TAW_RUN_PATH="$no_fzf_path" run_taw "$repo" ${picker_args[@]+"${picker_args[@]}"}
   assert_eq 3 "$(cat "$count_file")" "expected the picker to reopen before cancellation"
   assert_file_contains "$args_log" $'--query=no-matching-branch\t'
   assert_file_not_contains "$log" $'list-panes\t'
