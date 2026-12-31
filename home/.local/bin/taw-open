@@ -39,6 +39,57 @@ end run
 APPLESCRIPT
 }
 
+# List Ghostty's TTYs, starting with the terminal the user last looked at.
+ghostty_ttys() {
+  "$OSASCRIPT" - <<'APPLESCRIPT'
+if not (application "Ghostty" is running) then return ""
+tell application "Ghostty"
+    set found to {}
+    if (count of windows) > 0 then
+        set end of found to tty of focused terminal of selected tab of front window
+        set found to found & (tty of every terminal of front window)
+    end if
+    set found to found & (tty of every terminal)
+end tell
+set AppleScript's text item delimiters to linefeed
+return found as text
+APPLESCRIPT
+}
+
+# Zsh must be alone in the foreground with its line editor active. Canonical mode means
+# something else, such as a script's read, is waiting for input.
+at_zsh_prompt() {
+  local tty="$1" stat command seen=0
+
+  while read -r stat command; do
+    [[ "$stat" == *+* ]] || continue
+    [[ "$command" =~ ^-?(.*/)?zsh$ ]] || return 1
+    seen=1
+  done < <(ps -t "${tty#/dev/}" -o stat=,comm= 2>/dev/null)
+  ((seen)) && [[ " $(stty -f "$tty" -a 2>/dev/null) " == *' -icanon '* ]]
+}
+
+# Esc-q is zsh's push-line: a half-written command returns at the next prompt.
+type_into_ghostty_tty() {
+  "$OSASCRIPT" - "$@" <<'APPLESCRIPT'
+on run argv
+    tell application "Ghostty"
+        repeat with candidate in terminals
+            if (tty of candidate as text) is (item 1 of argv) then
+                focus candidate
+                activate
+                perform action "esc:q" on candidate
+                input text (item 2 of argv) to candidate
+                send key "enter" to candidate
+                return
+            end if
+        end repeat
+    end tell
+    error "terminal closed"
+end run
+APPLESCRIPT
+}
+
 # Prefer a tab in the front window, so an open Ghostty is not joined by a second window.
 open_ghostty_tab() {
   "$OSASCRIPT" - "$@" <<'APPLESCRIPT'
@@ -83,7 +134,13 @@ if [[ -n "$client" ]]; then
   tmux display-popup -c "$client" -EE -w 70% -h 70% -b rounded -T ' taw ' \
     -d "$dir" -- "$TAW" "${taw_args[@]}"
 else
-  # Typed into a normal shell because Ghostty keeps tabs open after a configured command exits.
   printf -v command '%q ' "$TAW" "${taw_args[@]}"
+  while IFS= read -r tty; do
+    if [[ -n "$tty" ]] && at_zsh_prompt "$tty"; then
+      type_into_ghostty_tty "$tty" " $command" >/dev/null
+      exit
+    fi
+  done < <(ghostty_ttys)
+  # Typed into a normal shell because Ghostty keeps tabs open after a configured command exits.
   open_ghostty_tab " $command&& exit" >/dev/null
 fi
