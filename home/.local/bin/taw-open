@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Open a directory with taw from a GUI app, which has no terminal of its own.
+
+set -euo pipefail
+
+TAW="$HOME/.local/share/zsh/functions/taw"
+OSASCRIPT="${TAW_OPEN_OSASCRIPT:-osascript}"
+
+die() {
+  printf 'taw-open: %s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+# Dashboard clients each display one fixed agent, so they must not be switched.
+client_ttys() {
+  tmux list-clients -F '#{client_activity} #{client_tty}' \
+    -f '#{&&:#{!=:#{client_tty},},#{!=:#{@taw_agent_dashboard_session},1}}' 2>/dev/null \
+    | sort -rn | cut -d' ' -f2-
+}
+
+# Focus the first of these TTYs that Ghostty owns, and print it.
+focus_ghostty_tty() {
+  "$OSASCRIPT" - "$@" <<'APPLESCRIPT'
+on run argv
+    if not (application "Ghostty" is running) then return ""
+    tell application "Ghostty"
+        repeat with targetTTY in argv
+            repeat with candidate in terminals
+                if (tty of candidate as text) is (targetTTY as text) then
+                    focus candidate
+                    activate
+                    return targetTTY as text
+                end if
+            end repeat
+        end repeat
+    end tell
+    return ""
+end run
+APPLESCRIPT
+}
+
+open_ghostty_window() {
+  "$OSASCRIPT" - "$@" <<'APPLESCRIPT'
+on run argv
+    tell application "Ghostty"
+        set cfg to new surface configuration
+        set command of cfg to item 1 of argv
+        new window with configuration cfg
+        activate
+    end tell
+end run
+APPLESCRIPT
+}
+
+[[ $# -eq 1 ]] || die 'usage: taw-open DIRECTORY' 2
+[[ -d "$1" ]] || die "not a directory: $1"
+dir="$(cd -- "$1" && pwd -P)"
+
+taw_args=( -p "$dir" )
+# Without a branch, taw shows its picker for a primary checkout instead of opening it.
+if branch="$(git -C "$dir" symbolic-ref --quiet --short HEAD 2>/dev/null)" \
+  && git -C "$dir" rev-parse --verify --quiet HEAD >/dev/null; then
+  taw_args+=( -b "$branch" )
+fi
+
+ttys=()
+while IFS= read -r tty; do
+  [[ -z "$tty" ]] || ttys+=( "$tty" )
+done < <(client_ttys)
+
+client=
+if ((${#ttys[@]} > 0)); then
+  client="$(focus_ghostty_tty "${ttys[@]}")"
+fi
+
+if [[ -n "$client" ]]; then
+  # The popup lets taw switch this client, and stays open if taw fails.
+  tmux display-popup -c "$client" -EE -w 70% -h 70% -b rounded -T ' taw ' \
+    -d "$dir" -- "$TAW" "${taw_args[@]}"
+else
+  # An interactive login shell provides PATH and EDITOR; keep it if taw fails.
+  printf -v command '%q ' zsh -lic '"$@" || exec zsh -i' taw-open "$TAW" "${taw_args[@]}"
+  open_ghostty_window "$command" >/dev/null
+fi

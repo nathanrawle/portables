@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# T3 Code only launches editors from a fixed list. This claims the unused Aqua entry for taw.
+
+set -euo pipefail
+
+[[ $# -gt 0 ]] || { printf 'usage: aqua [PROJECT --line N [--column N]] PATH\n' >&2; exit 2; }
+
+# T3 Code passes the path last.
+target="${!#}"
+[[ -d "$target" ]] || target="$(dirname -- "$target")"
+exec "$HOME/.local/bin/taw-open" "$target"
