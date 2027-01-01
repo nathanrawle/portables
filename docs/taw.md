@@ -586,6 +586,28 @@ The hook is advisory and produces no output outside tmux or when no editor is
 available. The helper exposes fixed operations, but it is not a privilege
 boundary: Codex and Neovim already run as the same operating-system user.
 
+## Opening From T3 Code
+
+T3 Code only offers editors from a fixed list, and shows those whose command is on
+`PATH`. `~/.local/bin/aqua` claims the entry for JetBrains Aqua, so choosing **Aqua**
+from the Open menu opens the thread's worktree with taw. T3 Code remembers the last
+editor used, and `Cmd-O` opens it. The label and icon cannot be changed. Remove the
+shim before installing JetBrains Aqua or the `aqua` version manager.
+
+The shim calls `taw-open DIRECTORY`, which works from any GUI app on macOS:
+
+- With tmux attached in Ghostty, it focuses the most recently active client and
+  switches it through a taw popup. Agent dashboard clients are left alone.
+- Otherwise it types the taw command at an idle zsh prompt in Ghostty, preferring the
+  focused terminal. A half-written command is set aside with `push-line` (`Esc q`, which
+  needs zsh's Emacs keymap) and returns when you detach. Shells running anything in the
+  foreground are left alone.
+- With no idle prompt, it uses a new tab of the front Ghostty window, or a new window if
+  none is open. That tab closes when you detach.
+
+Opening a file opens its worktree, not the file itself. Link both commands with
+`./symlinks --no-clobber .local/bin/aqua .local/bin/taw-open`.
+
 ## Examples
 
 ```bash
