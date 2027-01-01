@@ -241,7 +241,7 @@ apply_state_exclusions() {
       && continue
     filtered_windows+=( "$window" )
   done
-  DESIRED_WINDOWS=( "${filtered_windows[@]}" )
+  DESIRED_WINDOWS=( ${filtered_windows[@]+"${filtered_windows[@]}"} )
 }
 
 state_matches_desired() {

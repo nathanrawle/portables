@@ -44,6 +44,10 @@ remain visible in every mode. Successful cases' captured output stays hidden.
 Both `--report MODE` and `--report=MODE` are supported. `--list` continues to print
 matching test names without progress or a final report.
 
+Each run keeps its temporary files and tmux sockets in one private directory under
+`/tmp`. The runner stops any tmux server still using it, then removes it on exit. Only
+killing the runner itself with `SIGKILL` can leave them behind.
+
 Test workers receive an empty stdin so tests cannot read input from the invoking
 terminal or pipeline. Supply any input a test needs explicitly within its fixture.
 In tmux, terminal runs temporarily suppress pane focus reports and restore the prior

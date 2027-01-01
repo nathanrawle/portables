@@ -35,7 +35,7 @@ same_inputs() {
 }
 
 first_run=$1
-declare -A first_case
+mkdir -- "$scratch/first-runs"
 for run in "$@"; do
   "$here/../instructions/score" --fleet "$run" >/dev/null
   [[ -f $run/environment.md && -f $run/baseline.md && -f $run/candidate.md && -d $run/cases ]] ||
@@ -66,11 +66,12 @@ for run in "$@"; do
       [[ -d $run/baseline/prepared/$id && -d $run/candidate/prepared/$id ]] ||
         { echo "Missing prepared project for $id in $run" >&2; exit 1; }
     fi
-    if [[ -n ${first_case[$id]:-} ]]; then
-      same_inputs "${first_case[$id]}" "$run" "cases/$id" \
+    first_seen="$scratch/first-runs/$id"
+    if [[ -f $first_seen ]]; then
+      same_inputs "$(<"$first_seen")" "$run" "cases/$id" \
         {baseline,candidate}/{"$id.system.md","cases/$id","prepared/$id"}
     else
-      first_case[$id]=$run
+      printf '%s\n' "$run" > "$first_seen"
     fi
   done < "$scratch/ids"
   # Review rows can be reordered. Join every observation on the blind pair and slot.
